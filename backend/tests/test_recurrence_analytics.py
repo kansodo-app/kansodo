@@ -91,6 +91,8 @@ def test_concurrent_completions_and_skips_count_each_occurrence_once(client, hea
     assert items["total"] == len(items["items"]) == 2
     assert client.get("/api/task-history", headers=other, params=params).json() == {
         "total": 0,
+        "page": 1,
+        "page_size": 25,
         "items": [],
     }
 

@@ -1,13 +1,12 @@
 import { useCallback } from 'react';
-import { historyPageSize } from '../../shared/contracts';
 import { api } from '../../shared/api';
-import type { Preferences, SeriesPerformance } from '../../shared/contracts';
+import type { HistoryEventKind, Preferences, SeriesPerformance } from '../../shared/contracts';
 import { formatDate, formatTime, formatTimestamp } from '../../shared/dates';
 import Modal from '../../shared/ui/Modal';
 import { useDialogPage } from '../../shared/ui/Pagination';
 import type { Period } from './metrics';
 
-const labels: Record<string, string> = {
+const labels: Record<HistoryEventKind, string> = {
   created: 'Created',
   generated: 'Occurrence generated',
   completed: 'Completed',
@@ -42,7 +41,6 @@ export default function SeriesHistory({
   );
   const { data, error, list, pagination } = useDialogPage(
     load,
-    historyPageSize,
     "We couldn't load the series history.",
     'Series history pages',
   );

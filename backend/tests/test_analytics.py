@@ -311,11 +311,15 @@ def test_deleted_open_task_history_is_private_and_excluded_from_current_statuses
         params = {**window, "status": status}
         assert client.get("/api/task-history", headers=headers, params=params).json() == {
             "total": 0,
+            "page": 1,
+            "page_size": 25,
             "items": [],
         }
         assert client.get("/api/analytics", headers=headers, params=params).json()["days"] == []
     other = {"Authorization": f"Bearer {token('bob')}"}
     assert client.get("/api/task-history", headers=other, params=window).json() == {
         "total": 0,
+        "page": 1,
+        "page_size": 25,
         "items": [],
     }

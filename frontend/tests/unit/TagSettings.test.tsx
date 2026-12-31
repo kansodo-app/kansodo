@@ -55,14 +55,16 @@ it('returns to the last available page when tasks lose their tag between request
     id: String(index),
     title: `Read chapter ${index + 1}`,
     workspace: 'Personal',
+    paused: false,
+    due_time: null,
     completed: false,
     due_date: null,
     description: '',
   }));
   requests
-    .mockResolvedValueOnce({ items, total: 12 })
-    .mockResolvedValueOnce({ items: [], total: 10 })
-    .mockResolvedValueOnce({ items, total: 10 });
+    .mockResolvedValueOnce({ page: 1, page_size: 10, items, total: 12 })
+    .mockResolvedValueOnce({ page: 2, page_size: 10, items: [], total: 10 })
+    .mockResolvedValueOnce({ page: 1, page_size: 10, items, total: 10 });
   openTaggedTasks();
   fireEvent.click(await screen.findByLabelText('Next'));
   expect(await screen.findByText(items[0].title)).toBeVisible();
@@ -73,7 +75,7 @@ it('returns to the last available page when tasks lose their tag between request
 it('cancels stale tag searches and loads only settled terms, pages and clears', async () => {
   vi.useFakeTimers();
   const requests = vi.mocked(api.taggedTasks);
-  requests.mockResolvedValue({ items: [], total: 12 });
+  requests.mockImplementation(async (_, page) => ({ page, page_size: 10, items: [], total: 12 }));
   openTaggedTasks();
   const input = screen.getByLabelText('Search tagged tasks');
   const search = (value: string) => fireEvent.change(input, { target: { value } });

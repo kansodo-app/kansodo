@@ -19,11 +19,11 @@ export default function DataSettings({
   const [confirmation, setConfirmation] = useState('');
   const { busy, setError, resetFeedback, perform } = actions;
 
-  function exportTasks() {
+  function exportAccount() {
     void perform(
       async () => {
         setDataAction('export');
-        const data = await api.exportTasks();
+        const data = await api.exportAccount();
         const url = URL.createObjectURL(
           new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
         );
@@ -78,7 +78,7 @@ export default function DataSettings({
       <p className="account-description">
         Download all your workspaces and tasks, including completed tasks, as a JSON file.
       </p>
-      <button className="button secondary" disabled={busy} onClick={exportTasks}>
+      <button className="button secondary" disabled={busy} onClick={exportAccount}>
         <Download size={16} aria-hidden="true" />
         {busy && dataAction === 'export' ? 'Exporting…' : 'Export'}
       </button>

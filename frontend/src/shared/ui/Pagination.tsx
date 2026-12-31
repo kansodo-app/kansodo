@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import type { Page } from '../contracts';
 import { loadErrorMessage } from '../errors';
-
-export const DEFAULT_PAGE_SIZE = 25;
 
 export interface PaginationProps {
   label?: string;
@@ -15,9 +14,8 @@ export function pageCount(total: number, pageSize: number) {
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
-export function useDialogPage<T extends { total: number }>(
+export function useDialogPage<T extends Page<unknown>>(
   load: (page: number, signal: AbortSignal) => Promise<T>,
-  pageSize: number,
   fallback: string,
   label?: string,
 ) {
@@ -33,7 +31,7 @@ export function useDialogPage<T extends { total: number }>(
     load(page, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
-        const lastPage = pageCount(result.total, pageSize);
+        const lastPage = pageCount(result.total, result.page_size);
         if (page > lastPage) setPage(lastPage);
         else setData(result);
       })
@@ -41,7 +39,7 @@ export function useDialogPage<T extends { total: number }>(
         if (!controller.signal.aborted) setError(loadErrorMessage(err, fallback));
       });
     return () => controller.abort();
-  }, [load, page, pageSize, fallback]);
+  }, [load, page, fallback]);
 
   function onPageChange(next: number) {
     setPage(next);
@@ -52,7 +50,7 @@ export function useDialogPage<T extends { total: number }>(
     <Pagination
       label={label}
       page={page}
-      pageCount={pageCount(data.total, pageSize)}
+      pageCount={pageCount(data.total, data.page_size)}
       onPageChange={onPageChange}
     />
   );

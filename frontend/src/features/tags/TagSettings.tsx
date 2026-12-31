@@ -255,7 +255,6 @@ function TaggedList({
   );
   const { data, error, list, pagination } = useDialogPage(
     load,
-    10,
     "We couldn't load tasks for this tag.",
   );
   return (

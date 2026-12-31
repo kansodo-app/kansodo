@@ -2,10 +2,6 @@ import json
 from pathlib import Path
 from textwrap import indent
 
-from pydantic import TypeAdapter
-
-from kansodo.api.reference_responses import RESPONSES
-
 GUIDE = Path(__file__).with_name("guide.md").read_text()
 PERMISSIONS = {
     "public": "No token required",
@@ -35,14 +31,19 @@ BODIES = {
     "update_tag": {**TAG, "color": "ocean"},
     "create_workspace": {"name": "Studio", "icon": "briefcase"},
     "update_workspace": {"name": "Design studio"},
-    "preview": PREVIEW,
-    "schedule": {**PREVIEW, "recurrence": {**PATTERN, "remaining": 2}, "due_date": "2030-01-07"},
+    "preview_recurrence": PREVIEW,
+    "preview_schedule": {
+        **PREVIEW,
+        "recurrence": {**PATTERN, "remaining": 2},
+        "due_date": "2030-01-07",
+    },
     "pause_series": {"scheduled_date": "2030-01-07"},
 }
 QUERIES = {
     "list_tasks": f"?workspace_id={WORKSPACE_ID}&status=open&priority=high&sort=due&page_size=10",
-    "report": "?start=2030-01-01&end=2030-01-31",
-    "details": "?start=2030-01-01&end=2030-01-31",
+    "get_activity_report": "?start=2030-01-01&end=2030-01-31",
+    "list_task_history": "?start=2030-01-01&end=2030-01-31&page_size=25",
+    "list_tagged_tasks": "?page_size=10",
     "skip_occurrence": "?scheduled_date=2030-01-07",
 }
 UNAVAILABLE = (
@@ -111,9 +112,9 @@ OPERATION_ERRORS = {
             *REMINDER_ERRORS,
         ],
     },
-    "preview": {422: [SERIES_END]},
-    "schedule": {422: [SERIES_END]},
-    "read_task": {404: [TASK_MISSING]},
+    "preview_recurrence": {422: [SERIES_END]},
+    "preview_schedule": {422: [SERIES_END]},
+    "get_task": {404: [TASK_MISSING]},
     "update_task": {
         404: [TASK_EDIT_MISSING, WORKSPACE_MISSING],
         409: [
@@ -179,7 +180,7 @@ OPERATION_ERRORS = {
         ],
     },
     "list_tags": {},
-    "tagged_tasks": {404: [TAG_MISSING]},
+    "list_tagged_tasks": {404: [TAG_MISSING]},
     "create_tag": {
         409: [
             TAG_NAME,
@@ -190,8 +191,8 @@ OPERATION_ERRORS = {
         ],
     },
     "update_tag": {404: [TAG_MISSING], 409: [TAG_NAME]},
-    "remove_tag": {404: [TAG_MISSING]},
-    "report": {
+    "delete_tag": {404: [TAG_MISSING]},
+    "get_activity_report": {
         404: [WORKSPACE_MISSING],
         422: [
             (
@@ -200,7 +201,7 @@ OPERATION_ERRORS = {
             )
         ],
     },
-    "details": {
+    "list_task_history": {
         404: [WORKSPACE_MISSING],
         422: [
             (
@@ -357,6 +358,7 @@ def permission_matrix(paths):
 # Only query parameters share descriptions. Path IDs can use the same names.
 QUERY_DESCRIPTIONS = {
     "page": "Page number, starting at 1.",
+    "page_size": "Items per page, from 1 to 100. Defaults to 25.",
     "query": "Search for a case-insensitive substring in the title or description.",
     "workspace_id": "Restrict the lookup to the task's current workspace.",
     "expected_updated_at": (
@@ -380,7 +382,6 @@ PARAMETER_DESCRIPTIONS = {
     ("list_tasks", "tag_match"): (
         "Match any or all supplied tags. For `untagged`, omit `tag_ids`."
     ),
-    ("list_tasks", "page_size"): "Maximum number of tasks to return per page.",
     ("list_tasks", "view"): (
         "Named views override `status`. Today, upcoming and overdue exclude paused and "
         "completed tasks. A timed task can be both due today and overdue."
@@ -418,33 +419,40 @@ PARAMETER_DESCRIPTIONS = {
     ("delete_workspace", "destination_workspace_id"): (
         "Move tasks to a different workspace. Omit to move them to Personal."
     ),
-    ("tagged_tasks", "page"): "Page number, starting at 1. Each page has up to 10 tasks.",
-    ("report", "workspace_id"): ACTIVITY_WORKSPACE,
-    ("report", "start"): "First local date to include. Omit both dates for all history.",
-    ("report", "end"): "Last local date to include. Required with `start`.",
-    ("report", "series_start"): (
+    ("get_activity_report", "workspace_id"): ACTIVITY_WORKSPACE,
+    (
+        "get_activity_report",
+        "start",
+    ): "First local date to include. Omit both dates for all history.",
+    ("get_activity_report", "end"): "Last local date to include. Required with `start`.",
+    ("get_activity_report", "series_start"): (
         "Count recurring events from this date. Requires both `start` and `end` and must "
         "fall within that inclusive range. Daily totals still cover the full report period."
     ),
     (
-        "report",
+        "get_activity_report",
         "hourly",
     ): "Include hourly totals for the `end` date only. Requires `start` and `end`.",
     (
-        "report",
+        "get_activity_report",
         "compact",
     ): "Omit extra daily event counts and task IDs, titles and completion timestamps.",
-    ("details", "workspace_id"): ACTIVITY_WORKSPACE,
-    ("details", "start"): "First date to include in the account timezone.",
-    ("details", "end"): "Last date to include in the account timezone, on or after `start`.",
-    ("details", "kind"): "Filter by event type. Use `on_time` or `late` for dated completions.",
-    ("details", "hour_index"): (
+    ("list_task_history", "workspace_id"): ACTIVITY_WORKSPACE,
+    ("list_task_history", "start"): "First date to include in the account timezone.",
+    (
+        "list_task_history",
+        "end",
+    ): "Last date to include in the account timezone, on or after `start`.",
+    (
+        "list_task_history",
+        "kind",
+    ): "Filter by event type. Use `on_time` or `late` for dated completions.",
+    ("list_task_history", "hour_index"): (
         "Set `start` and `end` to the same date. Count elapsed hours from local midnight, "
         "starting at 0. Repeated hours have distinct indexes."
     ),
-    ("details", "page"): "Page number, starting at 1. Each page has up to 25 events, newest first.",
     (
-        "details",
+        "list_task_history",
         "compact",
     ): "Return only `id`, `title`, `workspace_id` and `occurred_at` for each event.",
 }
@@ -463,12 +471,7 @@ def enrich(spec):
             "tags": ["Tasks", "Recurring tasks", "Workspaces", "Tags", "Analytics", "Health"],
         }
     ]
-    refs, definitions = TypeAdapter.json_schemas(
-        [(key, "serialization", TypeAdapter(model)) for key, model in RESPONSES.items()],
-        ref_template="#/components/schemas/{model}",
-    )
     schemas = spec["components"]["schemas"]
-    schemas.update(definitions["$defs"])
     _describe_schemas(schemas)
     examples = _response_examples()
     for path, methods in spec["paths"].items():
@@ -493,9 +496,6 @@ def enrich(spec):
                     )
                     if description:
                         param["description"] = description
-            if op["operationId"] in RESPONSES:
-                media = op["responses"]["200"]["content"]["application/json"]
-                media["schema"] = refs[op["operationId"], "serialization"]
             op["x-codeSamples"] = samples(method.upper(), path, op)
             _describe_responses(op, examples)
     spec["info"]["description"] = GUIDE.replace("{{permissions}}", permission_matrix(spec["paths"]))
@@ -641,7 +641,7 @@ def _response_examples():
             },
         },
         "create_task": task,
-        "read_task": task,
+        "get_task": task,
         "update_task": {
             **task,
             "completed": True,
@@ -665,8 +665,8 @@ def _response_examples():
         ],
         "create_workspace": workspace,
         "update_workspace": {**workspace, **BODIES["update_workspace"]},
-        "health": {"status": "ok"},
-        "report": {
+        "get_health": {"status": "ok"},
+        "get_activity_report": {
             "days": [
                 {
                     "day": "2030-01-07",
@@ -692,7 +692,9 @@ def _response_examples():
             "timezone": "UTC",
             "recurring": {"series": [], "forecast": []},
         },
-        "details": {
+        "list_task_history": {
+            "page": 1,
+            "page_size": 25,
             "total": 1,
             "items": [
                 {
@@ -709,7 +711,9 @@ def _response_examples():
                 }
             ],
         },
-        "tagged_tasks": {
+        "list_tagged_tasks": {
+            "page": 1,
+            "page_size": 10,
             "total": 2,
             "items": [
                 {
@@ -719,8 +723,12 @@ def _response_examples():
                 for item in tagged
             ],
         },
-        "preview": ["2030-01-09", "2030-01-11", "2030-01-14"],
-        "schedule": {"dates": ["2030-01-07", "2030-01-09"], "final": "2030-01-09", "remaining": 2},
+        "preview_recurrence": ["2030-01-09", "2030-01-11", "2030-01-14"],
+        "preview_schedule": {
+            "dates": ["2030-01-07", "2030-01-09"],
+            "final": "2030-01-09",
+            "remaining": 2,
+        },
     }
 
 

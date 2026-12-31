@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import TaskResult, { type EditTaskFromResults, useTaskOpener } from '../tasks/TaskResult';
-import { historyPageSize } from '../../shared/contracts';
 import { api } from '../../shared/api';
 import type { Preferences, Workspace } from '../../shared/contracts';
 import { activityClock, formatDate } from '../../shared/dates';
@@ -33,7 +32,6 @@ export default function DailyCompletions({
   );
   const { data, error, list, pagination } = useDialogPage(
     load,
-    historyPageSize,
     "We couldn't load your completed tasks.",
     hourStart ? 'Hourly completion pages' : 'Daily completion pages',
   );

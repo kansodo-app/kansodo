@@ -173,6 +173,8 @@ it('distinguishes both occurrences of a repeated hour in daily completions', asy
     timezone: 'America/New_York',
   });
   vi.mocked(api.completions).mockResolvedValue({
+    page: 1,
+    page_size: 25,
     total: 2,
     items: ['05', '06'].map((hour) => ({
       id: null,
@@ -209,6 +211,8 @@ it('distinguishes both occurrences of a repeated hour in daily completions', asy
   expect(second).toHaveFocus();
   vi.mocked(api.task).mockResolvedValue(done);
   vi.mocked(api.completions).mockResolvedValueOnce({
+    page: 1,
+    page_size: 25,
     total: 1,
     items: [
       {

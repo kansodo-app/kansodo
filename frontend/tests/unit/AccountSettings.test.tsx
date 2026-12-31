@@ -403,13 +403,13 @@ it('downloads the exported JSON and releases its temporary URL', async () => {
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   const data = {
     tags: [],
-    version: 2,
+    version: 2 as const,
     workspaces: [],
     exported_at: '2026-10-31T12:00:00Z',
     tasks: [],
   };
   const request = deferred<typeof data>();
-  vi.mocked(api.exportTasks).mockReturnValue(request.promise);
+  vi.mocked(api.exportAccount).mockReturnValue(request.promise);
   render(<AccountSettings {...accountProps} />);
   await user.click(screen.getByRole('button', { name: 'Data' }));
   await user.click(screen.getByRole('button', { name: 'Delete account' }));

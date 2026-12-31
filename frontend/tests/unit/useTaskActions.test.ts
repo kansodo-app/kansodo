@@ -90,7 +90,7 @@ it.each([
       await result.current.duplicate({
         ...occurrence,
         completed: true,
-        reminder,
+        reminder: reminder ?? undefined,
         tag_ids: ['work', 'home'],
         ...deadline,
       });

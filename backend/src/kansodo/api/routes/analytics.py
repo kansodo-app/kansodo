@@ -1,5 +1,5 @@
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -13,12 +13,20 @@ from kansodo.api.dependencies import (
     sync_schedules,
 )
 from kansodo.api.recurring_activity import reconcile_misses
+from kansodo.api.responses import ActivityReport, TaskHistory
 from kansodo.db.models import Task, TaskActivity
 from kansodo.db.task_queries import deadline, status_conditions, task_page
 from kansodo.recurrence import following_dates
-from kansodo.schemas import HistoryEventKind, PriorityFilter, Recurrence, TaskStatusFilter
+from kansodo.schemas import (
+    DEFAULT_PAGE_SIZE,
+    HistoryEventKind,
+    PageNumber,
+    PageSize,
+    PriorityFilter,
+    Recurrence,
+    TaskStatusFilter,
+)
 
-HISTORY_PAGE_SIZE = 25
 SERIES_EVENTS = (
     "skipped",
     "missed",
@@ -159,7 +167,7 @@ def hourly_activity(session, activity, day, zone: str, target: date):
     instant = midnight
     while instant < tomorrow:
         created, completed = counts.get(instant, (0, 0))
-        hours.append({"start": instant.isoformat(), "created": created, "completed": completed})
+        hours.append({"start": instant, "created": created, "completed": completed})
         instant += timedelta(hours=1)
     return hours
 
@@ -295,14 +303,11 @@ def _task_snapshot(session, current, zone: str, compact: bool):
         task = dict(row)
         if task["due_at"] is None:
             del task["due_at"]
-        # Preserve the explicit UTC offset used by the full report.
-        if not compact and task["completed_at"]:
-            task["completed_at"] = task["completed_at"].isoformat()
         tasks.append(task)
     return tasks
 
 
-@router.get("/analytics")
+@router.get("/analytics", response_model=ActivityReport)
 def report(
     session: SessionDep,
     filters: Scope,
@@ -311,7 +316,7 @@ def report(
     series_start: date | None = None,
     start: date | None = None,
     end: date | None = None,
-) -> dict[str, Any]:
+):
     current, activity, day, zone, projected = filters
     if (start is None) != (end is None):
         raise HTTPException(422, "Provide both start and end dates.")
@@ -336,7 +341,7 @@ def report(
     return result
 
 
-@router.get("/task-history")
+@router.get("/task-history", response_model=TaskHistory)
 def details(
     session: SessionDep,
     filters: Scope,
@@ -352,7 +357,8 @@ def details(
         ),
     ] = None,
     hour_index: Annotated[int | None, Query(ge=0, le=24)] = None,
-    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+    page: PageNumber = 1,
+    page_size: PageSize = DEFAULT_PAGE_SIZE,
     compact: bool = False,
 ):
     _, activity, day, zone, _ = filters
@@ -389,4 +395,4 @@ def details(
             func.to_char(TaskActivity.due_time, "HH24:MI").label("due_time"),
         )
     rows = rows.order_by(TaskActivity.occurred_at.desc(), TaskActivity.id.desc())
-    return task_page(session, rows, total, page, HISTORY_PAGE_SIZE)
+    return task_page(session, rows, total, page, page_size)

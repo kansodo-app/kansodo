@@ -1,5 +1,5 @@
 from datetime import date, datetime, time
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal, TypedDict, get_args
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -111,7 +111,7 @@ class WorkspaceUpdate(BaseModel):
         return self
 
 
-class WorkspaceRead(BaseModel):
+class WorkspaceExport(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -119,6 +119,11 @@ class WorkspaceRead(BaseModel):
     color: WorkspaceColor
     icon: WorkspaceIcon
     is_default: bool
+
+
+class WorkspaceRead(WorkspaceExport):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     open_count: int = 0
 
 
@@ -207,7 +212,7 @@ class SchedulePreview(RecurrencePreview):
     due_date: date
 
 
-class TagInput(BaseModel):
+class TagCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30, pattern=DB_TEXT)
@@ -215,9 +220,18 @@ class TagInput(BaseModel):
     color: WorkspaceColor
 
 
-class TagRead(TagInput):
+class TagUpdate(TagCreate):
+    pass
+
+
+class TagExport(TagCreate):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
+
+
+class TagRead(TagExport):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     task_count: int = 0
 
 
@@ -317,8 +331,12 @@ class TaskRead(BaseModel):
     priority: Priority
     due_date: date | None
     due_time: DueTime | None
-    reminder: Reminder | None = Field(default=None, exclude_if=lambda value: value is None)
-    series_time: DueTime | None = Field(default=None, exclude_if=lambda value: value is None)
+    reminder: Reminder | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    series_time: DueTime | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     created_at: datetime
     updated_at: datetime
 
@@ -334,13 +352,25 @@ class TaskCounts(BaseModel):
     due_today: int
 
 
+DEFAULT_PAGE_SIZE = 25
+PageNumber = Annotated[int, Field(ge=1, le=1_000_000)]
+PageSize = Annotated[int, Field(ge=1, le=100)]
+
+
+class Page[T](BaseModel):
+    items: list[T]
+    total: int = Field(ge=0)
+    page: PageNumber
+    page_size: PageSize
+
+
 class TaskListQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tag_ids: list[UUID] = Field(default_factory=list, max_length=TAG_QUOTA)
     tag_match: Literal["any", "all", "untagged"] = "any"
-    page: int = Field(default=1, ge=1, le=1_000_000)
-    page_size: int = Field(default=25, ge=1, le=100)
+    page: PageNumber = 1
+    page_size: PageSize = DEFAULT_PAGE_SIZE
     view: TaskView = "all"
     status: TaskStatusFilter = "all"
     priority: list[Priority] = Field(default_factory=list, max_length=3)
@@ -387,32 +417,67 @@ class TaskListQuery(BaseModel):
         )
 
 
+class FutureTaskValues(TypedDict, total=False):
+    workspace_id: UUID
+    priority: Priority
+    title: str
+    description: str
+    tag_ids: list[UUID]
+    due_time: DueTime | None
+    reminder: Reminder | None
+
+
 class TaskExport(TaskRead):
-    future_values: dict | None = Field(exclude_if=lambda value: value is None)
+    future_values: FutureTaskValues | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+# Preserve explicit UTC offsets on fields previously serialized with isoformat().
+OffsetTimestamp = Annotated[
+    datetime,
+    PlainSerializer(lambda value: value.isoformat(), return_type=str, when_used="json"),
+    WithJsonSchema({"type": "string", "format": "date-time"}),
+]
+
+
+class AccountExport(BaseModel):
+    version: Literal[2]
+    exported_at: OffsetTimestamp
+    workspaces: list[WorkspaceExport]
+    tags: list[TagExport]
+    tasks: list[TaskExport]
 
 
 class TaskDetail(TaskRead):
-    snooze_available: bool | None = Field(default=None, exclude_if=lambda value: value is None)
-    snoozed_until: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
+    snooze_available: bool | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    snoozed_until: datetime | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class TaskListItem(TaskRead):
-    snoozed_until: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
-    reminder_at: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
+    snoozed_until: datetime | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    reminder_at: datetime | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     overdue: bool = Field(default=False, exclude_if=lambda value: not value)
     final_occurrence: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class TaskSummary(BaseModel):
     counts: TaskCounts
-    refresh_after: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    refresh_after: float | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
-class TaskPage(TaskSummary):
-    items: list[TaskListItem]
-    total: int
-    page: int
-    page_size: int
+class TaskPage(TaskSummary, Page[TaskListItem]):
+    pass
 
 
 class ResourceUsage(BaseModel):

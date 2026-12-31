@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from kansodo.schemas import DueTime, HistoryEventKind, Priority
+from kansodo.schemas import DueTime, HistoryEventKind, OffsetTimestamp, Page, Priority
 
 
 class Schedule(TypedDict):
@@ -22,9 +22,8 @@ class TaggedTask(TypedDict):
     workspace: str
 
 
-class TaggedTasks(TypedDict):
-    total: int
-    items: list[TaggedTask]
+class TaggedTasks(Page[TaggedTask]):
+    pass
 
 
 class DailyActivity(TypedDict):
@@ -57,7 +56,7 @@ class TaskSnapshot(TypedDict):
     created: date
     id: NotRequired[UUID]
     title: NotRequired[str]
-    completed_at: NotRequired[datetime | None]
+    completed_at: NotRequired[OffsetTimestamp | None]
 
 
 class SeriesActivity(TypedDict):
@@ -89,7 +88,7 @@ class RecurringActivity(TypedDict):
 
 
 class HourlyActivity(TypedDict):
-    start: datetime
+    start: OffsetTimestamp
     created: int
     completed: int
 
@@ -117,20 +116,9 @@ class HistoryEvent(TypedDict):
     due_time: NotRequired[DueTime | None]
 
 
-class TaskHistory(TypedDict):
-    total: int
-    items: list[HistoryEvent]
+class TaskHistory(Page[HistoryEvent]):
+    pass
 
 
 class Health(TypedDict):
     status: Literal["ok"]
-
-
-# Keep documentation independent of the handlers' existing JSON serialization.
-RESPONSES = {
-    "schedule": Schedule,
-    "tagged_tasks": TaggedTasks,
-    "report": ActivityReport,
-    "details": TaskHistory,
-    "health": Health,
-}

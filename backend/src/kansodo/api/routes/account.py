@@ -1,6 +1,6 @@
 import logging
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, HTTPException, Path, Response, status
@@ -41,6 +41,7 @@ from kansodo.schemas import (
     TAG_QUOTA,
     WORKSPACE_QUOTA,
     AccountDelete,
+    AccountExport,
     AccountLimits,
     AccountProfile,
     AccountSession,
@@ -49,10 +50,7 @@ from kansodo.schemas import (
     PasswordChange,
     Preferences,
     ResourceUsage,
-    TagRead,
-    TaskExport,
     TaskUpdate,
-    WorkspaceRead,
 )
 
 logger = logging.getLogger(__name__)
@@ -256,8 +254,8 @@ def sign_out_session(
     return Response(status_code=204)
 
 
-@router.get("/account/export")
-def export_tasks(session: SessionDep, user: UserDep, response: Response) -> dict[str, Any]:
+@router.get("/account/export", response_model=AccountExport)
+def export_account(session: SessionDep, user: UserDep, response: Response):
     sync_schedules(session, user)
     # Finish the schedule probe before starting a consistent read across the
     # task cursor and the workspace and tag catalogs.
@@ -273,22 +271,16 @@ def export_tasks(session: SessionDep, user: UserDep, response: Response) -> dict
     )
     return {
         "version": 2,
-        "exported_at": datetime.now(UTC).isoformat(),
-        "workspaces": [
-            WorkspaceRead.model_validate(workspace).model_dump(exclude={"open_count"})
-            for workspace in session.scalars(
-                select(Workspace)
-                .where(Workspace.owner_id == user.id)
-                .order_by(Workspace.created_at, Workspace.id)
-            )
-        ],
-        "tags": [
-            TagRead.model_validate(tag).model_dump(exclude={"task_count"})
-            for tag in session.scalars(
-                select(Tag).where(Tag.owner_id == user.id).order_by(Tag.name)
-            )
-        ],
-        "tasks": [TaskExport.model_validate(task) for task in tasks],
+        "exported_at": datetime.now(UTC),
+        "workspaces": session.scalars(
+            select(Workspace)
+            .where(Workspace.owner_id == user.id)
+            .order_by(Workspace.created_at, Workspace.id)
+        ).all(),
+        "tags": session.scalars(
+            select(Tag).where(Tag.owner_id == user.id).order_by(Tag.name)
+        ).all(),
+        "tasks": tasks,
     }
 
 

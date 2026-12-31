@@ -40,7 +40,8 @@ import {
 import { useActionFeedback } from '../../shared/useActionFeedback';
 import { useDropdown } from '../../shared/useDropdown';
 import DatePicker from '../../shared/ui/DatePicker';
-import Pagination, { DEFAULT_PAGE_SIZE, pageCount } from '../../shared/ui/Pagination';
+import { DEFAULT_PAGE_SIZE } from '../../shared/contracts';
+import Pagination, { pageCount } from '../../shared/ui/Pagination';
 import Modal from '../../shared/ui/Modal';
 import { SelectOptions } from '../../shared/ui/fieldValidation';
 import TokenFilter, { RevokedBadge } from './TokenFilter';

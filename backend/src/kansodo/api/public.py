@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from kansodo import schemas
-from kansodo.api import reference
+from kansodo.api import reference, responses
 from kansodo.api.auth import CurrentUser, bearer, get_current_user
 from kansodo.api.routes import analytics, tags, tasks, workspaces
 from kansodo.api.routes.tokens import LEVELS, digest
@@ -120,7 +120,18 @@ def install(app: FastAPI, health):
     api.state = app.state
     api.dependency_overrides[get_current_user] = authenticate
 
-    def add(method, path, endpoint, permission, group, title, description, model=None, status=200):
+    def add(
+        method,
+        path,
+        operation_id,
+        endpoint,
+        permission,
+        group,
+        title,
+        description,
+        model=None,
+        status=200,
+    ):
         api.router.add_api_route(
             path,
             endpoint,
@@ -130,13 +141,14 @@ def install(app: FastAPI, health):
             tags=[group],
             summary=title,
             description=description,
-            operation_id=endpoint.__name__,
+            operation_id=operation_id,
             openapi_extra={"x-permission": permission},
         )
 
     add(
         "GET",
         "/tasks",
+        "list_tasks",
         tasks.list_tasks,
         "read",
         "Tasks",
@@ -147,6 +159,7 @@ def install(app: FastAPI, health):
     add(
         "POST",
         "/tasks",
+        "create_task",
         tasks.create_task,
         "write",
         "Tasks",
@@ -161,6 +174,7 @@ def install(app: FastAPI, health):
     add(
         "POST",
         "/tasks/preview",
+        "preview_recurrence",
         tasks.preview,
         "read",
         "Recurring tasks",
@@ -171,17 +185,19 @@ def install(app: FastAPI, health):
     add(
         "POST",
         "/tasks/schedule",
+        "preview_schedule",
         tasks.schedule,
         "read",
         "Recurring tasks",
         "Preview a schedule",
         "Preview up to ten dates, starting with the current occurrence unless `auto_skip` has already skipped it. The response includes `final` and `remaining` when known.",
-        dict,
+        responses.Schedule,
     )
     task = "/tasks/{task_id}"
     add(
         "GET",
         task,
+        "get_task",
         tasks.read_task,
         "read",
         "Tasks",
@@ -192,6 +208,7 @@ def install(app: FastAPI, health):
     add(
         "PATCH",
         task,
+        "update_task",
         tasks.update_task,
         "write",
         "Tasks",
@@ -209,6 +226,7 @@ def install(app: FastAPI, health):
     add(
         "DELETE",
         task,
+        "delete_task",
         tasks.delete_task,
         "full",
         "Tasks",
@@ -219,6 +237,7 @@ def install(app: FastAPI, health):
     add(
         "POST",
         task + "/pause",
+        "pause_series",
         tasks.pause_series,
         "write",
         "Recurring tasks",
@@ -229,6 +248,7 @@ def install(app: FastAPI, health):
     add(
         "POST",
         task + "/resume",
+        "resume_series",
         tasks.resume_series,
         "write",
         "Recurring tasks",
@@ -239,6 +259,7 @@ def install(app: FastAPI, health):
     add(
         "POST",
         task + "/skip",
+        "skip_occurrence",
         tasks.skip_occurrence,
         "full",
         "Recurring tasks",
@@ -249,6 +270,7 @@ def install(app: FastAPI, health):
     add(
         "GET",
         "/workspaces",
+        "list_workspaces",
         workspaces.list_workspaces,
         "read",
         "Workspaces",
@@ -259,6 +281,7 @@ def install(app: FastAPI, health):
     add(
         "POST",
         "/workspaces",
+        "create_workspace",
         workspaces.create_workspace,
         "full",
         "Workspaces",
@@ -270,6 +293,7 @@ def install(app: FastAPI, health):
     add(
         "PATCH",
         "/workspaces/{workspace_id}",
+        "update_workspace",
         workspaces.update_workspace,
         "full",
         "Workspaces",
@@ -280,6 +304,7 @@ def install(app: FastAPI, health):
     add(
         "DELETE",
         "/workspaces/{workspace_id}",
+        "delete_workspace",
         workspaces.delete_workspace,
         "full",
         "Workspaces",
@@ -290,6 +315,7 @@ def install(app: FastAPI, health):
     add(
         "GET",
         "/tags",
+        "list_tags",
         tags.list_tags,
         "read",
         "Tags",
@@ -300,16 +326,18 @@ def install(app: FastAPI, health):
     add(
         "GET",
         "/tags/{tag_id}/tasks",
+        "list_tagged_tasks",
         tags.tagged_tasks,
         "read",
         "Tags",
         "List tasks with a tag",
-        "Search across workspaces. Each page contains up to ten tasks.",
-        dict,
+        "Search across workspaces. Defaults to 25 tasks per page.",
+        responses.TaggedTasks,
     )
     add(
         "POST",
         "/tags",
+        "create_tag",
         tags.create_tag,
         "full",
         "Tags",
@@ -321,6 +349,7 @@ def install(app: FastAPI, health):
     add(
         "PATCH",
         "/tags/{tag_id}",
+        "update_tag",
         tags.update_tag,
         "full",
         "Tags",
@@ -331,6 +360,7 @@ def install(app: FastAPI, health):
     add(
         "DELETE",
         "/tags/{tag_id}",
+        "delete_tag",
         tags.remove_tag,
         "full",
         "Tags",
@@ -341,32 +371,35 @@ def install(app: FastAPI, health):
     add(
         "GET",
         "/analytics",
+        "get_activity_report",
         analytics.report,
         "read",
         "Analytics",
         "Get an activity report",
         "Returns daily activity, current task snapshots (including paused tasks by default), timezone and recurring metrics. Supply `start` and `end` together. Set `hourly=true` to include hourly activity for the `end` date only.",
-        dict,
+        responses.ActivityReport,
     )
     add(
         "GET",
         "/task-history",
+        "list_task_history",
         analytics.details,
         "read",
         "Analytics",
         "Browse task history",
-        "Filter events by kind and current task status over an inclusive date range. Pages contain up to 25 events.",
-        dict,
+        "Filter events by kind and current task status over an inclusive date range. Defaults to 25 events per page.",
+        responses.TaskHistory,
     )
     add(
         "GET",
         "/health",
+        "get_health",
         health,
         "public",
         "Health",
         "Check availability",
         "Checks database connectivity without a token. A failed check returns 503.",
-        dict,
+        responses.Health,
     )
 
     original = api.openapi

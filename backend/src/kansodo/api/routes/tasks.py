@@ -21,6 +21,7 @@ from kansodo.api.dependencies import (
     sync_schedules,
 )
 from kansodo.api.recurring_activity import record_misses
+from kansodo.api.responses import Schedule
 from kansodo.api.routes.tags import validate_tags
 from kansodo.api.scheduling import following_values, skip_current
 from kansodo.api.undo import capture_undo, restore_task, save_undo
@@ -86,7 +87,7 @@ def preview(payload: RecurrencePreview, session: SessionDep, user: UserDep) -> l
     return list(islice(dates, 3))
 
 
-@router.post("/schedule")
+@router.post("/schedule", response_model=Schedule)
 def schedule(payload: SchedulePreview, session: SessionDep, user: UserDep):
     """Preview the open occurrence and successors without changing the series."""
     rule = with_defaults(session, user, payload.recurrence)

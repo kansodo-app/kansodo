@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import delete, func, select
 
 from kansodo.api.dependencies import (
@@ -11,6 +11,7 @@ from kansodo.api.dependencies import (
     owned_count,
     sync_schedules,
 )
+from kansodo.api.responses import TaggedTasks
 from kansodo.db.models import Tag, Task, TaskTag, TaskUndo, Workspace
 from kansodo.db.task_queries import (
     due_order,
@@ -19,10 +20,18 @@ from kansodo.db.task_queries import (
     task_page,
     tasks_with_overrides,
 )
-from kansodo.schemas import TAG_QUOTA, SearchQuery, TagInput, TagRead
+from kansodo.schemas import (
+    DEFAULT_PAGE_SIZE,
+    TAG_QUOTA,
+    PageNumber,
+    PageSize,
+    SearchQuery,
+    TagCreate,
+    TagRead,
+    TagUpdate,
+)
 
 router = APIRouter(prefix="/api/tags", tags=["tags"])
-TAGGED_PAGE_SIZE = 10
 
 
 def visible_tags(user):
@@ -75,7 +84,7 @@ def list_tags(session: SessionDep, user: UserDep):
 
 
 @router.post("", response_model=TagRead, status_code=201)
-def create_tag(payload: TagInput, session: SessionDep, user: UserDep):
+def create_tag(payload: TagCreate, session: SessionDep, user: UserDep):
     lock_account(session, user)
     if owned_count(session, user, Tag) >= TAG_QUOTA:
         raise HTTPException(409, f"Your account has reached the {TAG_QUOTA}-tag limit.")
@@ -87,7 +96,7 @@ def create_tag(payload: TagInput, session: SessionDep, user: UserDep):
 
 
 @router.patch("/{tag_id}", response_model=TagRead)
-def update_tag(tag_id: UUID, payload: TagInput, session: SessionDep, user: UserDep):
+def update_tag(tag_id: UUID, payload: TagUpdate, session: SessionDep, user: UserDep):
     lock_account(session, user)
     tag = find_tag(session, user, tag_id)
     ensure_unique_name(session, user, Tag, payload.name, excluding=tag.id)
@@ -119,12 +128,13 @@ def remove_tag(tag_id: UUID, session: SessionDep, user: UserDep):
     return Response(status_code=204)
 
 
-@router.get("/{tag_id}/tasks")
+@router.get("/{tag_id}/tasks", response_model=TaggedTasks)
 def tagged_tasks(
     tag_id: UUID,
     session: SessionDep,
     user: UserDep,
-    page: int = Query(1, ge=1, le=10000),
+    page: PageNumber = 1,
+    page_size: PageSize = DEFAULT_PAGE_SIZE,
     query: SearchQuery = "",
 ):
     find_tag(session, user, tag_id)
@@ -149,4 +159,4 @@ def tagged_tasks(
     statement = search_tasks(statement, query)
     total = task_count(session, statement)
     items = statement.order_by(Task.completed, *due_order(), Task.title, Task.id)
-    return task_page(session, items, total, page, TAGGED_PAGE_SIZE)
+    return task_page(session, items, total, page, page_size)

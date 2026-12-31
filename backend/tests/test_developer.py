@@ -246,6 +246,8 @@ def test_scoped_token_only_counts_and_searches_visible_tag_assignments(
     assert [item["id"] for item in page["items"]] == [visible["id"]]
     assert client.get(tasks, headers=pat, params={"query": "Private"}).json() == {
         "total": 0,
+        "page": 1,
+        "page_size": 25,
         "items": [],
     }
     assert client.delete(f"/api/v1/tags/{tag}", headers=pat).status_code == 403

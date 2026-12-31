@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
 import { defaultPreferences } from '../../../src/shared/contracts';
-import type { Task, TaskListOptions, TaskPage, Workspace } from '../../../src/shared/contracts';
+import type { Task, TaskListQuery, TaskPage, Workspace } from '../../../src/shared/contracts';
 import { selectTasks } from '../tasks';
 import { keycloak, register, signIn } from '../../../src/shared/auth';
 
@@ -48,6 +48,15 @@ export const workWorkspace: Workspace = {
 };
 
 export const task: Task = {
+  completed_at: null,
+  series_id: null,
+  tag_ids: [],
+  due_time: null,
+  paused: false,
+  resume_on: null,
+  recurrence: null,
+  scheduled_date: null,
+  anchor_day: null,
   id: 'one',
   workspace_id: 'personal',
   title: 'Plan a quiet morning',
@@ -72,7 +81,7 @@ export function taskCheckboxes() {
   return screen.getAllByRole('checkbox', { name: /^Mark .* as (active|completed)$/ });
 }
 
-export function taskPage(tasks: Task[], options: TaskListOptions = {}): TaskPage {
+export function taskPage(tasks: Task[], options: TaskListQuery = {}): TaskPage {
   const today = options.today || '2026-11-01';
   const items = selectTasks(tasks, {
     view: 'all',

@@ -90,12 +90,20 @@ it('keeps series filters when paging and cancels the previous request', async ()
     .mockResolvedValueOnce({
       items: [
         {
+          id: null,
+          title: null,
+          workspace_id: null,
+          series_id: example.id,
+          due_time: null,
+          previous_due_time: null,
           kind: 'rescheduled',
           occurred_at: '2026-01-02T10:00:00Z',
           previous_due: '2026-01-03',
           due_date: '2026-01-05',
         },
       ],
+      page: 1,
+      page_size: 25,
       total: 26,
     })
     .mockRejectedValueOnce(new Error('History unavailable.'));
