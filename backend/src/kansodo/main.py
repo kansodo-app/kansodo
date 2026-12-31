@@ -15,7 +15,7 @@ from kansodo.api.auth import TokenVerifier
 from kansodo.api.dependencies import SessionDep
 from kansodo.api.middleware import NoStoreMiddleware, RequestBodyLimitMiddleware
 from kansodo.api.rate_limits import configure_rate_limits
-from kansodo.api.routes import account, analytics, tags, todos, tokens, workspaces
+from kansodo.api.routes import account, analytics, tags, tasks, tokens, workspaces
 from kansodo.config import Settings
 from kansodo.db.engine import make_engine
 
@@ -111,7 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account.router)
     app.include_router(tokens.router)
     app.include_router(tags.router)
-    app.include_router(todos.router)
+    app.include_router(tasks.router)
     app.include_router(analytics.router)
     app.include_router(workspaces.router)
     public.install(app, health)

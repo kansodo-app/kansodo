@@ -342,8 +342,8 @@ Omit `due_time`. Use `days_before` of `0` (due date) or `1` (previous day) and a
 
 | Request                         | Omit `reminder`          | Set to `null` |
 | ------------------------------- | ------------------------ | ------------- |
-| [POST](#operation/create_todo)  | Use the matching default | No reminder   |
-| [PATCH](#operation/update_todo) | Keep the reminder        | Remove it     |
+| [POST](#operation/create_task)  | Use the matching default | No reminder   |
+| [PATCH](#operation/update_task) | Keep the reminder        | Remove it     |
 
 Timed and all-day defaults start at **None** under **Your account → Reminders**.
 
@@ -355,7 +355,7 @@ When adding or removing a due time, change the reminder to match the new task ty
 
 - **Recipient** — Kansodo sends to the owner's verified address. Email changes apply after confirmation.
 - **Recurring tasks** — Only the active occurrence triggers email. Edits default to `"scope": "one"`. Use `"scope": "future"` to include later occurrences.
-- **Scheduled time** — [List tasks](#operation/list_todos) shows `reminder_at` in UTC for active reminders, even when email is disabled. It does not confirm delivery. While a reminder is snoozed, `snoozed_until` gives the new email time in UTC. The deadline stays the same.
+- **Scheduled time** — [List tasks](#operation/list_tasks) shows `reminder_at` in UTC for active reminders, even when email is disabled. It does not confirm delivery. While a reminder is snoozed, `snoozed_until` gives the new email time in UTC. The deadline stays the same.
 
 ## Automate a weekly review
 

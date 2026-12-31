@@ -13,8 +13,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
-import type { Todo, TodoPage } from '../../../src/shared/contracts';
-import { occurrence } from '../todos';
+import type { Task, TaskPage } from '../../../src/shared/contracts';
+import { occurrence } from '../tasks';
 import { deferred } from '../setup';
 
 it.each(['restored', 'conflict'] as const)(
@@ -62,8 +62,8 @@ it.each(['restored', 'conflict'] as const)(
 it('completes and reopens a task after the API confirms the change', async () => {
   const user = userEvent.setup();
   const completedTask = { ...task, completed: true };
-  const finish = deferred<Todo>();
-  const reopen = deferred<Todo>();
+  const finish = deferred<Task>();
+  const reopen = deferred<Task>();
   vi.mocked(api.update).mockReturnValueOnce(finish.promise).mockReturnValueOnce(reopen.promise);
   await renderTaskList();
   const checkbox = screen.getByRole('checkbox', { name: `Mark ${task.title} as completed` });
@@ -216,7 +216,7 @@ it('disables task actions while duplicating and allows retry after failure', asy
 
 it('keeps the current workspace and filters when an earlier duplication finishes', async () => {
   const user = userEvent.setup();
-  const { promise, resolve: finish } = deferred<Todo>();
+  const { promise, resolve: finish } = deferred<Task>();
   vi.mocked(api.create).mockReturnValueOnce(promise);
   vi.mocked(api.workspaces).mockResolvedValue([personalWorkspace, workWorkspace]);
   const workTask = { ...done, id: 'work-done', workspace_id: 'work', title: 'Finished work' };
@@ -284,7 +284,7 @@ it('requires confirmation and keeps a task until deletion succeeds on retry', as
 });
 
 it('keeps a deleted task unavailable until the list has reloaded', async () => {
-  const reload = deferred<TodoPage>();
+  const reload = deferred<TaskPage>();
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Delete ' + task.title }));
   vi.mocked(api.list).mockReturnValueOnce(reload.promise);

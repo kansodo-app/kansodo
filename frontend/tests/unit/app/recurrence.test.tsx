@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
-import { occurrence } from '../todos';
+import { occurrence } from '../tasks';
 
 it('requires a task change beyond scope and recognizes a restored repeat preset', async () => {
   serveTasks([

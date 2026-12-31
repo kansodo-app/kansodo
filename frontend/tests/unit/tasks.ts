@@ -1,0 +1,68 @@
+import type { Task, TaskListOptions, TaskPage } from '../../src/shared/contracts';
+
+export const task: Task = {
+  id: 'task',
+  workspace_id: 'personal',
+  title: 'Read a book',
+  description: 'Chapter one',
+  priority: 'high',
+  due_date: '2026-11-02',
+  completed: false,
+  created_at: '2026-11-01T12:00:00Z',
+  updated_at: '2026-11-01T12:00:00Z',
+};
+
+export const occurrence = {
+  ...task,
+  scheduled_date: task.due_date,
+  anchor_day: 2,
+  recurrence: {
+    frequency: 'day',
+    interval: 1,
+    mode: 'fixed',
+    weekdays: [],
+    last_day: false,
+    remaining: 3,
+    until: null,
+  },
+} satisfies Task;
+
+export const emptyPage: TaskPage = {
+  items: [],
+  total: 0,
+  page: 1,
+  page_size: 25,
+  counts: {
+    all: 0,
+    active: 0,
+    completed: 0,
+    upcoming: 0,
+    overdue: 0,
+    due_today: 0,
+  },
+};
+
+type TaskSelection = Required<
+  Pick<TaskListOptions, 'view' | 'filter' | 'priority' | 'query' | 'today'>
+>;
+
+// Fixtures supply the server's display order. The API tests check sort parameters.
+export function selectTasks(tasks: readonly Task[], selection: TaskSelection): Task[] {
+  const { view, filter, priority, today } = selection;
+  const query = selection.query.toLowerCase().trim();
+
+  return tasks.filter((task) => {
+    if (view === 'upcoming' && (task.completed || !task.due_date || task.due_date <= today))
+      return false;
+    if (view === 'today' && (task.completed || task.due_date !== today)) return false;
+    if (view === 'overdue' && (task.completed || !task.due_date || task.due_date >= today))
+      return false;
+    if (view === 'completed' && !task.completed) return false;
+    if (view === 'all' && filter !== 'all' && task.completed !== (filter === 'completed'))
+      return false;
+    return (
+      (!priority.length || priority.includes(task.priority)) &&
+      `${task.title} ${task.description}`.toLowerCase().includes(query)
+    );
+  });
+}

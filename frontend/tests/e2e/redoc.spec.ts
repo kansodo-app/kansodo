@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test('API response labels and JSON samples have sufficient contrast', async ({ page }) => {
-  await page.goto('/api/v1/redoc#operation/create_todo');
+  await page.goto('/api/v1/redoc#operation/create_task');
   await expect(page.locator('.permission-badge')).toHaveCount(22);
   await expect(page.locator('.redoc-json .token.number:visible').first()).toBeVisible();
   await expect(page.locator('.redoc-json .token.boolean:visible').first()).toBeVisible();
@@ -52,11 +52,11 @@ test('the mobile permission matrix links to operations and shows workspace restr
 });
 
 test('the sidebar uses the app font and consistent navigation styles', async ({ page }) => {
-  await page.goto('/api/v1/redoc#operation/create_todo');
+  await page.goto('/api/v1/redoc#operation/create_task');
   const menu = page.locator('.menu-content');
   const item = (id: string) => menu.locator(`[data-item-id="${id}"] > label`);
   const parent = item('tag/Tasks').locator('span');
-  const endpoint = item('tag/Tasks/operation/create_todo');
+  const endpoint = item('tag/Tasks/operation/create_task');
   await expect(endpoint).toBeVisible();
   const loaded = await page.evaluate(async () => {
     const fonts = await document.fonts.load('600 14px "DM Sans"', 'Tasks');
@@ -143,9 +143,9 @@ test('mobile navigation stays in the header and leaves linked headings visible',
 
 test('laptop samples fit their columns and schema labels stay concise', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/api/v1/redoc#operation/update_todo');
+  await page.goto('/api/v1/redoc#operation/update_task');
   await expect(page.locator('.permission-badge')).toHaveCount(22);
-  const operation = page.locator('[data-section-id$="/operation/update_todo"]');
+  const operation = page.locator('[data-section-id$="/operation/update_task"]');
   await expect(operation).not.toContainText('Workspace Id');
   await expect(operation.locator('p code').filter({ hasText: 'scope' }).first()).toBeVisible();
   const samples = page.locator('#docs pre:visible');

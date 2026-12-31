@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from kansodo.db.models import AccountPreferences, ReminderDelivery, Todo, utc_now
+from kansodo.db.models import AccountPreferences, ReminderDelivery, Task, utc_now
 
 GRACE = timedelta(minutes=15)
 
@@ -71,12 +71,12 @@ def reconcile(session: Session, owner: str, ids, *, now=None, activated_at=None)
     current = {}
     enabled = not prefs or prefs.email_reminders
     for task in session.execute(
-        select(Todo.id, Todo.due_date, Todo.due_time, Todo.scheduled_date, Todo.reminder).where(
-            Todo.owner_id == owner,
-            Todo.id.in_(ids),
-            Todo.reminder.is_not(None),
-            ~Todo.completed,
-            ~Todo.paused,
+        select(Task.id, Task.due_date, Task.due_time, Task.scheduled_date, Task.reminder).where(
+            Task.owner_id == owner,
+            Task.id.in_(ids),
+            Task.reminder.is_not(None),
+            ~Task.completed,
+            ~Task.paused,
         )
     ):
         planned = reminder_at(task.due_date, task.due_time, task.reminder, zone)
@@ -89,15 +89,15 @@ def reconcile(session: Session, owner: str, ids, *, now=None, activated_at=None)
     for job in session.scalars(
         select(ReminderDelivery).where(
             ReminderDelivery.owner_id == owner,
-            ReminderDelivery.todo_id.in_(ids),
+            ReminderDelivery.task_id.in_(ids),
             or_(
                 ReminderDelivery.next_attempt.is_not(None),
                 ReminderDelivery.scheduled_at >= earliest,
             ),
         )
     ):
-        if current.get(job.todo_id) == (job.occurrence, job.original_at):
-            current.pop(job.todo_id)
+        if current.get(job.task_id) == (job.occurrence, job.original_at):
+            current.pop(job.task_id)
             if job.status == "cancelled" and eligible(job.scheduled_at):
                 job.status = "pending"
                 job.next_attempt = job.scheduled_at
@@ -110,7 +110,7 @@ def reconcile(session: Session, owner: str, ids, *, now=None, activated_at=None)
             session.add(
                 ReminderDelivery(
                     owner_id=owner,
-                    todo_id=task_id,
+                    task_id=task_id,
                     occurrence=occurrence,
                     original_at=planned,
                     scheduled_at=planned,
@@ -125,8 +125,8 @@ def reconcile_account(session, owner):
     # alone until a resume, reopen or undo makes the task eligible again.
     ids = list(
         session.scalars(
-            select(Todo.id).where(
-                Todo.owner_id == owner, Todo.reminder.is_not(None), ~Todo.completed, ~Todo.paused
+            select(Task.id).where(
+                Task.owner_id == owner, Task.reminder.is_not(None), ~Task.completed, ~Task.paused
             )
         )
     )
@@ -134,12 +134,12 @@ def reconcile_account(session, owner):
         reconcile(session, owner, ids)
 
 
-def snooze(session, owner, todo_id, receipt, now, minutes):
+def snooze(session, owner, task_id, receipt, now, minutes):
     job = session.scalar(
         select(ReminderDelivery)
         .where(
             ReminderDelivery.owner_id == owner,
-            ReminderDelivery.todo_id == todo_id,
+            ReminderDelivery.task_id == task_id,
             ReminderDelivery.receipt == receipt,
         )
         .with_for_update()
@@ -153,7 +153,7 @@ def snooze(session, owner, todo_id, receipt, now, minutes):
         job.status != "sent"
         or (prefs and not prefs.email_reminders)
         or not matches(
-            job, session.get(Todo, job.todo_id), ZoneInfo(prefs.timezone if prefs else "UTC")
+            job, session.get(Task, job.task_id), ZoneInfo(prefs.timezone if prefs else "UTC")
         )
     ):
         raise HTTPException(409, "This reminder is no longer active.")

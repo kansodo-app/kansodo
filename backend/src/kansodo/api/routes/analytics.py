@@ -13,8 +13,8 @@ from kansodo.api.dependencies import (
     sync_schedules,
 )
 from kansodo.api.recurring_activity import reconcile_misses
-from kansodo.db.models import TaskActivity, Todo
-from kansodo.db.todo_queries import deadline, task_page
+from kansodo.db.models import Task, TaskActivity
+from kansodo.db.task_queries import deadline, task_page
 from kansodo.recurrence import following_dates
 from kansodo.schemas import HistoryEventKind, PriorityFilter, Recurrence, TaskFilter
 
@@ -43,41 +43,41 @@ def scope(
     series_id: UUID | None = None,
 ):
     _, zone = sync_schedules(session, user)
-    current = [Todo.owner_id == user.id]
+    current = [Task.owner_id == user.id]
     events = [TaskActivity.owner_id == user.id]
     if task_type != "all":
         recurring = task_type == "recurring"
-        current.append(Todo.series_id.is_not(None) if recurring else Todo.series_id.is_(None))
+        current.append(Task.series_id.is_not(None) if recurring else Task.series_id.is_(None))
         events.append(
             TaskActivity.series_id.is_not(None) if recurring else TaskActivity.series_id.is_(None)
         )
     if series_id:
-        current.append(Todo.series_id == series_id)
+        current.append(Task.series_id == series_id)
         events.append(TaskActivity.series_id == series_id)
     if status != "all":
-        condition = Todo.completed == (status == "completed")
+        condition = Task.completed == (status == "completed")
         current.append(condition)
         events.append(condition)
 
     # A one-occurrence edit temporarily overrides the next task's saved values.
     future_workspace = func.coalesce(
-        cast(Todo.future_values["workspace_id"].as_string(), Uuid), Todo.workspace_id
+        cast(Task.future_values["workspace_id"].as_string(), Uuid), Task.workspace_id
     )
-    future_priority = func.coalesce(Todo.future_values["priority"].as_string(), Todo.priority)
+    future_priority = func.coalesce(Task.future_values["priority"].as_string(), Task.priority)
     projected = select(
-        Todo.due_date,
-        Todo.scheduled_date,
-        Todo.anchor_day,
-        Todo.recurrence,
+        Task.due_date,
+        Task.scheduled_date,
+        Task.anchor_day,
+        Task.recurrence,
         future_priority.label("priority"),
         future_workspace.label("workspace_id"),
     ).where(
-        *current, Todo.series_id.is_not(None), Todo.completed.is_(False), Todo.paused.is_(False)
+        *current, Task.series_id.is_not(None), Task.completed.is_(False), Task.paused.is_(False)
     )
 
-    event_workspace = func.coalesce(Todo.workspace_id, TaskActivity.workspace_id)
+    event_workspace = func.coalesce(Task.workspace_id, TaskActivity.workspace_id)
     if user.workspace_ids is not None:
-        visible = Todo.workspace_id.in_(user.workspace_ids)
+        visible = Task.workspace_id.in_(user.workspace_ids)
         current.append(visible)
         projected = projected.where(visible, future_workspace.in_(user.workspace_ids))
         events.extend(
@@ -91,19 +91,19 @@ def scope(
     # tasks retain only metadata and participate in the all-status report.
     if workspace_id:
         find_workspace(session, user, workspace_id)
-        current.append(Todo.workspace_id == workspace_id)
+        current.append(Task.workspace_id == workspace_id)
         projected = projected.where(future_workspace == workspace_id)
         events.append(event_workspace == workspace_id)
     if priority != "all":
-        current.append(Todo.priority == priority)
+        current.append(Task.priority == priority)
         projected = projected.where(future_priority == priority)
-        events.append(func.coalesce(Todo.priority, TaskActivity.priority) == priority)
+        events.append(func.coalesce(Task.priority, TaskActivity.priority) == priority)
 
     activity = (
         select()
         .select_from(TaskActivity)
         .outerjoin(
-            Todo, and_(Todo.id == TaskActivity.todo_id, Todo.owner_id == TaskActivity.owner_id)
+            Task, and_(Task.id == TaskActivity.task_id, Task.owner_id == TaskActivity.owner_id)
         )
         .where(*events)
     )
@@ -228,7 +228,7 @@ def recurrence_report(session, current, activity, day, zone, series_start, proje
             TaskActivity.series_id,
             TaskActivity.kind,
             on_time(day, zone),
-            Todo.title,
+            Task.title,
         )
         .order_by(TaskActivity.occurred_at, TaskActivity.id)
     )
@@ -245,8 +245,8 @@ def recurrence_report(session, current, activity, day, zone, series_start, proje
         elif kind in ("skipped", "missed"):
             item["streak"] = 0
 
-    live = select(Todo.series_id, Todo.title, Todo.paused).where(
-        *current, Todo.series_id.is_not(None), Todo.completed.is_(False)
+    live = select(Task.series_id, Task.title, Task.paused).where(
+        *current, Task.series_id.is_not(None), Task.completed.is_(False)
     )
     for row in session.execute(live):
         item = entry(row.series_id)
@@ -258,7 +258,7 @@ def recurrence_report(session, current, activity, day, zone, series_start, proje
 def _forecast(session, projected, today: date):
     through = today + timedelta(days=6)
     forecast = []
-    for row in session.execute(projected.where(Todo.due_date <= through)):
+    for row in session.execute(projected.where(Task.due_date <= through)):
         rule = Recurrence.model_validate(row.recurrence)
         dates = following_dates(
             rule,
@@ -279,16 +279,16 @@ def _forecast(session, projected, today: date):
 def _task_snapshot(session, current, zone: str, compact: bool):
     # This projection is bounded by the account quota. Never return descriptions.
     statement = select(
-        Todo.workspace_id,
-        Todo.priority,
-        Todo.completed,
-        Todo.due_date,
-        deadline(Todo, zone).label("due_at"),
-        cast(func.timezone(zone, Todo.created_at), Date).label("created"),
+        Task.workspace_id,
+        Task.priority,
+        Task.completed,
+        Task.due_date,
+        deadline(Task, zone).label("due_at"),
+        cast(func.timezone(zone, Task.created_at), Date).label("created"),
     )
     if not compact:
-        statement = statement.add_columns(Todo.id, Todo.title, Todo.completed_at)
-    statement = statement.where(*current, Todo.paused.is_(False)).order_by(Todo.created_at, Todo.id)
+        statement = statement.add_columns(Task.id, Task.title, Task.completed_at)
+    statement = statement.where(*current, Task.paused.is_(False)).order_by(Task.created_at, Task.id)
     tasks = []
     for row in session.execute(statement).mappings():
         task = dict(row)
@@ -377,7 +377,7 @@ def details(
     elif kind != "all":
         activity = activity.where(TaskActivity.kind == kind)
     total = session.scalar(activity.add_columns(func.count()))
-    rows = activity.add_columns(Todo.id, Todo.title, Todo.workspace_id, TaskActivity.occurred_at)
+    rows = activity.add_columns(Task.id, Task.title, Task.workspace_id, TaskActivity.occurred_at)
     if not compact:
         rows = rows.add_columns(
             TaskActivity.series_id,

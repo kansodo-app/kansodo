@@ -1,5 +1,5 @@
 import { useMemo, useReducer, useState } from 'react';
-import type { Reminder, Preferences, Todo } from '../../shared/contracts';
+import type { Reminder, Preferences, Task } from '../../shared/contracts';
 import {
   addDays,
   displayTimezone,
@@ -76,7 +76,7 @@ export function reminderTime(day: string, clock: string | null, value: Reminder,
 }
 
 export function useReminderSchedule(
-  todo: Todo | null,
+  task: Task | null,
   due: string,
   dueTime: string | null,
   selected: Reminder,
@@ -84,26 +84,26 @@ export function useReminderSchedule(
 ) {
   const incompatible = !!due && selected != null && (typeof selected === 'number') !== !!dueTime;
   const reminder = due && !incompatible ? selected : null;
-  const changedReminder = !sameReminder(reminder, todo?.reminder ?? null);
+  const changedReminder = !sameReminder(reminder, task?.reminder ?? null);
   const [, revalidate] = useReducer((n) => n + 1, 0);
   const planned = useMemo(
     () => reminderTime(due, dueTime, reminder, preferences.timezone),
     [due, dueTime, reminder, preferences.timezone],
   );
   const scheduleChanged =
-    due !== todo?.due_date || dueTime !== (todo?.due_time ?? null) || changedReminder;
+    due !== task?.due_date || dueTime !== (task?.due_time ?? null) || changedReminder;
   const disabled = !preferences.email_reminders && reminder != null && scheduleChanged;
   function reminderExpired() {
     return !disabled && scheduleChanged && planned != null && planned <= Date.now();
   }
 
   const nextEmail =
-    !scheduleChanged && todo?.snoozed_until ? Date.parse(todo.snoozed_until) : planned;
+    !scheduleChanged && task?.snoozed_until ? Date.parse(task.snoozed_until) : planned;
   let reminderPreview: string | undefined;
   if (
     preferences.email_reminders &&
-    !todo?.paused &&
-    !todo?.completed &&
+    !task?.paused &&
+    !task?.completed &&
     nextEmail != null &&
     nextEmail > Date.now()
   ) {

@@ -13,10 +13,10 @@ from kansodo.db.models import (
     PersonalToken,
     ReminderDelivery,
     Tag,
+    Task,
     TaskActivity,
+    TaskTag,
     TaskUndo,
-    Todo,
-    TodoTag,
     TokenActivity,
     TokenUsage,
     Workspace,
@@ -147,7 +147,7 @@ def test_first_login_saves_browser_timezone_once_and_respects_manual_changes(cli
 
 
 def test_first_login_keeps_utc_for_existing_tasks_without_preferences(client, headers):
-    client.post("/api/todos", headers=headers, json={"title": "Existing"}).raise_for_status()
+    client.post("/api/tasks", headers=headers, json={"title": "Existing"}).raise_for_status()
     result = client.post(
         "/api/account/preferences", headers=headers, json={"timezone": "America/Los_Angeles"}
     )
@@ -251,12 +251,12 @@ def test_export_contains_all_own_tasks_and_workspaces_only(
     seeded_ids = seed_tasks(501)
     create_tag("Private", auth={"Authorization": f"Bearer {token('bob')}"})
     active = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Work task", "workspace_id": workspace["id"]},
     ).json()
     mine = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Private task",
@@ -266,10 +266,10 @@ def test_export_contains_all_own_tasks_and_workspaces_only(
         },
     ).json()
     completed = client.patch(
-        f"/api/todos/{mine['id']}", headers=headers, json={"completed": True}
+        f"/api/tasks/{mine['id']}", headers=headers, json={"completed": True}
     ).json()
     client.post(
-        "/api/todos",
+        "/api/tasks",
         headers={"Authorization": f"Bearer {token('bob')}"},
         json={"title": "Someone else's task"},
     ).raise_for_status()
@@ -317,11 +317,11 @@ def test_rejected_account_deletion_restores_access(
 ):
     personal = use_personal_token(client, headers)
     tag = create_tag("Keep")
-    todo = client.post(
-        "/api/todos", headers=headers, json={"title": "Keep me", "tag_ids": [tag], **TIMED_TASK}
+    task = client.post(
+        "/api/tasks", headers=headers, json={"title": "Keep me", "tag_ids": [tag], **TIMED_TASK}
     ).json()
-    expected = [{**todo, "reminder_at": REMINDER_AT}]
-    assert todo["tag_ids"] == [tag]
+    expected = [{**task, "reminder_at": REMINDER_AT}]
+    assert task["tag_ids"] == [tag]
     client.patch(
         "/api/account/preferences", headers=headers, json={"default_priority": "high"}
     ).raise_for_status()
@@ -339,14 +339,14 @@ def test_rejected_account_deletion_restores_access(
     assert "wrong" not in caplog.text
     assert upstream.call_count == 2
     assert client.get("/api/analytics", headers=headers).json() == before
-    assert client.get("/api/todos", headers=headers).json()["items"] == expected
+    assert client.get("/api/tasks", headers=headers).json()["items"] == expected
     assert (
         client.get("/api/account/preferences", headers=headers).json()["default_priority"] == "high"
     )
     with app.state.session_factory() as session:
         assert session.get(DeletedAccount, owner_id) is None
         [job] = session.scalars(select(ReminderDelivery))
-        assert str(job.todo_id) == todo["id"]
+        assert str(job.task_id) == task["id"]
         assert job.status == "pending" and job.next_attempt == job.scheduled_at
     assert client.get("/api/v1/tasks", headers=personal).json()["items"] == expected
 
@@ -356,8 +356,8 @@ def test_unconfirmed_authorization_preserves_data_but_denies_access(
     client, headers, app, status, capture_requests, caplog, owner_id
 ):
     personal = use_personal_token(client, headers)
-    todo = client.post(
-        "/api/todos", headers=headers, json={"title": "Keep me", **TIMED_TASK}
+    task = client.post(
+        "/api/tasks", headers=headers, json={"title": "Keep me", **TIMED_TASK}
     ).json()
     upstream = capture_requests(
         app.state.account_service, httpx2.Response(status, json={"detail": "private"})
@@ -373,12 +373,12 @@ def test_unconfirmed_authorization_preserves_data_but_denies_access(
     with app.state.session_factory() as session:
         job = session.get(AccountDeletion, UUID(response.json()["reference"]))
         assert job.owner_id == owner_id and job.state == "authorizing"
-        assert session.get(Todo, UUID(todo["id"]))
+        assert session.get(Task, UUID(task["id"]))
         assert session.scalar(select(ReminderDelivery)).status == "pending"
         with pytest.raises(HTTPException) as error:
             lock_account(session, CurrentUser(owner_id, owner_id))
         assert error.value.status_code == 401
-    assert client.get("/api/todos", headers=headers).status_code == 401
+    assert client.get("/api/tasks", headers=headers).status_code == 401
     assert client.get("/api/v1/tasks", headers=personal).status_code == 401
     assert (
         client.post("/api/account/tokens", headers=headers, json={"name": "No"}).status_code == 401
@@ -404,10 +404,10 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
     tag = create_tag("Delete")
     other_tag = create_tag("Keep", auth=other_headers)
     task = client.post(
-        "/api/todos", headers=headers, json={"title": "Delete me", "tag_ids": [tag]}
+        "/api/tasks", headers=headers, json={"title": "Delete me", "tag_ids": [tag]}
     ).json()
     client.patch(
-        f"/api/todos/{task['id']}",
+        f"/api/tasks/{task['id']}",
         headers=headers,
         params={"undo_id": str(uuid4())},
         json={"completed": True},
@@ -416,7 +416,7 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
         assert session.get(TaskUndo, owner_id) is not None
     workspace = create_workspace()
     client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             **TIMED_TASK,
@@ -425,7 +425,7 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
         },
     ).raise_for_status()
     other = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=other_headers,
         json={"title": "Keep me", "tag_ids": [other_tag], **TIMED_TASK},
     ).json()
@@ -469,7 +469,7 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
         assert "Authorization" not in call.args[0].headers
         assert b"private" not in call.args[0].content
     with app.state.session_factory() as session:
-        assert session.scalars(select(Todo).where(Todo.owner_id == owner_id)).all() == []
+        assert session.scalars(select(Task).where(Task.owner_id == owner_id)).all() == []
         assert session.get(TaskUndo, owner_id) is None
         for model in (PersonalToken, TokenActivity, TokenUsage, ReminderDelivery):
             assert session.scalar(select(model).where(model.owner_id == owner_id)) is None
@@ -486,7 +486,7 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
         assert error.value.status_code == 401
     for path in [
         "/api/account",
-        "/api/todos",
+        "/api/tasks",
         "/api/workspaces",
         "/api/tags",
         "/api/account/export",
@@ -495,11 +495,11 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
         "/api/account/preferences",
     ]:
         assert client.get(path, headers=headers).status_code == 401
-    assert client.post("/api/todos", headers=headers, json={"title": "Revive"}).status_code == 401
+    assert client.post("/api/tasks", headers=headers, json={"title": "Revive"}).status_code == 401
     assert (
         client.post("/api/workspaces", headers=headers, json={"name": "Revive"}).status_code == 401
     )
-    assert client.get("/api/todos", headers=other_headers).json()["items"] == expected
+    assert client.get("/api/tasks", headers=other_headers).json()["items"] == expected
     assert client.get("/api/v1/tasks", headers=personal).status_code == 401
     assert client.get("/api/v1/tasks", headers=other_personal).json()["items"] == expected
 
@@ -507,13 +507,13 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
 def test_revoked_or_unconfirmed_session_cannot_read_export_or_modify_tasks(
     client, app, headers, capture_requests, subtests
 ):
-    task = client.post("/api/todos", headers=headers, json={"title": "Keep me"}).json()
-    path = f"/api/todos/{task['id']}"
+    task = client.post("/api/tasks", headers=headers, json={"title": "Keep me"}).json()
+    path = f"/api/tasks/{task['id']}"
     account = app.state.account_service
     # Exercise the real session check, including its strict 204 requirement.
     del account.check_session
     for method, route, data, upstream_status, expected in [
-        ("GET", "/api/todos", None, 401, 401),
+        ("GET", "/api/tasks", None, 401, 401),
         ("GET", "/api/account/export", None, 401, 401),
         ("PATCH", path, {"completed": True}, 401, 401),
         ("DELETE", path, None, 401, 401),
@@ -560,7 +560,7 @@ def test_deletion_does_not_contact_provider_without_durable_block(
 
 
 def test_export_uses_one_snapshot_for_tags_and_tasks(app, client, headers, seed_tasks, owner_id):
-    [todo_id] = seed_tasks(1)
+    [task_id] = seed_tasks(1)
     engine = app.state.session_factory.kw["bind"]
     tag_id = uuid4()
     changed = False
@@ -577,8 +577,8 @@ def test_export_uses_one_snapshot_for_tags_and_tasks(app, client, headers, seed_
                 insert(Tag).values(id=tag_id, owner_id=owner_id, name="New", color="sage")
             )
             writer.execute(
-                insert(TodoTag).values(
-                    todo_id=UUID(todo_id), owner_id=owner_id, tag_id=tag_id, position=0
+                insert(TaskTag).values(
+                    task_id=UUID(task_id), owner_id=owner_id, tag_id=tag_id, position=0
                 )
             )
 
@@ -590,4 +590,4 @@ def test_export_uses_one_snapshot_for_tags_and_tasks(app, client, headers, seed_
         assert response.json()["tasks"][0]["tag_ids"] == []
     finally:
         event.remove(engine, "after_cursor_execute", assign_tag)
-    assert client.get(f"/api/todos/{todo_id}", headers=headers).json()["tag_ids"] == [str(tag_id)]
+    assert client.get(f"/api/tasks/{task_id}", headers=headers).json()["tag_ids"] == [str(tag_id)]

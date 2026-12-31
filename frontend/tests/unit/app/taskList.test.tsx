@@ -17,7 +17,7 @@ import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
 import { defaultPreferences } from '../../../src/shared/contracts';
-import type { TodoPage } from '../../../src/shared/contracts';
+import type { TaskPage } from '../../../src/shared/contracts';
 import { deferred } from '../setup';
 
 it('requests each deadline view for the displayed day and renders its results', async () => {
@@ -212,7 +212,7 @@ it('returns to the previous page after deleting the last task on a page', async 
 
 it('ignores a page response that arrives after the view changes', async () => {
   const user = userEvent.setup();
-  const { promise, resolve } = deferred<TodoPage>();
+  const { promise, resolve } = deferred<TaskPage>();
   vi.mocked(api.list).mockReturnValueOnce(promise);
   render(<App />);
   await waitFor(() => expect(api.list).toHaveBeenCalled());

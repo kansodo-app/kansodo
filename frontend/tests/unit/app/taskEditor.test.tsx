@@ -13,7 +13,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
-import type { Todo, TodoPage } from '../../../src/shared/contracts';
+import type { Task, TaskPage } from '../../../src/shared/contracts';
 import { deferred } from '../setup';
 
 it('gates task submission on valid fields, including local date and time drafts', async () => {
@@ -51,7 +51,7 @@ it('gates task submission on valid fields, including local date and time drafts'
 
 it('preserves a rejected task draft and displays it after a successful retry', async () => {
   const user = userEvent.setup();
-  const created: Todo = {
+  const created: Task = {
     ...task,
     id: 'three',
     title: 'Water the plants',
@@ -219,7 +219,7 @@ it.each(['create', 'duplicate', 'edit'] as const)(
       serveTasks(action === 'edit' ? [saved] : [task, saved]);
       return saved;
     });
-    const reload = deferred<TodoPage>();
+    const reload = deferred<TaskPage>();
     vi.mocked(api.undo).mockImplementationOnce(async () => {
       vi.mocked(api.list).mockReturnValueOnce(reload.promise);
     });

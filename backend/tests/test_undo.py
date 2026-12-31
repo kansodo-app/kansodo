@@ -11,9 +11,9 @@ def create(client, headers, remaining):
     data = {"title": "Water plants", "due_date": "2099-01-04"}
     if remaining:
         data["recurrence"] = {"frequency": "day", "remaining": remaining}
-    response = client.post("/api/todos", headers=headers, json=data)
+    response = client.post("/api/tasks", headers=headers, json=data)
     assert response.status_code == 201
-    return "/api/todos/" + response.json()["id"]
+    return "/api/tasks/" + response.json()["id"]
 
 
 @pytest.mark.parametrize(
@@ -62,7 +62,7 @@ def test_restore_task_and_activity(client, headers, app, token, action, remainin
         current = client.get(path, headers=headers)
         if remaining == 1:
             assert current.status_code == 404
-            assert client.get("/api/todos", headers=headers).json()["counts"]["all"] == 0
+            assert client.get("/api/tasks", headers=headers).json()["counts"]["all"] == 0
         else:
             assert current.json()["scheduled_date"] == "2099-01-05"
     else:
@@ -74,13 +74,13 @@ def test_restore_task_and_activity(client, headers, app, token, action, remainin
             assert changed["recurrence"] is None
         else:
             assert changed["paused"] is (action == "pause")
-    undo = "/api/todos/undo/" + key
+    undo = "/api/tasks/undo/" + key
     assert client.post(undo, headers={"Authorization": f"Bearer {token('bob')}"}).status_code == 409
     assert client.post(undo, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json() == before
     assert history() == events
     with app.state.session_factory() as session:
-        assert session.scalar(text("SELECT count(*) FROM todos")) == 1
+        assert session.scalar(text("SELECT count(*) FROM tasks")) == 1
     assert client.post(undo, headers=headers).status_code == 409
 
 
@@ -89,7 +89,7 @@ def test_undo_skip_restores_one_time_edits_without_changing_future_tasks(
 ):
     tags = [create_tag("Zulu"), create_tag("Alpha")]
     original = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Report",
@@ -98,7 +98,7 @@ def test_undo_skip_restores_one_time_edits_without_changing_future_tasks(
             "tag_ids": tags,
         },
     ).json()
-    path = "/api/todos/" + original["id"]
+    path = "/api/tasks/" + original["id"]
     changes = {
         "title": "Late report",
         "workspace_id": create_workspace()["id"],
@@ -111,11 +111,11 @@ def test_undo_skip_restores_one_time_edits_without_changing_future_tasks(
     params = {"scheduled_date": original["scheduled_date"], "undo_id": undo_id}
     assert client.post(path + "/skip", headers=headers, params=params).status_code == 204
     assert client.get(path, headers=headers).json()["due_date"] == "2099-02-28"
-    assert client.post("/api/todos/undo/" + undo_id, headers=headers).status_code == 204
+    assert client.post("/api/tasks/undo/" + undo_id, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json() == edited
 
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [successor] = client.get("/api/todos?filter=active", headers=headers).json()["items"]
+    [successor] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
     assert successor["due_date"] == "2099-02-28"
     assert successor["recurrence"]["remaining"] == 1
     assert successor["title"] == original["title"]
@@ -128,7 +128,7 @@ def complete_with_undo(client, headers, path):
     result = client.patch(path, headers=headers, json={"completed": True}, params={"undo_id": key})
     assert result.status_code == 200
     assert result.json()["completed"] is True
-    return "/api/todos/undo/" + key
+    return "/api/tasks/undo/" + key
 
 
 def test_concurrent_undo_restores_once_and_preserves_unrelated_activity(client, headers, app):
@@ -138,14 +138,14 @@ def test_concurrent_undo_restores_once_and_preserves_unrelated_activity(client, 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: client.post(undo, headers=headers), range(2)))
     assert sorted(response.status_code for response in responses) == [204, 409]
-    tasks = client.get("/api/todos", headers=headers).json()
+    tasks = client.get("/api/tasks", headers=headers).json()
     assert tasks["total"] == 2
-    assert {"/api/todos/" + task["id"] for task in tasks["items"]} == {path, unrelated}
+    assert {"/api/tasks/" + task["id"] for task in tasks["items"]} == {path, unrelated}
     assert tasks["counts"]["active"] == 2
     with app.state.session_factory() as session:
-        events = session.execute(text("SELECT todo_id, kind FROM task_activity")).all()
+        events = session.execute(text("SELECT task_id, kind FROM task_activity")).all()
     assert len(events) == 2
-    assert {("/api/todos/" + str(key), kind) for key, kind in events} == {
+    assert {("/api/tasks/" + str(key), kind) for key, kind in events} == {
         (path, "created"),
         (unrelated, "created"),
     }
@@ -155,15 +155,15 @@ def test_concurrent_undo_restores_once_and_preserves_unrelated_activity(client, 
 def test_undo_preserves_both_occurrences_after_an_edit(client, headers, edited):
     path = create(client, headers, 3)
     undo = complete_with_undo(client, headers, path)
-    [successor] = client.get("/api/todos?filter=active", headers=headers).json()["items"]
-    next_path = "/api/todos/" + successor["id"]
+    [successor] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
+    next_path = "/api/tasks/" + successor["id"]
     target = path if edited == "original" else next_path
     changed = client.patch(target, headers=headers, json={"title": "Changed"})
     assert changed.json()["title"] == "Changed"
-    before = client.get("/api/todos", headers=headers).json()["items"]
+    before = client.get("/api/tasks", headers=headers).json()["items"]
     assert len(before) == 2
     assert client.post(undo, headers=headers).status_code == 409
-    assert client.get("/api/todos", headers=headers).json()["items"] == before
+    assert client.get("/api/tasks", headers=headers).json()["items"] == before
     assert client.get(target, headers=headers).json() == changed.json()
 
 
@@ -190,7 +190,7 @@ def test_undo_final_skip_respects_quota_and_can_be_retried(
     path = create(client, headers, 1)
     original = client.get(path, headers=headers).json()
     key = str(uuid4())
-    undo = "/api/todos/undo/" + key
+    undo = "/api/tasks/undo/" + key
     skipped = client.post(
         path + "/skip",
         headers=headers,
@@ -201,7 +201,7 @@ def test_undo_final_skip_respects_quota_and_can_be_retried(
     ids = seed_tasks(small_task_quota)
     assert client.post(undo, headers=headers).status_code == 409
     assert client.get(path, headers=headers).status_code == 404
-    assert client.delete("/api/todos/" + ids[0], headers=headers).status_code == 204
+    assert client.delete("/api/tasks/" + ids[0], headers=headers).status_code == 204
     assert client.post(undo, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json() == original
 
@@ -234,7 +234,7 @@ def test_stale_writes_cannot_replace_undo_for_a_tag_only_edit(client, headers, c
     assert stale.status_code == 409
     assert client.delete(path, headers=headers, params=version).status_code == 409
     assert client.get(path, headers=headers).json() == changed
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 204
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json() == original
 
 
@@ -243,14 +243,14 @@ def test_undo_creation_removes_only_new_task_and_its_activity(client, headers, a
     tag = create_tag("Garden")
     key = str(uuid4())
     result = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         params={"undo_id": key},
         json={"title": "Water plants", "tag_ids": [tag]},
     )
     result.raise_for_status()
-    path = "/api/todos/" + result.json()["id"]
-    undo = "/api/todos/undo/" + key
+    path = "/api/tasks/" + result.json()["id"]
+    undo = "/api/tasks/undo/" + key
     assert client.post(undo, headers=headers).status_code == 204
     assert client.get(path, headers=headers).status_code == 404
     assert client.get(source, headers=headers).status_code == 200
@@ -263,11 +263,11 @@ def test_undo_creation_removes_only_new_task_and_its_activity(client, headers, a
 def test_undo_creation_cannot_remove_a_later_edit(client, headers):
     key = str(uuid4())
     result = client.post(
-        "/api/todos", headers=headers, params={"undo_id": key}, json={"title": "Draft"}
+        "/api/tasks", headers=headers, params={"undo_id": key}, json={"title": "Draft"}
     )
-    path = "/api/todos/" + result.json()["id"]
+    path = "/api/tasks/" + result.json()["id"]
     client.patch(path, headers=headers, json={"title": "Revised"}).raise_for_status()
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 409
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 409
     assert client.get(path, headers=headers).json()["title"] == "Revised"
 
 
@@ -294,7 +294,7 @@ def test_undo_edit_restores_fields_tags_and_workspace(
     for field in ("title", "workspace_id", "tag_ids", "due_date"):
         assert saved[field] == payload[field]
     assert saved["recurrence"]["frequency"] == "week"
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 204
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json() == before
     assert client.get("/api/account/export", headers=headers).json()["tasks"] == [before]
 
@@ -306,7 +306,7 @@ def test_undo_edit_cannot_restore_a_permanently_deleted_series(client, headers):
         path, headers=headers, params={"undo_id": key}, json={"title": "Revised"}
     ).raise_for_status()
     client.delete(path, headers=headers).raise_for_status()
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 409
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 409
     assert client.get(path, headers=headers).status_code == 404
 
 
@@ -335,7 +335,7 @@ def test_undo_cannot_restore_a_deleted_assignment(
     other = {"Authorization": f"Bearer {token('bob')}"}
     independent = complete_with_undo(client, other, create(client, other, None))
     assert client.delete(target, headers=headers).status_code == 204
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 409
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 409
     assert client.get(path, headers=headers).json() == saved
     assert client.post(independent, headers=other).status_code == 204
 
@@ -365,15 +365,15 @@ def test_undo_backdated_auto_skip_after_list_refresh(
         before = client.get(path, headers=headers).json()
         response = client.patch(path, headers=headers, json=task, params={"undo_id": key})
     else:
-        response = client.post("/api/todos", headers=headers, json=task, params={"undo_id": key})
+        response = client.post("/api/tasks", headers=headers, json=task, params={"undo_id": key})
     response.raise_for_status()
-    items = client.get("/api/todos", headers=headers).json()["items"]
+    items = client.get("/api/tasks", headers=headers).json()["items"]
     if remaining == 1:
         assert not items
     else:
         assert items[0]["recurrence"]["remaining"] == 3
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 204
-    assert client.get("/api/todos", headers=headers).json()["items"] == (
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 204
+    assert client.get("/api/tasks", headers=headers).json()["items"] == (
         [before] if action == "edit" else []
     )
     with app.state.session_factory() as session:
@@ -383,13 +383,13 @@ def test_undo_backdated_auto_skip_after_list_refresh(
 def test_auto_skip_does_not_revive_undo_after_an_intervening_edit(client, headers, backdated_task):
     key = str(uuid4())
     task = client.post(
-        "/api/todos", headers=headers, params={"undo_id": key}, json=backdated_task
+        "/api/tasks", headers=headers, params={"undo_id": key}, json=backdated_task
     ).json()
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(
         path, headers=headers, json={"title": "Revised", "scope": "future"}
     ).raise_for_status()
-    [advanced] = client.get("/api/todos", headers=headers).json()["items"]
+    [advanced] = client.get("/api/tasks", headers=headers).json()["items"]
     assert advanced["scheduled_date"] == "2027-01-03"
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 409
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 409
     assert client.get(path, headers=headers).json()["title"] == "Revised"

@@ -105,7 +105,7 @@ def test_unparseable_credentials_do_not_disclose_input(
 def test_non_credential_validation_is_also_sanitized(client, headers, caplog):
     caplog.set_level(logging.DEBUG)
     response = client.post(
-        "/api/todos", headers=headers, json={"title": SECRET, "priority": SECRET}
+        "/api/tasks", headers=headers, json={"title": SECRET, "priority": SECRET}
     )
     assert response.status_code == 422
     assert response.headers["cache-control"] == "no-store"
@@ -153,14 +153,14 @@ def test_database_text_rejects_embedded_nul(client, headers, create_tag):
     invalid = "pasted\x00text"
     tag = create_tag("Books")
     for route, data in [
-        ("todos", {"title": invalid}),
-        ("todos", {"title": "Task", "description": invalid}),
+        ("tasks", {"title": invalid}),
+        ("tasks", {"title": "Task", "description": invalid}),
         ("workspaces", {"name": invalid}),
         ("tags", {"name": invalid, "color": "sage"}),
     ]:
         response = client.post(f"/api/{route}", headers=headers, json=data)
         assert response.status_code == 422
         assert "pasted" not in response.text
-    for path in ["/api/todos", f"/api/tags/{tag}/tasks"]:
+    for path in ["/api/tasks", f"/api/tags/{tag}/tasks"]:
         assert client.get(path, headers=headers, params={"query": invalid}).status_code == 422
-    assert client.get("/api/todos", headers=headers).json()["total"] == 0
+    assert client.get("/api/tasks", headers=headers).json()["total"] == 0

@@ -36,7 +36,7 @@ def test_reads_share_a_user_quota_across_routes_tokens_and_addresses(
         assert response.headers["x-ratelimit-limit"] == str(READ_LIMIT)
         assert response.headers["x-ratelimit-remaining"] == str(READ_LIMIT - index - 1)
         assert response.headers["retry-after"] == "60"
-    assert client.get("/api/todos", headers=headers).status_code == 200
+    assert client.get("/api/tasks", headers=headers).status_code == 200
     assert check.call_count == READ_LIMIT
     assert client.get("/api/workspaces", headers=headers).status_code == 429
     refreshed = {"Authorization": f"Bearer {token(preferred_username='renamed')}"}
@@ -49,9 +49,9 @@ def test_reads_share_a_user_quota_across_routes_tokens_and_addresses(
 
 def test_writes_share_a_quota_and_rejected_requests_do_not_modify_data(client, headers):
     for index in range(WRITE_LIMIT):
-        created = client.post("/api/todos", headers=headers, json={"title": f"Task {index}"})
+        created = client.post("/api/tasks", headers=headers, json={"title": f"Task {index}"})
         assert created.status_code == 201
-    path = f"/api/todos/{created.json()['id']}"
+    path = f"/api/tasks/{created.json()['id']}"
     assert client.patch(path, headers=headers, json={"completed": True}).status_code == 429
     assert client.delete(path, headers=headers).status_code == 429
     response = client.get(path, headers=headers)
@@ -91,7 +91,7 @@ def test_sensitive_actions_share_a_separate_quota(client, app, headers):
     service.sign_out_sessions.assert_not_called()
     service.deletion_provider.assert_not_called()
     assert (
-        client.post("/api/todos", headers=headers, json={"title": "Still allowed"}).status_code
+        client.post("/api/tasks", headers=headers, json={"title": "Still allowed"}).status_code
         == 201
     )
 
@@ -156,7 +156,7 @@ def test_unauthenticated_requests_share_an_ip_quota_despite_changing_tokens_and_
             },
         )
         assert response.status_code == 401
-    assert client.get("/api/todos").status_code == 429
+    assert client.get("/api/tasks").status_code == 429
     assert client.get("/api/me", headers=headers).status_code == 200
     with closing(TestClient(app, client=("203.0.113.2", 12345))) as other_address:
         assert other_address.get("/api/me").status_code == 401
@@ -179,7 +179,7 @@ def test_health_and_preflight_are_exempt_after_ip_quota_is_exhausted(client):
     assert client.get("/api/health").status_code == 200
     assert (
         client.options(
-            "/api/todos",
+            "/api/tasks",
             headers={
                 "Origin": "http://localhost:5173",
                 "Access-Control-Request-Method": "POST",

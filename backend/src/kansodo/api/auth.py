@@ -92,7 +92,7 @@ def get_verified_user(
         if credentials is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Sign in to access your todos",
+                detail="Sign in to access your tasks",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         user = request.app.state.token_verifier.verify(credentials.credentials)

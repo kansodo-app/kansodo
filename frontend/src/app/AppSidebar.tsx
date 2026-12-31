@@ -1,7 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import WorkspaceSwitcher from '../features/workspaces/WorkspaceSwitcher';
-import type { SidebarPreferences, SidebarView, TodoCounts } from '../shared/contracts';
+import type { SidebarPreferences, SidebarView, TaskCounts } from '../shared/contracts';
 import { orderedSidebarViews } from '../shared/sidebarViews';
 import Brand from './Brand';
 
@@ -10,7 +10,7 @@ interface Props {
   setCollapsed: (collapsed: boolean) => void;
   switcher: Omit<ComponentProps<typeof WorkspaceSwitcher>, 'onOpen'>;
   preferences: SidebarPreferences;
-  viewCounts: Partial<TodoCounts>;
+  viewCounts: Partial<TaskCounts>;
   activeView?: SidebarView;
   onNavigate: (view: SidebarView) => void;
 }

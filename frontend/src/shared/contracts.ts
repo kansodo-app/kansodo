@@ -35,14 +35,14 @@ export interface Tag extends TagInput {
   task_count: number;
 }
 export type TaggedTask = Pick<
-  Todo,
+  Task,
   'id' | 'title' | 'description' | 'completed' | 'paused' | 'due_date' | 'due_time'
 > & { workspace: string };
 
 export type AllDayReminder = { days_before: number; time: string };
 export type Reminder = number | AllDayReminder | null;
 
-export interface Todo {
+export interface Task {
   reminder?: Reminder;
   reminder_at?: string;
   snoozed_until?: string;
@@ -67,8 +67,8 @@ export interface Todo {
   created_at: string;
   updated_at: string;
 }
-export type TodoInput = Pick<
-  Todo,
+export type TaskInput = Pick<
+  Task,
   | 'title'
   | 'description'
   | 'priority'
@@ -79,7 +79,7 @@ export type TodoInput = Pick<
   | 'reminder'
 > & { scope?: 'one' | 'future' };
 
-export interface TodoCounts {
+export interface TaskCounts {
   all: number;
   active: number;
   completed: number;
@@ -88,13 +88,13 @@ export interface TodoCounts {
   due_today: number;
 }
 
-export interface TodoSummary {
-  counts: TodoCounts;
+export interface TaskSummary {
+  counts: TaskCounts;
   refresh_after?: number;
 }
 
-export interface TodoPage extends TodoSummary {
-  items: Todo[];
+export interface TaskPage extends TaskSummary {
+  items: Task[];
   total: number;
   page: number;
   page_size: number;
@@ -112,7 +112,7 @@ export interface TaskFilters {
   frequency?: Recurrence['frequency'];
 }
 
-export interface TodoListOptions extends TaskFilters {
+export interface TaskListOptions extends TaskFilters {
   workspace_id?: string;
   page?: number;
   page_size?: number;
@@ -221,10 +221,10 @@ export interface TaskExport {
   tags: Omit<Tag, 'task_count'>[];
   version: number;
   exported_at: string;
-  tasks: (Todo & {
+  tasks: (Task & {
     future_values?: Partial<
       Pick<
-        Todo,
+        Task,
         'workspace_id' | 'priority' | 'title' | 'description' | 'tag_ids' | 'due_time' | 'reminder'
       >
     >;
@@ -287,7 +287,7 @@ export interface CompletionPage {
   }[];
 }
 
-export type Snapshot = Pick<Todo, 'priority' | 'due_date' | 'workspace_id' | 'completed'> & {
+export type Snapshot = Pick<Task, 'priority' | 'due_date' | 'workspace_id' | 'completed'> & {
   created: string;
   due_at?: string;
 };

@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
 import { defaultPreferences } from '../../../src/shared/contracts';
-import type { Preferences, TodoPage, Workspace } from '../../../src/shared/contracts';
+import type { Preferences, TaskPage, Workspace } from '../../../src/shared/contracts';
 import { deferred } from '../setup';
 
 it('switches workspaces, resets filters, and remembers the selection', async () => {
@@ -383,7 +383,7 @@ it('blocks private tasks until retrying a failed workspace load succeeds', async
 it('ignores task responses from a workspace that is no longer selected', async () => {
   const user = userEvent.setup();
   vi.mocked(api.workspaces).mockResolvedValue([personalWorkspace, workWorkspace]);
-  const { promise, resolve } = deferred<TodoPage>();
+  const { promise, resolve } = deferred<TaskPage>();
   vi.mocked(api.list).mockReturnValueOnce(promise);
   serveTasks([{ ...task, workspace_id: 'work', title: 'Work only' }]);
   render(<App />);

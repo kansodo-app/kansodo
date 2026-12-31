@@ -1,13 +1,13 @@
-import type { Todo } from '../../shared/contracts';
+import type { Task } from '../../shared/contracts';
 import Modal from '../../shared/ui/Modal';
 import { useModalAction } from '../../shared/useActionFeedback';
 
 export default function TaskDeleteDialog({
-  todo,
+  task,
   onClose,
   onDelete,
 }: {
-  todo: Todo;
+  task: Task;
   onClose: () => void;
   onDelete: () => Promise<void>;
 }) {
@@ -15,13 +15,13 @@ export default function TaskDeleteDialog({
     onClose,
     "We couldn't delete your task.",
   );
-  const series = todo.recurrence && !todo.completed;
+  const series = task.recurrence && !task.completed;
   return (
     <Modal
       title={series ? 'Delete this series?' : 'Delete this task?'}
       description={
         <>
-          Task <strong>{todo.title}</strong> will be permanently deleted.
+          Task <strong>{task.title}</strong> will be permanently deleted.
           {series &&
             ' No future occurrences will be created. Completed tasks will stay in your history.'}
         </>

@@ -4,18 +4,18 @@ from uuid import UUID
 from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session
 
-from kansodo.db.models import Todo, TodoTag, series_time
+from kansodo.db.models import Task, TaskTag, series_time
 from kansodo.recurrence import next_date
 from kansodo.schemas import (
     Recurrence,
-    TodoCounts,
-    TodoListQuery,
-    TodoSummary,
+    TaskCounts,
+    TaskListQuery,
+    TaskSummary,
 )
 
 
 def due_order():
-    return Todo.due_date.asc().nulls_last(), Todo.due_time.asc().nulls_last()
+    return Task.due_date.asc().nulls_last(), Task.due_time.asc().nulls_last()
 
 
 def task_count(session: Session, statement: Select) -> int:
@@ -36,45 +36,45 @@ def deadline(model, zone: str):
 
 
 def view_conditions(today: date, zone: str, now: datetime):
-    active = Todo.completed.is_(False)
-    running = active & Todo.paused.is_(False)
+    active = Task.completed.is_(False)
+    running = active & Task.paused.is_(False)
     return {
         "active": active,
-        "completed": Todo.completed.is_(True),
-        "upcoming": running & (Todo.due_date > today),
+        "completed": Task.completed.is_(True),
+        "upcoming": running & (Task.due_date > today),
         "overdue": running
-        & ((Todo.due_date < today) | ((Todo.due_date == today) & (deadline(Todo, zone) <= now))),
-        "due_today": running & (Todo.due_date == today),
+        & ((Task.due_date < today) | ((Task.due_date == today) & (deadline(Task, zone) <= now))),
+        "due_today": running & (Task.due_date == today),
     }
 
 
-def todo_summary(
+def task_summary(
     session: Session, owner_id: str, workspace_id: UUID, today: date, zone: str, now: datetime
 ):
     conditions = view_conditions(today, zone, now)
     # The next deadline can be on another page or outside the current filter.
-    due = deadline(Todo, zone)
+    due = deadline(Task, zone)
     next_due = func.min(due).filter(conditions["due_today"] & (due > now)).label("next_due")
     columns = [func.count().filter(condition).label(key) for key, condition in conditions.items()]
     statement = select(func.count().label("all"), *columns, next_due).where(
-        Todo.owner_id == owner_id, Todo.workspace_id == workspace_id
+        Task.owner_id == owner_id, Task.workspace_id == workspace_id
     )
     row = session.execute(statement).mappings().one()
     refresh_after = (row.next_due - now).total_seconds() if row.next_due else None
-    return TodoSummary(
-        counts=TodoCounts.model_validate(row), refresh_after=refresh_after
+    return TaskSummary(
+        counts=TaskCounts.model_validate(row), refresh_after=refresh_after
     ), conditions
 
 
-def todo_rows(session: Session, statement: Select[tuple[Todo]], *extra):
+def task_rows(session: Session, statement: Select[tuple[Task]], *extra):
     """Read tasks and ordered tag IDs in one snapshot without building ORM graphs."""
     tags = (
-        select(TodoTag.tag_id)
-        .where(TodoTag.todo_id == Todo.id)
-        .order_by(TodoTag.position)
+        select(TaskTag.tag_id)
+        .where(TaskTag.task_id == Task.id)
+        .order_by(TaskTag.position)
         .scalar_subquery()
     )
-    rows = statement.with_only_columns(Todo.__table__, func.array(tags).label("tag_ids"), *extra)
+    rows = statement.with_only_columns(Task.__table__, func.array(tags).label("tag_ids"), *extra)
     for row in session.execute(rows):
         yield {
             **row._mapping,
@@ -84,15 +84,15 @@ def todo_rows(session: Session, statement: Select[tuple[Todo]], *extra):
 
 def tasks_with_overrides(session: Session, owner_id: str):
     return session.scalars(
-        select(Todo).where(Todo.owner_id == owner_id, Todo.future_values.is_not(None))
+        select(Task).where(Task.owner_id == owner_id, Task.future_values.is_not(None))
     )
 
 
-def search_todos[T: Select](statement: T, query: str) -> T:
+def search_tasks[T: Select](statement: T, query: str) -> T:
     term = query.strip()
     if not term:
         return statement
-    return statement.where((Todo.title + " " + Todo.description).icontains(term, autoescape=True))
+    return statement.where((Task.title + " " + Task.description).icontains(term, autoescape=True))
 
 
 def final_occurrence(recurrence: Recurrence, scheduled: date, anchor: int, today: date) -> bool:
@@ -100,36 +100,36 @@ def final_occurrence(recurrence: Recurrence, scheduled: date, anchor: int, today
     return next_date(recurrence, scheduled, anchor, today) is None
 
 
-def select_todos(
+def select_tasks(
     session: Session,
     owner_id: str,
     workspace_id: UUID,
     *,
     today: date,
-    options: TodoListQuery,
+    options: TaskListQuery,
     conditions,
-) -> Select[tuple[Todo]]:
-    statement = select(Todo).where(Todo.owner_id == owner_id, Todo.workspace_id == workspace_id)
+) -> Select[tuple[Task]]:
+    statement = select(Task).where(Task.owner_id == owner_id, Task.workspace_id == workspace_id)
     key = options.view_key
     if key != "all":
         statement = statement.where(conditions[key])
     statement = _filter_tags(statement, owner_id, options)
     if options.priority:
-        statement = statement.where(Todo.priority.in_(options.priority))
+        statement = statement.where(Task.priority.in_(options.priority))
     if options.due:
         statement = statement.where(_due_condition(today, options))
 
     if options.task_type == "one_time":
-        statement = statement.where(Todo.series_id.is_(None))
+        statement = statement.where(Task.series_id.is_(None))
     if options.task_type == "recurring" or options.series_status or options.frequency:
-        statement = statement.where(Todo.series_id.is_not(None))
+        statement = statement.where(Task.series_id.is_not(None))
     if options.frequency:
-        statement = statement.where(Todo.recurrence["frequency"].as_string() == options.frequency)
-    statement = search_todos(statement, options.query)
+        statement = statement.where(Task.recurrence["frequency"].as_string() == options.frequency)
+    statement = search_tasks(statement, options.query)
     if options.series_status:
-        statement = statement.where(Todo.completed.is_(False))
+        statement = statement.where(Task.completed.is_(False))
         if options.series_status in ("active", "paused"):
-            statement = statement.where(Todo.paused.is_(options.series_status == "paused"))
+            statement = statement.where(Task.paused.is_(options.series_status == "paused"))
         else:
             cutoff = _ahead(today, 7) if options.series_status == "ending" else None
             statement = _ending_series(session, statement, today, cutoff)
@@ -137,48 +137,48 @@ def select_todos(
         statement = statement.order_by(*due_order())
     elif options.sort == "priority":
         statement = statement.order_by(
-            case((Todo.priority == "high", 0), (Todo.priority == "medium", 1), else_=2)
+            case((Task.priority == "high", 0), (Task.priority == "medium", 1), else_=2)
         )
-    return statement.order_by(Todo.created_at.desc(), Todo.id)
+    return statement.order_by(Task.created_at.desc(), Task.id)
 
 
 def _ahead(today: date, days: int) -> date:
     return today + timedelta(days=min(days, (date.max - today).days))
 
 
-def _due_condition(today: date, options: TodoListQuery):
+def _due_condition(today: date, options: TaskListQuery):
     if options.due == "none":
-        return Todo.due_date.is_(None)
+        return Task.due_date.is_(None)
     if options.due == "custom":
-        return Todo.due_date.between(options.due_from, options.due_to)
+        return Task.due_date.between(options.due_from, options.due_to)
     if options.due == "tomorrow":
-        return (Todo.due_date > today) & (Todo.due_date <= _ahead(today, 1))
+        return (Task.due_date > today) & (Task.due_date <= _ahead(today, 1))
     # The next 7 or 30 calendar days include today in the user's timezone.
     days = {"today": 1, "week": 7, "month": 30}[options.due]
-    return Todo.due_date.between(today, _ahead(today, days - 1))
+    return Task.due_date.between(today, _ahead(today, days - 1))
 
 
-def _filter_tags(statement: Select[tuple[Todo]], owner_id: str, options: TodoListQuery):
+def _filter_tags(statement: Select[tuple[Task]], owner_id: str, options: TaskListQuery):
     if options.tag_match == "untagged":
-        return statement.where(~Todo.tag_links.any())
+        return statement.where(~Task.tag_links.any())
     if not options.tag_ids:
         return statement
     ids = set(options.tag_ids)
-    matches = select(TodoTag.todo_id).where(TodoTag.owner_id == owner_id, TodoTag.tag_id.in_(ids))
+    matches = select(TaskTag.task_id).where(TaskTag.owner_id == owner_id, TaskTag.tag_id.in_(ids))
     if options.tag_match == "all":
-        matches = matches.group_by(TodoTag.todo_id).having(func.count() == len(ids))
-    return statement.where(Todo.id.in_(matches))
+        matches = matches.group_by(TaskTag.task_id).having(func.count() == len(ids))
+    return statement.where(Task.id.in_(matches))
 
 
 def _ending_series(
-    session: Session, statement: Select[tuple[Todo]], today: date, cutoff: date | None
-) -> Select[tuple[Todo]]:
+    session: Session, statement: Select[tuple[Task]], today: date, cutoff: date | None
+) -> Select[tuple[Task]]:
     """Match final occurrences, plus series ending soon when a cutoff is supplied."""
-    remaining = Todo.recurrence["remaining"].as_integer()
-    until = Todo.recurrence["until"].as_string()
+    remaining = Task.recurrence["remaining"].as_integer()
+    until = Task.recurrence["until"].as_string()
     matches = remaining == 1
     candidates = statement.with_only_columns(
-        Todo.id, Todo.recurrence, Todo.scheduled_date, Todo.anchor_day
+        Task.id, Task.recurrence, Task.scheduled_date, Task.anchor_day
     ).where(until.is_not(None))
     if cutoff is not None:
         limit = cutoff.isoformat()
@@ -192,4 +192,4 @@ def _ending_series(
         for key, rule, scheduled, anchor in session.execute(candidates)
         if final_occurrence(Recurrence.model_validate(rule), scheduled, anchor, today)
     ]
-    return statement.where(matches | Todo.id.in_(final_ids))
+    return statement.where(matches | Task.id.in_(final_ids))

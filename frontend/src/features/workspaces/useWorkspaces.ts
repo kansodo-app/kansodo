@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../shared/api';
-import type { TodoCounts, Workspace } from '../../shared/contracts';
+import type { TaskCounts, Workspace } from '../../shared/contracts';
 
 export function useWorkspaces(
   authenticated: boolean,
@@ -27,7 +27,7 @@ export function useWorkspaces(
   }, []);
 
   const updateWorkspaceCounts = useCallback(
-    (counts: TodoCounts) => updateActiveCount(workspaceId, () => counts.active),
+    (counts: TaskCounts) => updateActiveCount(workspaceId, () => counts.active),
     [workspaceId, updateActiveCount],
   );
 

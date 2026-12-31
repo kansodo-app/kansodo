@@ -21,7 +21,7 @@ PATTERN = {"frequency": "week", "weekdays": [0, 2, 4]}
 PREVIEW = {"scheduled_date": "2030-01-07", "anchor_day": 7, "recurrence": PATTERN}
 TAG = {"name": "Studio", "color": "sage"}
 BODIES = {
-    "create_todo": {
+    "create_task": {
         "workspace_id": WORKSPACE_ID,
         "title": "Review the launch checklist",
         "description": "Confirm staging sign-off and assign a release owner.",
@@ -30,7 +30,7 @@ BODIES = {
         "due_time": "09:30",
         "reminder": 15,
     },
-    "update_todo": {"completed": True},
+    "update_task": {"completed": True},
     "create_tag": TAG,
     "update_tag": {**TAG, "color": "ocean"},
     "create_workspace": {"name": "Studio", "icon": "briefcase"},
@@ -40,7 +40,7 @@ BODIES = {
     "pause_series": {"scheduled_date": "2030-01-07"},
 }
 QUERIES = {
-    "list_todos": f"?workspace_id={WORKSPACE_ID}&filter=active&priority=high&sort=due&page_size=10",
+    "list_tasks": f"?workspace_id={WORKSPACE_ID}&filter=active&priority=high&sort=due&page_size=10",
     "report": "?start=2030-01-01&end=2030-01-31",
     "details": "?start=2030-01-01&end=2030-01-31",
     "skip_occurrence": "?scheduled_date=2030-01-07",
@@ -99,11 +99,11 @@ INVALID = "Some values are missing or invalid. Check your input and try again."
 
 # Each pair contains a real response detail and the recovery advice shown in ReDoc.
 OPERATION_ERRORS = {
-    "list_todos": {
+    "list_tasks": {
         404: [WORKSPACE_MISSING],
         422: [(INVALID, "Check filters and pagination. For custom dates supply both bounds.")],
     },
-    "create_todo": {
+    "create_task": {
         404: [WORKSPACE_MISSING],
         409: [TASK_LIMIT],
         422: [
@@ -113,8 +113,8 @@ OPERATION_ERRORS = {
     },
     "preview": {422: [SERIES_END]},
     "schedule": {422: [SERIES_END]},
-    "read_todo": {404: [TASK_MISSING]},
-    "update_todo": {
+    "read_task": {404: [TASK_MISSING]},
+    "update_task": {
         404: [TASK_EDIT_MISSING, WORKSPACE_MISSING],
         409: [
             STALE_TASK,
@@ -134,7 +134,7 @@ OPERATION_ERRORS = {
             *REMINDER_ERRORS,
         ],
     },
-    "delete_todo": {404: [TASK_EDIT_MISSING], 409: [STALE_TASK, STALE_OCCURRENCE]},
+    "delete_task": {404: [TASK_EDIT_MISSING], 409: [STALE_TASK, STALE_OCCURRENCE]},
     "pause_series": {
         404: [TASK_EDIT_MISSING],
         409: [STALE_OCCURRENCE, STALE_TASK],
@@ -270,7 +270,7 @@ def samples(method, path, operation):
     key = operation["operationId"]
     url = path + QUERIES.get(key, "")
     ids = {
-        "todo_id": RECURRING_TASK_ID if "Recurring tasks" in operation["tags"] else TASK_ID,
+        "task_id": RECURRING_TASK_ID if "Recurring tasks" in operation["tags"] else TASK_ID,
         "workspace_id": WORKSPACE_ID,
         "tag_id": TAG_ID,
     }
@@ -373,39 +373,39 @@ ACTIVITY_WORKSPACE = (
     "or its last workspace if deleted. Omit for all accessible workspaces."
 )
 PARAMETER_DESCRIPTIONS = {
-    ("list_todos", "workspace_id"): (
+    ("list_tasks", "workspace_id"): (
         "Defaults to Personal or, if excluded, the oldest accessible workspace."
     ),
-    ("list_todos", "tag_ids"): "Repeat this parameter for each tag ID from `GET /tags`.",
-    ("list_todos", "tag_match"): (
+    ("list_tasks", "tag_ids"): "Repeat this parameter for each tag ID from `GET /tags`.",
+    ("list_tasks", "tag_match"): (
         "Match any or all supplied tags. For `untagged`, omit `tag_ids`."
     ),
-    ("list_todos", "page_size"): "Maximum number of tasks to return per page.",
-    ("list_todos", "view"): (
+    ("list_tasks", "page_size"): "Maximum number of tasks to return per page.",
+    ("list_tasks", "view"): (
         "Named views override `filter`. Today, upcoming and overdue exclude paused and "
         "completed tasks. A timed task can be both due today and overdue."
     ),
-    ("list_todos", "filter"): "With `view=all`, filter by status. Active includes paused tasks.",
-    ("list_todos", "priority"): "Repeat this parameter to match any of several priorities.",
-    ("list_todos", "due"): (
+    ("list_tasks", "filter"): "With `view=all`, filter by status. Active includes paused tasks.",
+    ("list_tasks", "priority"): "Repeat this parameter to match any of several priorities.",
+    ("list_tasks", "due"): (
         "Week and month cover 7 and 30 days including today. Use `none` for undated tasks "
         "or `custom` with both date bounds."
     ),
-    ("list_todos", "due_from"): "Inclusive start date. Supply only with `due=custom` and `due_to`.",
-    ("list_todos", "due_to"): "Inclusive end date. Supply only with `due=custom` and `due_from`.",
-    ("list_todos", "series_status"): (
+    ("list_tasks", "due_from"): "Inclusive start date. Supply only with `due=custom` and `due_to`.",
+    ("list_tasks", "due_to"): "Inclusive end date. Supply only with `due=custom` and `due_from`.",
+    ("list_tasks", "series_status"): (
         "Only incomplete series. `final` matches the last occurrence. `ending` also includes "
         "series with at most three occurrences left or an end date no later than seven days from today."
     ),
-    ("list_todos", "frequency"): "Match recurring tasks with this recurrence frequency.",
-    ("list_todos", "sort"): (
+    ("list_tasks", "frequency"): "Match recurring tasks with this recurrence frequency.",
+    ("list_tasks", "sort"): (
         "Sort newest first, earliest due first (undated last) or highest priority first."
     ),
-    ("list_todos", "today"): (
+    ("list_tasks", "today"): (
         "Override the account's local date for views, date filters and counts. "
         "Timed deadlines still use the current clock."
     ),
-    ("update_todo", "workspace_id"): (
+    ("update_task", "workspace_id"): (
         "Check the task's current workspace. To move the task, put the destination "
         "`workspace_id` in the request body."
     ),
@@ -555,16 +555,14 @@ def _describe_schemas(schemas):
         "For fixed schedules, omitting `overdue` uses the account default for new series and "
         "previews and keeps the current policy for edits. Completion-based schedules require `skip`."
     )
-    schemas["TodoUpdate"]["properties"]["scope"]["description"] = (
+    schemas["TaskUpdate"]["properties"]["scope"]["description"] = (
         "Use `one` for this occurrence or `future` for this and subsequent occurrences. "
         "Changes to `recurrence` always affect the series."
     )
-    for name, schema in schemas.items():
+    for schema in schemas.values():
         # ReDoc otherwise repeats generated field titles for every nullable branch.
         for prop in schema.get("properties", {}).values():
             prop.pop("title", None)
-        if name.startswith("Todo"):
-            schema["title"] = name.replace("Todo", "Task")
         for key, detail in {
             "reminder": "One [email reminder](#section/Guides/Email-reminders) per dated task. Use minutes before a timed deadline or a local day and time for an all-day task. Send null to clear.",
             "snoozed_until": "UTC time of the next email while this reminder is snoozed.",
@@ -585,7 +583,7 @@ def _describe_schemas(schemas):
 
 def _response_examples():
     task = {
-        **BODIES["create_todo"],
+        **BODIES["create_task"],
         "id": TASK_ID,
         "completed": False,
         "completed_at": None,
@@ -622,7 +620,7 @@ def _response_examples():
     ]
     tagged_fields = ("id", "title", "description", "due_date", "due_time", "paused", "completed")
     return {
-        "list_todos": {
+        "list_tasks": {
             "items": [{**item, "reminder_at": "2030-01-07T09:15:00Z"} for item in tagged],
             "total": 2,
             "page": 1,
@@ -636,9 +634,9 @@ def _response_examples():
                 "due_today": 0,
             },
         },
-        "create_todo": task,
-        "read_todo": task,
-        "update_todo": {
+        "create_task": task,
+        "read_task": task,
+        "update_task": {
             **task,
             "completed": True,
             "completed_at": "2030-01-02T10:00:00Z",

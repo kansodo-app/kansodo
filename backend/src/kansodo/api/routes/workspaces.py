@@ -15,16 +15,16 @@ from kansodo.api.dependencies import (
     sync_schedules,
     visible_workspaces,
 )
-from kansodo.db.models import AccountPreferences, TaskUndo, Todo, Workspace
-from kansodo.db.todo_queries import tasks_with_overrides
+from kansodo.db.models import AccountPreferences, Task, TaskUndo, Workspace
+from kansodo.db.task_queries import tasks_with_overrides
 from kansodo.schemas import WORKSPACE_QUOTA, WorkspaceCreate, WorkspaceRead, WorkspaceUpdate
 
 router = APIRouter(prefix="/api/workspaces", tags=["workspaces"])
 
 
 def active_task_count(user: CurrentUser, workspace_id: UUID | InstrumentedAttribute[UUID]):
-    return select(func.count(Todo.id)).where(
-        Todo.workspace_id == workspace_id, Todo.owner_id == user.id, Todo.completed.is_(False)
+    return select(func.count(Task.id)).where(
+        Task.workspace_id == workspace_id, Task.owner_id == user.id, Task.completed.is_(False)
     )
 
 
@@ -88,8 +88,8 @@ def delete_workspace(
     if destination.id == workspace.id:
         raise HTTPException(422, "Choose a different workspace for these tasks.")
     session.execute(
-        update(Todo)
-        .where(Todo.owner_id == user.id, Todo.workspace_id == workspace.id)
+        update(Task)
+        .where(Task.owner_id == user.id, Task.workspace_id == workspace.id)
         .values(workspace_id=destination.id)
     )
     session.execute(
@@ -101,9 +101,9 @@ def delete_workspace(
         .values(default_workspace_id=destination.id)
     )
     # An occurrence can temporarily live outside its series workspace.
-    for todo in tasks_with_overrides(session, user.id):
-        if todo.future_values.get("workspace_id") == str(workspace.id):
-            todo.future_values = {**todo.future_values, "workspace_id": str(destination.id)}
+    for task in tasks_with_overrides(session, user.id):
+        if task.future_values.get("workspace_id") == str(workspace.id):
+            task.future_values = {**task.future_values, "workspace_id": str(destination.id)}
     session.execute(delete(TaskUndo).where(TaskUndo.owner_id == user.id))
     session.delete(workspace)
     session.commit()

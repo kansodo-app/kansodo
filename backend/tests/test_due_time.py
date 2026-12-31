@@ -9,7 +9,7 @@ from sqlalchemy import update
 
 def create(client, headers, **values):
     response = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Call", "due_date": "2027-05-02", **values},
     )
@@ -21,7 +21,7 @@ def test_time_requires_date_and_clears_with_it(client, headers):
     for bad in ["24:00", "10:60", "10:30:00", "12:00Z", "3:15 PM", 123, ""]:
         assert (
             client.post(
-                "/api/todos",
+                "/api/tasks",
                 headers=headers,
                 json={"title": "Call", "due_date": "2027-05-02", "due_time": bad},
             ).status_code
@@ -29,13 +29,13 @@ def test_time_requires_date_and_clears_with_it(client, headers):
         )
     assert (
         client.post(
-            "/api/todos", headers=headers, json={"title": "Call", "due_time": "10:30"}
+            "/api/tasks", headers=headers, json={"title": "Call", "due_time": "10:30"}
         ).status_code
         == 422
     )
     task = create(client, headers, due_time="00:00")
     assert task["due_time"] == "00:00"
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     assert client.patch(path, headers=headers, json={"due_date": None}).json()["due_time"] is None
     assert client.patch(path, headers=headers, json={"due_time": "10:30"}).status_code == 422
     assert client.get(path, headers=headers).json()["due_time"] is None
@@ -50,13 +50,13 @@ def test_timed_deadlines_use_account_zone_across_views_and_filters(client, heade
     now = datetime(2027, 5, 2, 13, tzinfo=UTC)
     with (
         patch("kansodo.api.dependencies.datetime") as calendar,
-        patch("kansodo.api.routes.todos.utc_now", return_value=now) as server_clock,
+        patch("kansodo.api.routes.tasks.utc_now", return_value=now) as server_clock,
     ):
         calendar.now.side_effect = now.astimezone
 
         def get(**params):
             return client.get(
-                "/api/todos", headers=headers, params={"sort": "due", **params}
+                "/api/tasks", headers=headers, params={"sort": "due", **params}
             ).json()
 
         today = get(view="today")
@@ -71,11 +71,11 @@ def test_timed_deadlines_use_account_zone_across_views_and_filters(client, heade
         assert get(view="upcoming")["total"] == 0
 
         params = {"workspace_id": today["items"][0]["workspace_id"], "today": "2027-05-02"}
-        summary = client.get("/api/todos/counts", headers=headers, params=params).json()
+        summary = client.get("/api/tasks/counts", headers=headers, params=params).json()
         assert summary == {"counts": today["counts"], "refresh_after": 60}
 
         server_clock.return_value = now.replace(minute=1)
-        summary = client.get("/api/todos/counts", headers=headers, params=params).json()
+        summary = client.get("/api/tasks/counts", headers=headers, params=params).json()
         assert summary == {"counts": {**today["counts"], "overdue": 3}}
         overdue = get(view="overdue")
         assert [item["due_time"] for item in overdue["items"]] == ["08:00", "09:00", "09:01"]
@@ -84,7 +84,7 @@ def test_timed_deadlines_use_account_zone_across_views_and_filters(client, heade
 @pytest.mark.parametrize("start", ["08:45", None])
 def test_series_time_scope_skip_undo_and_export(client, headers, start):
     task = create(client, headers, recurrence={"frequency": "day"}, due_time=start)
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(
         path, headers=headers, json={"due_time": "15:30", "scope": "one"}
     ).raise_for_status()
@@ -99,13 +99,13 @@ def test_series_time_scope_skip_undo_and_export(client, headers, start):
         params={"scheduled_date": task["scheduled_date"], "undo_id": token},
     ).raise_for_status()
     assert client.get(path, headers=headers).json()["due_time"] == start
-    client.post("/api/todos/undo/" + token, headers=headers).raise_for_status()
+    client.post("/api/tasks/undo/" + token, headers=headers).raise_for_status()
     assert client.get(path, headers=headers).json()["due_time"] == "15:30"
     client.patch(
         path, headers=headers, json={"due_time": "17:05", "scope": "future"}
     ).raise_for_status()
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [successor] = client.get("/api/todos?filter=active", headers=headers).json()["items"]
+    [successor] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
     assert successor["due_time"] == successor["series_time"] == "17:05"
 
 
@@ -126,7 +126,7 @@ def test_history_uses_recorded_local_time_through_clock_changes(
     instant = datetime.fromisoformat(deadline)
     report = client.get("/api/analytics?compact=true", headers=headers).json()
     assert datetime.fromisoformat(report["tasks"][0]["due_at"]) == instant
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
     client.patch(path, headers=headers, json={"due_time": "23:00"}).raise_for_status()
     for second in (0, 1):

@@ -255,7 +255,7 @@ class AllDayReminder(BaseModel):
 Reminder = TimedReminder | AllDayReminder
 
 
-class TodoCreate(BaseModel):
+class TaskCreate(BaseModel):
     tag_ids: TagIds = Field(default_factory=list)
     recurrence: Recurrence | None = None
     model_config = ConfigDict(extra="forbid")
@@ -275,7 +275,7 @@ class TodoCreate(BaseModel):
         return self
 
 
-class TodoUpdate(BaseModel):
+class TaskUpdate(BaseModel):
     tag_ids: TagIds | SkipJsonSchema[None] = None
     recurrence: Recurrence | None = None
     scope: Literal["one", "future"] = "one"
@@ -298,7 +298,7 @@ class TodoUpdate(BaseModel):
         return self
 
 
-class TodoRead(BaseModel):
+class TaskRead(BaseModel):
     tag_ids: list[UUID]
     paused: bool
     resume_on: date | None
@@ -323,7 +323,7 @@ class TodoRead(BaseModel):
     updated_at: datetime
 
 
-class TodoCounts(BaseModel):
+class TaskCounts(BaseModel):
     all: int
     active: int
     completed: int
@@ -332,7 +332,7 @@ class TodoCounts(BaseModel):
     due_today: int
 
 
-class TodoListQuery(BaseModel):
+class TaskListQuery(BaseModel):
     tag_ids: list[UUID] = Field(default_factory=list, max_length=TAG_QUOTA)
     tag_match: Literal["any", "all", "untagged"] = "any"
     page: int = Field(default=1, ge=1, le=1_000_000)
@@ -383,29 +383,29 @@ class TodoListQuery(BaseModel):
         )
 
 
-class TodoExport(TodoRead):
+class TaskExport(TaskRead):
     future_values: dict | None = Field(exclude_if=lambda value: value is None)
 
 
-class TodoDetail(TodoRead):
+class TaskDetail(TaskRead):
     snooze_available: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     snoozed_until: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
-class TodoListItem(TodoRead):
+class TaskListItem(TaskRead):
     snoozed_until: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
     reminder_at: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
     overdue: bool = Field(default=False, exclude_if=lambda value: not value)
     final_occurrence: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
-class TodoSummary(BaseModel):
-    counts: TodoCounts
+class TaskSummary(BaseModel):
+    counts: TaskCounts
     refresh_after: float | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
-class TodoPage(TodoSummary):
-    items: list[TodoListItem]
+class TaskPage(TaskSummary):
+    items: list[TaskListItem]
     total: int
     page: int
     page_size: int

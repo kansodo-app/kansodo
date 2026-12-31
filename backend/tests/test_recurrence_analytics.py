@@ -6,13 +6,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from kansodo.api.dependencies import lock_account
-from kansodo.db.models import AccountPreferences, Todo
+from kansodo.db.models import AccountPreferences, Task
 from sqlalchemy import event, select, update
 
 
 def create(client, headers, due, **rule):
     response = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Morning walk",
@@ -31,12 +31,12 @@ def report(client, headers, **params):
 
 
 def path(task):
-    return "/api/todos/" + task["id"]
+    return "/api/tasks/" + task["id"]
 
 
 def test_concurrent_completions_and_skips_count_each_occurrence_once(client, headers, today, token):
     task = create(client, headers, today, remaining=3)
-    client.post("/api/todos", headers=headers, json={"title": "Single"}).raise_for_status()
+    client.post("/api/tasks", headers=headers, json={"title": "Single"}).raise_for_status()
     # Two tabs can complete the same occurrence before either sees its successor.
     with ThreadPoolExecutor(max_workers=2) as pool:
         requests = [
@@ -64,7 +64,7 @@ def test_concurrent_completions_and_skips_count_each_occurrence_once(client, hea
     assert private["recurring"] == {"series": [], "forecast": []}
     assert private["tasks"] == private["days"] == []
     for _ in range(2):
-        [item] = client.get("/api/todos?filter=active&query=Morning", headers=headers).json()[
+        [item] = client.get("/api/tasks?filter=active&query=Morning", headers=headers).json()[
             "items"
         ]
         client.post(
@@ -102,7 +102,7 @@ def test_misses_are_idempotent_and_exclude_breaks(client, headers, app, today):
     task = create(client, headers, original)
     after = create(client, headers, original, mode="completion")
     with app.state.session_factory.begin() as session:
-        session.execute(update(Todo).values(created_at=datetime.now(UTC) - timedelta(days=5)))
+        session.execute(update(Task).values(created_at=datetime.now(UTC) - timedelta(days=5)))
     for _ in range(2):
         data = report(client, headers)
         assert sum(d["missed"] for d in data["days"]) == 3
@@ -117,8 +117,8 @@ def test_misses_are_idempotent_and_exclude_breaks(client, headers, app, today):
     assert not data["tasks"] and not data["recurring"]["forecast"]
     with app.state.session_factory.begin() as session:
         session.execute(
-            update(Todo)
-            .where(Todo.id == UUID(task["id"]))
+            update(Task)
+            .where(Task.id == UUID(task["id"]))
             .values(paused_at=datetime.now(UTC) - timedelta(days=2))
         )
     client.post(path(task) + "/resume", headers=headers).raise_for_status()
@@ -188,7 +188,7 @@ def test_auto_skip_reconciles_once_and_respects_end_conditions(client, headers, 
     until = create(client, headers, start, overdue="auto_skip", until=str(start))
     catch = create(client, headers, start, overdue="catch_up", remaining=5)
     with app.state.session_factory.begin() as session:
-        session.execute(update(Todo).values(created_at=datetime.now(UTC) - timedelta(days=4)))
+        session.execute(update(Task).values(created_at=datetime.now(UTC) - timedelta(days=4)))
     for _ in range(2):
         data = report(client, headers)
         rows = {row["id"]: row for row in data["recurring"]["series"]}
@@ -264,15 +264,15 @@ def test_auto_skip_sets_trigger_once_per_series(
     tags = [create_tag("Walk"), create_tag("Daily")]
     task = create(client, headers, today - timedelta(days=10), overdue="auto_skip")
     with app.state.session_factory.begin() as session:
-        session.execute(update(Todo).values(created_at=datetime.now(UTC) - timedelta(days=11)))
-        session.get(Todo, UUID(task["id"])).tag_ids = tags
+        session.execute(update(Task).values(created_at=datetime.now(UTC) - timedelta(days=11)))
+        session.get(Task, UUID(task["id"])).tag_ids = tags
     with capture_sql() as statements:
         [row] = report(client, headers)["recurring"]["series"]
     assert row["id"] == task["series_id"]
     assert row["skipped"] == row["generated"] == 10
     assert sum("kansodo.skip_id" in sql for sql in statements) == 2
     assert not any(
-        "todo_tags" in sql and sql.startswith(("update", "delete", "insert")) for sql in statements
+        "task_tags" in sql and sql.startswith(("update", "delete", "insert")) for sql in statements
     )
     assert client.get(path(task), headers=headers).json()["tag_ids"] == tags
 
@@ -281,7 +281,7 @@ def test_ineligible_misses_do_not_lock_account(app, client, headers, today):
     overdue = today - timedelta(days=7)
     create(client, headers, overdue, remaining=1)
     with app.state.session_factory.begin() as session:
-        session.execute(update(Todo).values(created_at=datetime.now(UTC) - timedelta(days=8)))
+        session.execute(update(Task).values(created_at=datetime.now(UTC) - timedelta(days=8)))
     create(client, headers, overdue)  # Backdated today, no historical activity.
     with patch("kansodo.api.recurring_activity.lock_account") as lock:
         data = report(client, headers)
@@ -297,7 +297,7 @@ def test_miss_batches_roll_back_and_retry_without_duplicates(
     with app.state.session_factory.begin() as session:
         engine = session.get_bind()
         edited = datetime.now(UTC) - timedelta(days=262)
-        session.execute(update(Todo).values(created_at=edited, updated_at=edited))
+        session.execute(update(Task).values(created_at=edited, updated_at=edited))
 
     batches = 0
 
@@ -315,14 +315,14 @@ def test_miss_batches_roll_back_and_retry_without_duplicates(
     finally:
         event.remove(engine, "before_cursor_execute", fail_second_batch)
     with app.state.session_factory() as session:
-        assert session.scalars(select(Todo.missed_through)).all() == [None] * 4
+        assert session.scalars(select(Task.missed_through)).all() == [None] * 4
     for expected_updates in (1, 0):
         with capture_sql() as statements:
             data = report(client, headers)
         assert [row["missed"] for row in data["recurring"]["series"]] == [260] * 4
-        assert sum(sql.startswith("update todos") for sql in statements) == expected_updates
+        assert sum(sql.startswith("update tasks") for sql in statements) == expected_updates
     with app.state.session_factory() as session:
-        assert session.scalars(select(Todo.updated_at)).all() == [edited] * 4
+        assert session.scalars(select(Task.updated_at)).all() == [edited] * 4
 
 
 @pytest.mark.parametrize(
@@ -337,7 +337,7 @@ def test_timezone_change_during_reconciliation(app, client, headers, policy, mod
     due = west_today if policy == "auto_skip" else west_today - timedelta(days=1)
     create(client, headers, due, overdue=policy)
     with app.state.session_factory.begin() as session:
-        session.execute(update(Todo).values(created_at=datetime.now(UTC) - timedelta(days=5)))
+        session.execute(update(Task).values(created_at=datetime.now(UTC) - timedelta(days=5)))
 
     def change_before_lock(session, user):
         with app.state.session_factory.begin() as writer:
@@ -360,7 +360,7 @@ def test_backdating_new_series_on_old_task_does_not_invent_prior_activity(
     [key] = seed_tasks(1, created_at=datetime.now(UTC) - timedelta(days=20))
     start = today - timedelta(days=10)
     rule = {"frequency": "day", "overdue": "auto_skip", "remaining": 12}
-    url = "/api/todos/" + key
+    url = "/api/tasks/" + key
     client.patch(
         url, headers=headers, json={"due_date": str(start), "recurrence": rule}
     ).raise_for_status()

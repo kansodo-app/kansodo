@@ -1,10 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { api } from '../../src/shared/api';
-import type { Todo } from '../../src/shared/contracts';
-import { useTodoActions } from '../../src/features/tasks/useTodoActions';
+import type { Task } from '../../src/shared/contracts';
+import { useTaskActions } from '../../src/features/tasks/useTaskActions';
 import { deferred } from './setup';
-import { occurrence, todo } from './todos';
+import { occurrence, task } from './tasks';
 
 vi.mock('../../src/shared/api', () => ({ api: { update: vi.fn(), create: vi.fn() } }));
 
@@ -14,25 +14,25 @@ const onError = vi.fn();
 const onNotice = vi.fn();
 
 function mount() {
-  return renderHook(() => useTodoActions(onUpdated, onDuplicated, onError, onNotice));
+  return renderHook(() => useTaskActions(onUpdated, onDuplicated, onError, onNotice));
 }
 
 beforeEach(() => vi.resetAllMocks());
 
 it('blocks repeated and conflicting actions on the same task before rendering', async () => {
-  const { promise, resolve: finish } = deferred<Todo>();
+  const { promise, resolve: finish } = deferred<Task>();
   vi.mocked(api.update).mockReturnValue(promise);
   const { result } = mount();
   let pending!: Promise<void>;
   act(() => {
-    pending = result.current.toggle(todo);
-    void result.current.toggle(todo);
-    void result.current.duplicate(todo);
+    pending = result.current.toggle(task);
+    void result.current.toggle(task);
+    void result.current.duplicate(task);
   });
-  expect(api.update).toHaveBeenCalledExactlyOnceWith(todo, { completed: true }, expect.any(String));
+  expect(api.update).toHaveBeenCalledExactlyOnceWith(task, { completed: true }, expect.any(String));
   expect(api.create).not.toHaveBeenCalled();
-  expect(result.current.pending).toEqual([todo.id]);
-  const updated = { ...todo, completed: true };
+  expect(result.current.pending).toEqual([task.id]);
+  const updated = { ...task, completed: true };
   await act(async () => {
     finish(updated);
     await pending;
@@ -43,38 +43,38 @@ it('blocks repeated and conflicting actions on the same task before rendering', 
 });
 
 it('keeps the first task pending when a second task finishes first', async () => {
-  const firstUpdate = deferred<Todo>();
-  const secondUpdate = deferred<Todo>();
+  const firstUpdate = deferred<Task>();
+  const secondUpdate = deferred<Task>();
   vi.mocked(api.update)
     .mockReturnValueOnce(firstUpdate.promise)
     .mockReturnValueOnce(secondUpdate.promise);
-  const second = { ...todo, id: 'second', completed: true };
+  const second = { ...task, id: 'second', completed: true };
   const { result } = mount();
   let firstAction!: Promise<void>;
   let secondAction!: Promise<void>;
   act(() => {
-    firstAction = result.current.toggle(todo);
+    firstAction = result.current.toggle(task);
     secondAction = result.current.toggle(second);
   });
   const [[, , firstUndo], [, , secondUndo]] = vi.mocked(api.update).mock.calls;
   expect(firstUndo).toBeTruthy();
   expect(secondUndo).toBeTruthy();
   expect(secondUndo).not.toBe(firstUndo);
-  expect(result.current.pending).toEqual([todo.id, second.id]);
+  expect(result.current.pending).toEqual([task.id, second.id]);
   await act(async () => {
     secondUpdate.resolve({ ...second, completed: false });
     await secondAction;
   });
-  expect(result.current.pending).toEqual([todo.id]);
+  expect(result.current.pending).toEqual([task.id]);
   expect(onUpdated).toHaveBeenCalledExactlyOnceWith({ ...second, completed: false });
   expect(onNotice).toHaveBeenLastCalledWith('Task moved back to active.', secondUndo);
   await act(async () => {
-    firstUpdate.resolve({ ...todo, completed: true });
+    firstUpdate.resolve({ ...task, completed: true });
     await firstAction;
   });
   expect(onNotice).toHaveBeenLastCalledWith('Task completed.', firstUndo);
   expect(onUpdated).toHaveBeenCalledTimes(2);
-  expect(onUpdated).toHaveBeenLastCalledWith({ ...todo, completed: true });
+  expect(onUpdated).toHaveBeenLastCalledWith({ ...task, completed: true });
   expect(result.current.pending).toEqual([]);
 });
 
@@ -84,7 +84,7 @@ it.each([
 ])(
   'duplicates a completed $timing occurrence with its tags but without its schedule or completion',
   async ({ deadline, reminder }) => {
-    vi.mocked(api.create).mockResolvedValue({ ...todo, id: 'copy' });
+    vi.mocked(api.create).mockResolvedValue({ ...task, id: 'copy' });
     const { result } = mount();
     await act(async () => {
       await result.current.duplicate({
@@ -97,18 +97,18 @@ it.each([
     });
     expect(api.create).toHaveBeenCalledExactlyOnceWith(
       {
-        workspace_id: todo.workspace_id,
-        title: todo.title,
-        description: todo.description,
-        priority: todo.priority,
-        due_date: todo.due_date,
+        workspace_id: task.workspace_id,
+        title: task.title,
+        description: task.description,
+        priority: task.priority,
+        due_date: task.due_date,
         reminder,
         ...deadline,
         tag_ids: ['work', 'home'],
       },
       expect.any(String),
     );
-    expect(onDuplicated).toHaveBeenCalledExactlyOnceWith({ ...todo, id: 'copy' });
+    expect(onDuplicated).toHaveBeenCalledExactlyOnceWith({ ...task, id: 'copy' });
     expect(onUpdated).not.toHaveBeenCalled();
     expect(onNotice).toHaveBeenCalledWith(
       'Task duplicated.',
@@ -118,8 +118,8 @@ it.each([
 );
 
 it.each([
-  ['toggle', api.update, { ...todo, completed: true }, onUpdated, 'Task completed.'],
-  ['duplicate', api.create, { ...todo, id: 'copy' }, onDuplicated, 'Task duplicated.'],
+  ['toggle', api.update, { ...task, completed: true }, onUpdated, 'Task completed.'],
+  ['duplicate', api.create, { ...task, id: 'copy' }, onDuplicated, 'Task duplicated.'],
 ] as const)(
   'allows retry after a failed %s without publishing a change or undo notice',
   async (action, request, saved, onSaved, notice) => {
@@ -128,7 +128,7 @@ it.each([
       .mockResolvedValueOnce(saved);
     const { result } = mount();
     await act(async () => {
-      await result.current[action](todo);
+      await result.current[action](task);
     });
     expect(onError).toHaveBeenLastCalledWith('Task quota reached.');
     expect(onUpdated).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ it.each([
     expect(onNotice).not.toHaveBeenCalled();
     expect(result.current.pending).toEqual([]);
     await act(async () => {
-      await result.current[action](todo);
+      await result.current[action](task);
     });
     expect(onError).toHaveBeenLastCalledWith('');
     expect(onSaved).toHaveBeenCalledExactlyOnceWith(saved);
@@ -151,7 +151,7 @@ it.each(['toggle', 'duplicate'] as const)(
     vi.mocked(api.create).mockRejectedValue(null);
     const { result } = mount();
     await act(async () => {
-      await result.current[action](todo);
+      await result.current[action](task);
     });
     expect(onError).toHaveBeenLastCalledWith(
       action === 'toggle' ? "We couldn't update your task." : "We couldn't duplicate your task.",
@@ -166,19 +166,19 @@ it('does not replace a newer undo token when a completion animation finishes', a
     vi.useRealTimers();
   });
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
-  const completed = { ...todo, completed: true };
-  const second = { ...todo, id: 'second' };
+  const completed = { ...task, completed: true };
+  const second = { ...task, id: 'second' };
   vi.mocked(api.update).mockResolvedValueOnce(completed).mockResolvedValueOnce(second);
   const { result } = mount();
   let first!: Promise<void>;
   await act(async () => {
-    first = result.current.toggle(todo);
+    first = result.current.toggle(task);
     await result.current.toggle({ ...second, completed: true });
   });
   const [[, , firstUndo], [, , secondUndo]] = vi.mocked(api.update).mock.calls;
   expect(secondUndo).toBeTruthy();
   expect(secondUndo).not.toBe(firstUndo);
-  expect(result.current.completing).toEqual([todo.id]);
+  expect(result.current.completing).toEqual([task.id]);
   expect(onUpdated).toHaveBeenCalledExactlyOnceWith(second);
   expect(onNotice).toHaveBeenNthCalledWith(1, 'Task completed.', firstUndo);
   expect(onNotice).toHaveBeenLastCalledWith('Task moved back to active.', secondUndo);

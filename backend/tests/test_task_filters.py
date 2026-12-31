@@ -6,7 +6,7 @@ def test_priority_date_search_and_pagination_share_one_filtered_total(client, he
     last_day = seed_tasks(2, priority="medium", due_date=date(2099, 1, 7))
     # This task matches every other filter and would displace a result on page two.
     client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Review", "priority": "high", "due_date": "2099-01-03"},
     ).raise_for_status()
@@ -18,7 +18,7 @@ def test_priority_date_search_and_pagination_share_one_filtered_total(client, he
 
     def tasks(**filters):
         result = client.get(
-            "/api/todos",
+            "/api/tasks",
             headers=headers,
             params={"filter": "active", "today": "2099-01-01", **filters},
         )
@@ -42,7 +42,7 @@ def test_priority_date_search_and_pagination_share_one_filtered_total(client, he
         {"frequency": "hour"},
         {"priority": ["low", "urgent"]},
     ):
-        assert client.get("/api/todos", headers=headers, params=params).status_code == 422
+        assert client.get("/api/tasks", headers=headers, params=params).status_code == 422
 
 
 def test_series_filters_match_badges_and_exclude_unrelated_tasks(client, headers, seed_tasks):
@@ -55,21 +55,21 @@ def test_series_filters_match_badges_and_exclude_unrelated_tasks(client, headers
         ("Later", {"frequency": "year", "remaining": 4}),
     ]:
         result = client.post(
-            "/api/todos",
+            "/api/tasks",
             headers=headers,
             json={"title": name, "due_date": "2099-01-01", "recurrence": rule},
         )
         assert result.status_code == 201
         if name == "Paused":
             assert client.post(
-                "/api/todos/" + result.json()["id"] + "/pause",
+                "/api/tasks/" + result.json()["id"] + "/pause",
                 headers=headers,
                 json={"scheduled_date": "2099-01-01"},
             ).is_success
 
     def titles(**filters):
         data = client.get(
-            "/api/todos", headers=headers, params={"today": "2099-01-01", **filters}
+            "/api/tasks", headers=headers, params={"today": "2099-01-01", **filters}
         ).json()
         assert data["total"] == len(data["items"])
         return {item["title"] for item in data["items"]}
@@ -91,7 +91,7 @@ def test_date_limited_final_occurrences_match_the_schedule_before_pagination(cli
         ("Still weekly", "week", "2099-01-08"),
     ]:
         client.post(
-            "/api/todos",
+            "/api/tasks",
             headers=headers,
             json={
                 "title": name,
@@ -102,7 +102,7 @@ def test_date_limited_final_occurrences_match_the_schedule_before_pagination(cli
 
     def tasks(**params):
         return client.get(
-            "/api/todos", headers=headers, params={"today": "2099-01-01", **params}
+            "/api/tasks", headers=headers, params={"today": "2099-01-01", **params}
         ).json()
 
     matches = tasks(series_status="final", page_size=1, page=2)

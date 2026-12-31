@@ -4,11 +4,11 @@ import QuickTaskEditor, { type QuickEdit } from '../../features/tasks/QuickTaskE
 import TaskDeleteDialog from '../../features/tasks/TaskDeleteDialog';
 import TaskEditor from '../../features/tasks/TaskEditor';
 import type TaskPage from '../../features/tasks/TaskPage';
-import { useTodoActions } from '../../features/tasks/useTodoActions';
-import { useTodoPage } from '../../features/tasks/useTodoPage';
+import { useTaskActions } from '../../features/tasks/useTaskActions';
+import { useTaskPage } from '../../features/tasks/useTaskPage';
 import type { useWorkspaces } from '../../features/workspaces/useWorkspaces';
 import { api, changedFields } from '../../shared/api';
-import type { TaskFilters, Todo, TodoCounts, TodoInput, Workspace } from '../../shared/contracts';
+import type { TaskFilters, Task, TaskCounts, TaskInput, Workspace } from '../../shared/contracts';
 import { actionError } from '../../shared/errors';
 import type { useAppNavigation } from './useAppNavigation';
 import type { useAppPreferences } from './useAppPreferences';
@@ -63,14 +63,14 @@ export function useAppTasks({
   const [query, setQuery] = useState('');
   const [taskFilters, setTaskFilters] = useState<TaskFilters>({});
   const [editor, setEditor] = useState<{
-    todo: Todo | null;
+    task: Task | null;
     closeResults?: () => void;
   } | null>(null);
   const [quickEdit, setQuickEdit] = useState<QuickEdit | null>(null);
-  const [deleting, setDeleting] = useState<Todo | null>(null);
+  const [deleting, setDeleting] = useState<Task | null>(null);
   const filter = view === 'all' ? 'active' : 'all';
   const {
-    todos,
+    tasks,
     counts,
     hasCurrentCounts,
     loading: tasksLoading,
@@ -83,7 +83,7 @@ export function useAppTasks({
     clearResults,
     staleIds,
     refresh: refreshTasks,
-  } = useTodoPage(
+  } = useTaskPage(
     authenticated && !!workspace && !workspacesLoading,
     {
       workspace_id: workspaceId,
@@ -128,7 +128,7 @@ export function useAppTasks({
     clearTaskFilters();
   }
 
-  const { pending, completing, toggle, duplicate, perform } = useTodoActions(
+  const { pending, completing, toggle, duplicate, perform } = useTaskActions(
     (updated) => {
       if (updated.recurrence) refreshAccount();
       else adjustActiveCount(updated.workspace_id, updated.completed ? -1 : 1);
@@ -144,10 +144,10 @@ export function useAppTasks({
     showNotice,
   );
 
-  async function saveQuickEdit(todo: Todo, changes: Partial<TodoInput>) {
+  async function saveQuickEdit(task: Task, changes: Partial<TaskInput>) {
     const undoId = crypto.randomUUID();
-    await api.update(todo, changes, undoId);
-    refreshTaskData(todo.id);
+    await api.update(task, changes, undoId);
+    refreshTaskData(task.id);
     const dateChanged = 'due_date' in changes || 'due_time' in changes;
     if ('priority' in changes) {
       showNotice('Priority updated.', undoId);
@@ -162,23 +162,23 @@ export function useAppTasks({
   const loading = !workspaceUnavailable && tasksLoading;
   const loadFailed = workspaceUnavailable || tasksLoadFailed;
   // Counts belong to the workspace and day, so they remain valid while another view loads.
-  const viewCounts: Partial<TodoCounts> =
+  const viewCounts: Partial<TaskCounts> =
     loadFailed || !hasCurrentCounts ? { active: workspace?.active_count } : counts;
 
-  function editFromResults(todo: Todo, closeResults: () => void) {
-    setEditor({ todo, closeResults });
+  function editFromResults(task: Task, closeResults: () => void) {
+    setEditor({ task, closeResults });
   }
 
   async function updateSeries(
-    todo: Todo,
+    task: Task,
     action: keyof typeof seriesMessages,
     date: string | null = null,
   ) {
     const undoId = crypto.randomUUID();
-    if (action === 'pause') await api.pause(todo, date, undoId);
-    else await api[action](todo, undoId);
+    if (action === 'pause') await api.pause(task, date, undoId);
+    else await api[action](task, undoId);
     if (action === 'skip') refreshAccount();
-    refreshTaskData(todo.id);
+    refreshTaskData(task.id);
     editor?.closeResults?.();
     showNotice(seriesMessages[action], undoId);
   }
@@ -196,14 +196,14 @@ export function useAppTasks({
     refreshTaskData();
   }
 
-  async function saveTask(todo: Todo | null, data: TodoInput & { workspace_id: string }) {
-    const moved = todo?.workspace_id !== data.workspace_id;
+  async function saveTask(task: Task | null, data: TaskInput & { workspace_id: string }) {
+    const moved = task?.workspace_id !== data.workspace_id;
     let undoId: string | undefined;
-    if (todo) {
-      const changes = changedFields(todo, data);
+    if (task) {
+      const changes = changedFields(task, data);
       if (Object.keys(changes).some((key) => key !== 'scope')) undoId = crypto.randomUUID();
-      await api.update(todo, changes, undoId);
-      if (moved && taskPage && !todo.completed) adjustActiveCount(todo.workspace_id, -1);
+      await api.update(task, changes, undoId);
+      if (moved && taskPage && !task.completed) adjustActiveCount(task.workspace_id, -1);
     } else {
       undoId = crypto.randomUUID();
       await api.create(data, undoId);
@@ -216,13 +216,13 @@ export function useAppTasks({
       const target = workspaces.find((item) => item.id === data.workspace_id);
       if (target) {
         selectWorkspace(target);
-        if (todo) chooseView(view);
+        if (task) chooseView(view);
       }
     }
-    refreshTaskData(todo?.id);
-    if (!todo) showNewTask();
+    refreshTaskData(task?.id);
+    if (!task) showNewTask();
     editor?.closeResults?.();
-    showNotice(todo ? 'Task updated.' : 'Task created.', undoId);
+    showNotice(task ? 'Task updated.' : 'Task created.', undoId);
   }
 
   const pageProps: Omit<ComponentProps<typeof TaskPage>, 'firstName'> = {
@@ -234,11 +234,11 @@ export function useAppTasks({
       setTaskFilters,
       sort,
       onSort: chooseSort,
-      onCreate: () => setEditor({ todo: null }),
+      onCreate: () => setEditor({ task: null }),
       createDisabled: loading || loadFailed || preferencesLoading || !workspaceId,
       total,
     },
-    todos,
+    tasks,
     counts,
     loading,
     loadFailed,
@@ -255,14 +255,14 @@ export function useAppTasks({
     pageCount,
     onPageChange: setPage,
     onToggle: toggle,
-    onEdit: (todo) => setEditor({ todo }),
+    onEdit: (task) => setEditor({ task }),
     onDuplicate: duplicate,
     quickEdit,
     onQuickEdit: setQuickEdit,
-    onClearReminder: (todo) =>
+    onClearReminder: (task) =>
       perform(
-        todo,
-        () => saveQuickEdit(todo, { reminder: null }),
+        task,
+        () => saveQuickEdit(task, { reminder: null }),
         "We couldn't clear this reminder.",
       ),
     onDelete: setDeleting,
@@ -271,15 +271,15 @@ export function useAppTasks({
     <>
       {editor && (
         <TaskEditor
-          todo={editor.todo}
+          task={editor.task}
           preferences={preferences}
           workspaces={workspaces}
           workspaceId={workspaceId}
           onClose={() => setEditor(null)}
-          onPause={(todo, date) => updateSeries(todo, 'pause', date)}
-          onResume={(todo) => updateSeries(todo, 'resume')}
-          onSkip={(todo) => updateSeries(todo, 'skip')}
-          onSave={(data) => saveTask(editor.todo, data)}
+          onPause={(task, date) => updateSeries(task, 'pause', date)}
+          onResume={(task) => updateSeries(task, 'resume')}
+          onSkip={(task) => updateSeries(task, 'skip')}
+          onSave={(data) => saveTask(editor.task, data)}
         />
       )}
       {quickEdit && (
@@ -288,12 +288,12 @@ export function useAppTasks({
           preferences={preferences}
           today={today}
           onClose={() => setQuickEdit(null)}
-          onSave={(changes) => saveQuickEdit(quickEdit.todo, changes)}
+          onSave={(changes) => saveQuickEdit(quickEdit.task, changes)}
         />
       )}
       {deleting && (
         <TaskDeleteDialog
-          todo={deleting}
+          task={deleting}
           onClose={() => setDeleting(null)}
           onDelete={async () => {
             await api.remove(deleting);

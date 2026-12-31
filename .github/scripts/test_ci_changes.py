@@ -55,7 +55,7 @@ class SelectionTests(unittest.TestCase):
         ):
             self.assertEqual(select_checks([path])["images"], ["keycloak"])
         self.assertEqual(
-            select_checks(["backend/src/kansodo/api/routes/todos.py"])["images"], ["backend"]
+            select_checks(["backend/src/kansodo/api/routes/tasks.py"])["images"], ["backend"]
         )
 
     def test_full_defaults(self):

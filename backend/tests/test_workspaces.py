@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
-from kansodo.db.models import Todo, Workspace
+from kansodo.db.models import Task, Workspace
 from sqlalchemy.exc import IntegrityError
 
 
@@ -76,15 +76,15 @@ def test_database_rejects_unknown_workspace_appearance(app, field):
 def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
     client, headers, create_workspace, token
 ):
-    personal = client.post("/api/todos", headers=headers, json={"title": "Personal task"}).json()
+    personal = client.post("/api/tasks", headers=headers, json={"title": "Personal task"}).json()
     work = create_workspace()
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Work task", "workspace_id": work["id"], "due_date": "2030-01-01"},
     ).json()
     params = {"workspace_id": work["id"], "today": "2030-01-01"}
-    page = client.get("/api/todos", headers=headers, params=params).json()
+    page = client.get("/api/tasks", headers=headers, params=params).json()
     assert page["items"] == [task]
     assert page["counts"] == {
         "all": 1,
@@ -94,16 +94,16 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
         "upcoming": 0,
         "overdue": 0,
     }
-    summary = client.get("/api/todos/counts", headers=headers, params=params)
+    summary = client.get("/api/tasks/counts", headers=headers, params=params)
     assert summary.json() == {"counts": page["counts"]}
-    assert client.get("/api/todos", headers=headers).json()["items"] == [personal]
+    assert client.get("/api/tasks", headers=headers).json()["items"] == [personal]
     assert (
-        client.get("/api/todos", headers=headers, params={**params, "query": "Personal"}).json()[
+        client.get("/api/tasks", headers=headers, params={**params, "query": "Personal"}).json()[
             "total"
         ]
         == 0
     )
-    path = f"/api/todos/{task['id']}"
+    path = f"/api/tasks/{task['id']}"
     for method in ["GET", "PATCH", "DELETE"]:
         kwargs = {"json": {"completed": True}} if method == "PATCH" else {}
         assert (
@@ -121,13 +121,13 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
         == 200
     )
     assert (
-        client.get("/api/todos", headers=headers, params={**params, "view": "completed"}).json()[
+        client.get("/api/tasks", headers=headers, params={**params, "view": "completed"}).json()[
             "total"
         ]
         == 1
     )
     assert (
-        client.get("/api/todos", headers=headers, params={"view": "completed"}).json()["total"] == 0
+        client.get("/api/tasks", headers=headers, params={"view": "completed"}).json()["total"] == 0
     )
     counts = {
         item["id"]: item["active_count"]
@@ -136,30 +136,30 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
     assert counts == {personal["workspace_id"]: 1, work["id"]: 0}
     other = {"Authorization": f"Bearer {token('bob')}"}
     for workspace_id in [work["id"], str(uuid4())]:
-        for endpoint in ("/api/todos", "/api/todos/counts"):
+        for endpoint in ("/api/tasks", "/api/tasks/counts"):
             response = client.get(
                 endpoint, headers=other, params={**params, "workspace_id": workspace_id}
             )
             assert response.status_code == 404
         assert (
             client.post(
-                "/api/todos",
+                "/api/tasks",
                 headers=other,
                 json={"title": "Intruder", "workspace_id": workspace_id},
             ).status_code
             == 404
         )
     assert client.delete(path, headers=headers, params=params).status_code == 204
-    assert client.get("/api/todos", headers=headers).json()["items"] == [personal]
+    assert client.get("/api/tasks", headers=headers).json()["items"] == [personal]
 
 
 def test_editing_a_task_can_move_it_between_owned_workspaces(client, headers, create_workspace):
     task = client.post(
-        "/api/todos", headers=headers, json={"title": "Move me", "due_date": "2030-01-01"}
+        "/api/tasks", headers=headers, json={"title": "Move me", "due_date": "2030-01-01"}
     ).json()
     work = create_workspace()
     source = task["workspace_id"]
-    path = f"/api/todos/{task['id']}"
+    path = f"/api/tasks/{task['id']}"
     response = client.patch(
         path,
         headers=headers,
@@ -175,10 +175,10 @@ def test_editing_a_task_can_move_it_between_owned_workspaces(client, headers, cr
         "updated_at": moved["updated_at"],
     }
     assert (
-        client.get("/api/todos", headers=headers, params={"workspace_id": source}).json()["total"]
+        client.get("/api/tasks", headers=headers, params={"workspace_id": source}).json()["total"]
         == 0
     )
-    assert client.get("/api/todos", headers=headers, params={"workspace_id": work["id"]}).json()[
+    assert client.get("/api/tasks", headers=headers, params={"workspace_id": work["id"]}).json()[
         "items"
     ] == [moved]
     counts = {
@@ -195,11 +195,11 @@ def test_editing_a_task_can_move_it_between_owned_workspaces(client, headers, cr
 def test_task_moves_reject_unavailable_workspaces_without_changing_the_task(
     client, headers, create_workspace, token
 ):
-    task = client.post("/api/todos", headers=headers, json={"title": "Private task"}).json()
+    task = client.post("/api/tasks", headers=headers, json={"title": "Private task"}).json()
     other = {"Authorization": f"Bearer {token('bob')}"}
     foreign = create_workspace(auth=other)
     mine = create_workspace()
-    path = f"/api/todos/{task['id']}"
+    path = f"/api/tasks/{task['id']}"
     for destination, status in [
         (foreign["id"], 404),
         (str(uuid4()), 404),
@@ -232,10 +232,10 @@ def test_task_moves_reject_unavailable_workspaces_without_changing_the_task(
 def test_database_rejects_cross_account_task_assignment(app, create_workspace):
     workspace = create_workspace()
     with app.state.session_factory() as session:
-        session.add(Todo(owner_id="bob", workspace_id=workspace["id"], title="Cross-owner task"))
+        session.add(Task(owner_id="bob", workspace_id=workspace["id"], title="Cross-owner task"))
         with pytest.raises(IntegrityError) as failure:
             session.commit()
-        assert failure.value.orig.diag.constraint_name == "fk_todos_workspace_owner"
+        assert failure.value.orig.diag.constraint_name == "fk_tasks_workspace_owner"
 
 
 def test_workspace_quota_and_concurrent_duplicate_creation(client, headers, create_workspace):
