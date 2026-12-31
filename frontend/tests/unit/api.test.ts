@@ -5,7 +5,7 @@ import { defaultPreferences } from '../../src/shared/contracts';
 import { keycloak } from '../../src/shared/auth';
 import { ReauthenticationRequired, SessionExpiredError } from '../../src/shared/errors';
 import { deferred } from './setup';
-import { emptyPage, occurrence, todo } from './todos';
+import { emptyPage, occurrence, task } from './tasks';
 
 vi.mock('../../src/shared/auth', () => ({
   keycloak: {
@@ -33,7 +33,7 @@ it('refreshes the access token and sends it to the API', async () => {
   await expect(api.list()).resolves.toEqual(emptyPage);
   expect(keycloak.updateToken).toHaveBeenCalledWith(30);
   expect(fetch).toHaveBeenCalledWith(
-    `${import.meta.env.KANSODO_API_URL.replace(/\/$/, '')}/api/todos`,
+    `${import.meta.env.KANSODO_API_URL.replace(/\/$/, '')}/api/tasks`,
     expect.objectContaining({
       headers: { Authorization: 'Bearer refreshed-token' },
     }),
@@ -120,45 +120,45 @@ it('cancelling one request during a shared refresh leaves the other signed in', 
 it.each([
   {
     action: 'moving a task',
-    source: todo,
+    source: task,
     changes: { workspace_id: 'work' },
     undoId: undefined,
     params: { workspace_id: 'personal' },
   },
   {
     action: 'moving a task and clearing a deadline another tab may have added a reminder to',
-    source: todo,
+    source: task,
     changes: { workspace_id: 'work', due_date: null },
     undoId: undefined,
-    params: { workspace_id: 'personal', expected_updated_at: todo.updated_at },
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at },
   },
   {
     action: 'changing the time before a newly added reminder has loaded',
-    source: { ...todo, due_time: '10:00' },
+    source: { ...task, due_time: '10:00' },
     changes: { due_time: '11:00' },
     undoId: 'action',
-    params: { workspace_id: 'personal', expected_updated_at: todo.updated_at, undo_id: 'action' },
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at, undo_id: 'action' },
   },
   {
     action: 'changing a deadline that reschedules an at-due-time reminder',
-    source: { ...todo, due_time: '10:00', reminder: 0 },
+    source: { ...task, due_time: '10:00', reminder: 0 },
     changes: { due_time: '11:00' },
     undoId: 'action',
-    params: { workspace_id: 'personal', expected_updated_at: todo.updated_at, undo_id: 'action' },
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at, undo_id: 'action' },
   },
   {
     action: 'clearing a reminder from a potentially stale list',
-    source: todo,
+    source: task,
     changes: { reminder: null },
     undoId: 'action',
-    params: { workspace_id: 'personal', expected_updated_at: todo.updated_at, undo_id: 'action' },
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at, undo_id: 'action' },
   },
   {
     action: 'completing a task with undo',
-    source: todo,
+    source: task,
     changes: { completed: true },
     undoId: 'action',
-    params: { workspace_id: 'personal', expected_updated_at: todo.updated_at, undo_id: 'action' },
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at, undo_id: 'action' },
   },
   {
     action: 'editing an occurrence whose ID may be reused after a skip',
@@ -169,17 +169,17 @@ it.each([
   },
   {
     action: 'converting a one-off task into a series',
-    source: todo,
+    source: task,
     changes: { recurrence: occurrence.recurrence },
     undoId: 'action',
-    params: { workspace_id: 'personal', expected_updated_at: todo.updated_at, undo_id: 'action' },
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at, undo_id: 'action' },
   },
 ])('sends the correct edit guards when $action', async ({ source, changes, undoId, params }) => {
   fetch.mockResolvedValue(Response.json({ ...source, ...changes }));
   await api.update(source, changes, undoId);
   const [path, init] = fetch.mock.calls[0];
   const url = new URL(path, 'https://app.example.test');
-  expect(url.pathname).toMatch(/\/api\/todos\/task$/);
+  expect(url.pathname).toMatch(/\/api\/tasks\/task$/);
   expect(Object.fromEntries(url.searchParams)).toEqual(params);
   expect(init.method).toBe('PATCH');
   expect(init.headers['Content-Type']).toBe('application/json');
@@ -189,10 +189,10 @@ it.each([
 const newTask = { title: 'Send once', description: '', due_date: null, priority: 'low' } as const;
 
 it('sends the creation undo ID separately from the task fields', async () => {
-  fetch.mockResolvedValue(Response.json(todo));
+  fetch.mockResolvedValue(Response.json(task));
   await api.create(newTask, 'action');
   const [path, init] = fetch.mock.calls[0];
-  expect(path).toMatch(/\/api\/todos\?undo_id=action$/);
+  expect(path).toMatch(/\/api\/tasks\?undo_id=action$/);
   expect(JSON.parse(init.body)).toEqual(newTask);
 });
 
@@ -216,14 +216,14 @@ it('surfaces an API error and handles empty deletion responses', async () => {
       Response.json({ detail: "We couldn't find your task." }, { status: 404 }),
     )
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  await expect(api.remove({ ...todo, id: 'missing' })).rejects.toThrow(
+  await expect(api.remove({ ...task, id: 'missing' })).rejects.toThrow(
     "We couldn't find your task.",
   );
-  await expect(api.remove(todo)).resolves.toBeUndefined();
+  await expect(api.remove(task)).resolves.toBeUndefined();
   const [path, init] = fetch.mock.lastCall!;
   const url = new URL(path, 'https://app.example.test');
   expect(url.searchParams.get('workspace_id')).toBe('personal');
-  expect(url.searchParams.get('expected_updated_at')).toBe(todo.updated_at);
+  expect(url.searchParams.get('expected_updated_at')).toBe(task.updated_at);
   expect(init.method).toBe('DELETE');
   expect(keycloak.clearToken).not.toHaveBeenCalled();
 });
@@ -386,7 +386,7 @@ it.each([
   expect(fetch).toHaveBeenCalledOnce();
   const [path, init] = fetch.mock.calls[0];
   const url = new URL(path, 'https://app.example.test');
-  expect(url.pathname.endsWith(`/api/todos/task/${action}`)).toBe(true);
+  expect(url.pathname.endsWith(`/api/tasks/task/${action}`)).toBe(true);
   expect(init.method).toBe('POST');
   expect(Object.fromEntries(url.searchParams)).toEqual({
     expected_updated_at: occurrence.updated_at,
@@ -410,7 +410,7 @@ it('does not clear a newer token or replay a write after a late 401', async () =
     sent.resolve();
     return reply.promise;
   });
-  const write = api.remove(todo);
+  const write = api.remove(task);
   await sent.promise;
   keycloak.token = 'new-token';
   reply.resolve(new Response(null, { status: 401 }));
@@ -490,7 +490,7 @@ it.each([
   ['regenerated token', () => api.regenerateToken('token', null)],
   ['linked task', () => api.task('task')],
   ['reminder snooze', () => api.snooze('task', 'receipt')],
-  ['task update', () => api.update(todo, { completed: true })],
+  ['task update', () => api.update(task, { completed: true })],
   ['preferences response', () => api.preferences()],
   ['analytics report', () => api.analytics('status=all')],
   ['task export', () => api.exportTasks()],

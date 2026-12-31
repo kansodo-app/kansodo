@@ -47,17 +47,17 @@ def test_account_lock_timeout_rolls_back_and_allows_recovery(
         lock_account(blocker, CurrentUser(owner_id, owner_id))
         assert blocker.scalar(text("SHOW statement_timeout")) == "10s"
         assert blocker.scalar(text("SHOW lock_timeout")) == "5s"
-        response = client.post("/api/todos", headers=headers, json={"title": "private draft"})
+        response = client.post("/api/tasks", headers=headers, json={"title": "private draft"})
         assert response.status_code == 503
         assert response.json() == {
             "detail": "Kansodo is temporarily unavailable. Please try again later."
         }
         assert response.headers["cache-control"] == "no-store"
-        assert "POST /api/todos" in caplog.text
+        assert "POST /api/tasks" in caplog.text
         assert "55P03" in caplog.text
         assert "private draft" not in caplog.text
-    assert client.get("/api/todos", headers=headers).json()["total"] == 0
-    assert client.post("/api/todos", headers=headers, json={"title": "retry"}).status_code == 201
+    assert client.get("/api/tasks", headers=headers).json()["total"] == 0
+    assert client.post("/api/tasks", headers=headers, json={"title": "retry"}).status_code == 201
 
 
 def test_downloads_release_database_connection_before_sending(app, headers, seed_tasks):

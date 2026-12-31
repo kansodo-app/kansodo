@@ -1,7 +1,7 @@
 [project]
 name = "kansodo"
 version = "0.1.0"
-description = "A personal todo app with FastAPI, React, PostgreSQL, and Keycloak"
+description = "A personal task app with FastAPI, React, PostgreSQL, and Keycloak"
 license = "MIT"
 requires-python = ">=3.15"
 dependencies = [

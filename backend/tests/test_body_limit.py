@@ -58,7 +58,7 @@ def test_declared_oversized_bodies_are_rejected_before_parsing_or_authentication
 
 def test_valid_request_at_the_limit_is_accepted(client, headers):
     response = client.post(
-        "/api/todos",
+        "/api/tasks",
         content=padded_task(LIMIT),
         headers={**headers, "Content-Type": "application/json"},
     )
@@ -71,7 +71,7 @@ def test_largest_valid_task_with_escaped_unicode_fits_the_limit(client, headers)
     body = json.dumps(task).encode()
     assert len(body) < LIMIT
     response = client.post(
-        "/api/todos", content=body, headers={**headers, "Content-Type": "application/json"}
+        "/api/tasks", content=body, headers={**headers, "Content-Type": "application/json"}
     )
     assert response.status_code == 201
     assert {key: response.json()[key] for key in task} == task

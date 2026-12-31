@@ -3,13 +3,13 @@ import { api } from '../../shared/api';
 import { DEFAULT_PAGE_SIZE as PAGE_SIZE, pageCount } from '../../shared/ui/Pagination';
 import type {
   TaskFilters,
-  TodoCounts,
-  TodoListOptions,
-  TodoPage,
-  TodoSummary,
+  TaskCounts,
+  TaskListOptions,
+  TaskPage,
+  TaskSummary,
 } from '../../shared/contracts';
 
-const emptyCounts: TodoCounts = {
+const emptyCounts: TaskCounts = {
   all: 0,
   active: 0,
   completed: 0,
@@ -18,14 +18,14 @@ const emptyCounts: TodoCounts = {
   due_today: 0,
 };
 
-type Selection = Required<Omit<TodoListOptions, 'page' | 'page_size' | keyof TaskFilters>> & {
+type Selection = Required<Omit<TaskListOptions, 'page' | 'page_size' | keyof TaskFilters>> & {
   taskFilters: TaskFilters;
 };
 
-export function useTodoPage(
+export function useTaskPage(
   enabled: boolean,
   selection: Selection,
-  onCountsLoaded: (counts: TodoCounts) => void,
+  onCountsLoaded: (counts: TaskCounts) => void,
   refreshVersion: number,
   screen: 'tasks' | 'analytics' | 'account' = 'tasks',
 ) {
@@ -44,14 +44,14 @@ export function useTodoPage(
     },
     [filters, view],
   );
-  const [result, setResult] = useState<TodoPage>();
+  const [result, setResult] = useState<TaskPage>();
   // A direct report visit needs only badges. Keep an already loaded list live
   // when switching between tasks and analytics without an extra fetch.
   const countsOnly = screen === 'account' || (screen === 'analytics' && !result);
   const [badges, setBadges] = useState<{
     workspaceId: string;
     today: string;
-    counts: TodoCounts;
+    counts: TaskCounts;
   }>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [staleIds, setStaleIds] = useState<string[]>([]);
@@ -66,7 +66,7 @@ export function useTodoPage(
     const controller = new AbortController();
     const { signal } = controller;
     let deadlineTimer: number | undefined;
-    function updateBadges({ counts, refresh_after }: TodoSummary) {
+    function updateBadges({ counts, refresh_after }: TaskSummary) {
       setBadges({ workspaceId: workspace_id, today, counts });
       onCountsLoaded(counts);
       // A deadline can change the badges even when no task rows are displayed.
@@ -151,7 +151,7 @@ export function useTodoPage(
   }
 
   return {
-    todos: result?.items ?? [],
+    tasks: result?.items ?? [],
     counts: badges?.counts ?? emptyCounts,
     hasCurrentCounts: badges?.workspaceId === workspace_id && badges.today === today,
     loading: status === 'loading',

@@ -256,7 +256,7 @@ def test_profile_operations_authenticate_once_and_preserve_unrelated_data(identi
     sid = jwt.decode(tokens["access_token"], options={"verify_signature": False})["sid"]
     assert http.delete(f"/admin/realms/kansodo/sessions/{sid}", headers=admin).status_code == 204
     assert_profile_denied(live_api, own_headers, 401)
-    assert live_api.get("/api/todos", headers=own_headers).status_code == 401
+    assert live_api.get("/api/tasks", headers=own_headers).status_code == 401
     assert http.get(user_path, headers=admin).json().get("firstName", "") == ""
 
 
@@ -298,7 +298,7 @@ def test_logout_and_deletion_immediately_reject_old_profile_tokens(identity, liv
         running.result()
         assert response.status_code == 204
     assert_profile_denied(live_api, own_headers, 401)
-    assert live_api.get("/api/todos", headers=own_headers).status_code == 401
+    assert live_api.get("/api/tasks", headers=own_headers).status_code == 401
     assert grant(grant_type="password", username=username, password=PASSWORD).status_code == 400
 
 
@@ -365,7 +365,7 @@ def test_password_change_revokes_current_other_and_offline_sessions(identity, li
     assert response.headers["cache-control"] == "no-store"
     for tokens in [current, other, offline]:
         assert live_api.get("/api/me", headers=headers(tokens)).status_code == 401
-        assert live_api.get("/api/todos", headers=headers(tokens)).status_code == 401
+        assert live_api.get("/api/tasks", headers=headers(tokens)).status_code == 401
         assert live_api.get("/api/account", headers=headers(tokens)).status_code == 401
         refresh = grant(grant_type="refresh_token", refresh_token=tokens["refresh_token"])
         assert refresh.status_code == 400

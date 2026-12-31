@@ -4,7 +4,7 @@ import { api } from '../../src/shared/api';
 import type { Workspace } from '../../src/shared/contracts';
 import { useWorkspaces } from '../../src/features/workspaces/useWorkspaces';
 import { deferred } from './setup';
-import { emptyPage } from './todos';
+import { emptyPage } from './tasks';
 
 vi.mock('../../src/shared/api', () => ({ api: { workspaces: vi.fn() } }));
 

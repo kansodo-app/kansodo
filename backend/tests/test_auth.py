@@ -11,15 +11,15 @@ from kansodo.api.auth import TokenVerifier
 
 def test_no_token_is_unauthorized(client, subtests):
     key = "00000000-0000-0000-0000-000000000001"
-    task = f"/api/todos/{key}"
+    task = f"/api/tasks/{key}"
     tag = f"/api/tags/{key}"
     tag_data = {"name": "Private", "color": "sage"}
     occurrence = {"scheduled_date": "2027-01-04"}
     preview = {**occurrence, "anchor_day": 4, "recurrence": {"frequency": "day"}}
     for method, path, kwargs in [
         ("GET", "/api/me", {}),
-        ("GET", "/api/todos", {}),
-        ("GET", "/api/todos/counts", {"params": {"workspace_id": key, "today": "2027-01-04"}}),
+        ("GET", "/api/tasks", {}),
+        ("GET", "/api/tasks/counts", {"params": {"workspace_id": key, "today": "2027-01-04"}}),
         ("GET", "/api/analytics", {}),
         ("GET", "/api/task-history?start=2026-03-01&end=2026-03-01", {}),
         ("GET", "/api/workspaces", {}),
@@ -35,18 +35,18 @@ def test_no_token_is_unauthorized(client, subtests):
         ("PATCH", tag, {"json": tag_data}),
         ("DELETE", tag, {}),
         ("GET", tag + "/tasks", {}),
-        ("POST", f"/api/todos/undo/{key}", {}),
+        ("POST", f"/api/tasks/undo/{key}", {}),
         ("POST", f"/api/reminders/{key}/{key}/snooze", {}),
         ("POST", f"/api/reminders/{key}/{key}/complete", {}),
         ("GET", task, {}),
-        ("POST", "/api/todos", {"json": {"title": "No"}}),
+        ("POST", "/api/tasks", {"json": {"title": "No"}}),
         ("PATCH", task, {"json": {"completed": True}}),
         ("DELETE", task, {}),
         ("POST", task + "/pause", {"json": occurrence}),
         ("POST", task + "/resume", {}),
         ("POST", task + "/skip", {"params": occurrence}),
-        ("POST", "/api/todos/preview", {"json": preview}),
-        ("POST", "/api/todos/schedule", {"json": {**preview, "due_date": "2027-01-04"}}),
+        ("POST", "/api/tasks/preview", {"json": preview}),
+        ("POST", "/api/tasks/schedule", {"json": {**preview, "due_date": "2027-01-04"}}),
         ("GET", "/api/account", {}),
         (
             "PATCH",
@@ -131,7 +131,7 @@ def test_invalid_tokens_are_rejected_before_contacting_identity(client, app, tok
         {"typ": None},
     ]:
         with subtests.test(claims=overrides):
-            assert_rejected("/api/todos", token(**overrides))
+            assert_rejected("/api/tasks", token(**overrides))
 
     claims = jwt.decode(token(), options={"verify_signature": False})
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -152,7 +152,7 @@ def test_identity_provider_failure_returns_service_unavailable(client, app, head
         raise PyJWKClientConnectionError("Offline")
 
     monkeypatch.setattr(app.state.token_verifier.jwks, "get_signing_key_from_jwt", fail)
-    response = client.get("/api/todos", headers=headers)
+    response = client.get("/api/tasks", headers=headers)
     assert response.status_code == 503
     assert response.json() == {
         "detail": "We couldn't connect to the sign-in service. Please try again."
@@ -163,7 +163,7 @@ def test_identity_provider_failure_returns_service_unavailable(client, app, head
 
 def test_cors_allows_only_frontend(client):
     allowed = client.options(
-        "/api/todos",
+        "/api/tasks",
         headers={
             "Origin": "http://localhost:5173",
             "Access-Control-Request-Method": "POST",
@@ -173,7 +173,7 @@ def test_cors_allows_only_frontend(client):
     assert allowed.status_code == 200
     assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
     denied = client.options(
-        "/api/todos",
+        "/api/tasks",
         headers={
             "Origin": "https://untrusted.example",
             "Access-Control-Request-Method": "POST",

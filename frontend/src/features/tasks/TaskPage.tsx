@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCheck, ListTodo } from 'lucide-react';
+import { CalendarDays, CheckCheck, ListTodo as TaskListIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { ComponentProps } from 'react';
 import type { Workspace } from '../../shared/contracts';
@@ -9,11 +9,11 @@ import TaskToolbar, { type TaskToolbarProps } from './TaskToolbar';
 
 const overviewStats = [
   {
-    label: 'To do',
+    label: 'Open tasks',
     count: 'active',
     caption: (total: number) => (total === 1 ? 'task to make your own' : 'tasks to make your own'),
     color: 'green',
-    Icon: ListTodo,
+    Icon: TaskListIcon,
   },
   {
     label: 'Due today',

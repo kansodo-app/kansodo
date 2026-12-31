@@ -89,29 +89,29 @@ async function textReflow(page: Page) {
 async function recovery(page: Page) {
   const exceptions: string[] = [];
   page.on('pageerror', (error) => exceptions.push(error.message));
-  const todos = '**/api/todos{,?*}';
+  const tasks = '**/api/tasks{,?*}';
   // Fault injection is isolated from the normal workflow's network diagnostics.
-  await page.route(todos, (route) =>
+  await page.route(tasks, (route) =>
     route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable.' } }),
   );
   await page.goto('/');
   await expect(page.getByRole('status')).toContainText('Check your connection');
   await expect(page.getByText('Temporarily unavailable.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeDisabled();
-  await page.unroute(todos);
+  await page.unroute(tasks);
   // Hold the real retry until the loading state is visible. A second navigation
   // here would also repeat SSO and could show a different request's skeleton.
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(todos, async (route) => {
+  await page.route(tasks, async (route) => {
     await gate;
     await route.continue();
   });
   try {
     await Promise.all([
-      page.waitForRequest(todos),
+      page.waitForRequest(tasks),
       page.getByRole('button', { name: 'Retry', exact: true }).click(),
     ]);
     await expect(page.getByText('Gathering your tasks…', { exact: true })).toBeVisible();
@@ -120,8 +120,8 @@ async function recovery(page: Page) {
   }
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.task-row')).toHaveCount(2);
-  await page.unroute(todos);
-  await page.route(todos, (route) =>
+  await page.unroute(tasks);
+  await page.route(tasks, (route) =>
     route.request().method() === 'POST'
       ? route.fulfill({ status: 503, json: { detail: 'Please try saving again.' } })
       : route.continue(),
@@ -133,7 +133,7 @@ async function recovery(page: Page) {
   await expect(page.getByLabel('Task name')).toHaveValue('Keep my draft');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.unroute(todos);
+  await page.unroute(tasks);
   await page.reload();
   await expect(page.locator('.task-row')).toHaveCount(2);
   await expect(page.getByText('Keep my draft', { exact: true })).toHaveCount(0);
@@ -544,7 +544,7 @@ test('task and account workflows remain usable on mobile, tablet, and desktop', 
         other.waitForResponse(
           (response) =>
             response.request().method() === 'GET' &&
-            new URL(response.url()).pathname === '/api/todos',
+            new URL(response.url()).pathname === '/api/tasks',
         ),
         other.getByRole('button', { name: 'Sign in', exact: true }).click(),
       ]);

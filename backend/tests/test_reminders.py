@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import httpx2
 import pytest
 from kansodo.config import Settings
-from kansodo.db.models import ReminderDelivery, Todo
+from kansodo.db.models import ReminderDelivery, Task
 from kansodo.reminder_email import deliver
 from kansodo.reminder_worker import advance_series, dispatch_one
 from kansodo.reminders import reminder_at
@@ -24,7 +24,7 @@ PREFS = "/api/account/preferences"
 
 def create(client, headers, **overrides):
     r = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Invoices <urgent>",
@@ -57,7 +57,7 @@ def test_defaults_clear_timezone_and_pause(app, client, headers):
     ).raise_for_status()
     for value in (None, "10:00"):
         client.post(
-            "/api/todos",
+            "/api/tasks",
             headers=headers,
             json={"title": "Default", "due_date": DAY, "due_time": value},
         ).raise_for_status()
@@ -66,7 +66,7 @@ def test_defaults_clear_timezone_and_pause(app, client, headers):
         WHEN.replace(day=13, hour=9, minute=0),
         WHEN.replace(hour=10, minute=0),
     ]
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(path, headers=headers, json={"reminder": 15}).raise_for_status()
     client.patch(path, headers=headers, json={"title": "Edited"}).raise_for_status()
     assert len(pending(app)) == 3
@@ -101,18 +101,18 @@ def test_invalid_reminders_leave_no_task_or_delivery(app, client, headers, subte
     ]:
         with subtests.test(due_time=due_time, reminder=reminder):
             response = client.post(
-                "/api/todos",
+                "/api/tasks",
                 headers=headers,
                 json={"title": "Test", "due_date": DAY, "due_time": due_time, "reminder": reminder},
             )
             assert response.status_code == 422
-    assert client.get("/api/todos", headers=headers).json()["total"] == 0
+    assert client.get("/api/tasks", headers=headers).json()["total"] == 0
     assert not pending(app)
 
 
 def test_invalid_deadline_edit_preserves_maximum_timed_reminder(app, client, headers):
     task = create(client, headers, reminder=40320)
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     assert client.patch(path, headers=headers, json={"due_time": None}).status_code == 422
     saved = client.get(path, headers=headers).json()
     assert saved["reminder"] == 40320
@@ -124,7 +124,7 @@ def test_invalid_deadline_edit_preserves_maximum_timed_reminder(app, client, hea
 
 def test_series_override_skip_undo_completion_and_export(app, client, headers):
     task = create(client, headers, recurrence={"frequency": "day"})
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(
         path, headers=headers, json={"reminder": ALL_DAY, "due_time": None}
     ).raise_for_status()
@@ -135,11 +135,11 @@ def test_series_override_skip_undo_completion_and_export(app, client, headers):
         path + "/skip", headers=headers, params={"scheduled_date": DAY, "undo_id": token}
     ).raise_for_status()
     assert [j.scheduled_at for j in pending(app)] == [WHEN + timedelta(days=1)]
-    client.post("/api/todos/undo/" + token, headers=headers).raise_for_status()
+    client.post("/api/tasks/undo/" + token, headers=headers).raise_for_status()
     assert [j.scheduled_at for j in pending(app)] == [WHEN.replace(day=13, hour=9, minute=0)]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
     assert [j.scheduled_at for j in pending(app)] == [WHEN + timedelta(days=1)]
-    [item] = client.get("/api/todos?filter=active", headers=headers).json()["items"]
+    [item] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
     assert item["reminder"] == 15 and datetime.fromisoformat(
         item["reminder_at"]
     ) == WHEN + timedelta(days=1)
@@ -174,9 +174,9 @@ def test_send_retry_snooze_and_cancel(app, client, headers, token, settings):
     [snoozed] = pending(app)
     assert snoozed.scheduled_at == WHEN + timedelta(minutes=11)
     assert snoozed.receipt != job.receipt
-    saved = client.get("/api/todos/" + task["id"], headers=headers).json()
+    saved = client.get("/api/tasks/" + task["id"], headers=headers).json()
     assert saved["due_date"] == DAY and saved["due_time"] == task["due_time"]
-    client.delete("/api/todos/" + task["id"], headers=headers).raise_for_status()
+    client.delete("/api/tasks/" + task["id"], headers=headers).raise_for_status()
     assert not pending(app)
     with factory() as session:
         assert session.get(ReminderDelivery, job.id) is None
@@ -184,14 +184,14 @@ def test_send_retry_snooze_and_cancel(app, client, headers, token, settings):
 
 def test_permanent_delete_removes_only_that_tasks_delivery_history(app, client, headers):
     task = create(client, headers)
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(path, headers=headers, json={"due_time": "11:00"}).raise_for_status()
     client.patch(path, headers=headers, json={"reminder": None}).raise_for_status()
     other = create(client, headers)
     client.delete(path, headers=headers).raise_for_status()
     with app.state.session_factory() as session:
         [job] = session.scalars(select(ReminderDelivery))
-        assert str(job.todo_id) == other["id"]
+        assert str(job.task_id) == other["id"]
         assert job.status == "pending"
 
 
@@ -202,12 +202,12 @@ def test_sent_reminder_survives_completion_undo(app, client, headers, settings):
     sender.assert_called_once()
     undo = str(uuid4())
     client.patch(
-        "/api/todos/" + task["id"],
+        "/api/tasks/" + task["id"],
         headers=headers,
         json={"completed": True},
         params={"undo_id": undo},
     ).raise_for_status()
-    client.post("/api/todos/undo/" + undo, headers=headers).raise_for_status()
+    client.post("/api/tasks/undo/" + undo, headers=headers).raise_for_status()
     assert not pending(app)
     assert not dispatch_one(app.state.session_factory, settings, send=sender, clock=lambda: WHEN)
     sender.assert_called_once()
@@ -224,7 +224,7 @@ def test_automatic_skip_without_visit(app, client, headers, today):
     )
     advance_series(app.state.session_factory)
     with app.state.session_factory() as session:
-        assert session.scalar(select(Todo.due_date)) == today
+        assert session.scalar(select(Task.due_date)) == today
 
 
 def test_recipient_cutover_and_suppression(app, client, headers, settings):
@@ -373,7 +373,7 @@ def test_temporary_failures_stop_retrying_at_end_of_grace_period(app, client, he
 
 def test_series_pause_resume_and_remove(app, client, headers):
     task = create(client, headers, recurrence={"frequency": "day"})
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.post(path + "/pause", headers=headers, json={"scheduled_date": DAY}).raise_for_status()
     assert not pending(app)
     client.post(path + "/resume", headers=headers).raise_for_status()
@@ -455,7 +455,7 @@ def test_reenable_after_midnight_does_not_catch_up_disabled_series(app, client, 
         patch("kansodo.reminders.utc_now", return_value=midnight + timedelta(seconds=5)),
     ):
         client.patch(PREFS, headers=headers, json={"email_reminders": True}).raise_for_status()
-        response = client.get("/api/todos", headers=headers)
+        response = client.get("/api/tasks", headers=headers)
         assert response.json()["items"][0]["due_date"] == str(midnight.date())
     assert not pending(app)
 
@@ -467,7 +467,7 @@ def test_title_change_preserves_pending_delivery_without_queue_reads(
     [original] = pending(app)
     with capture_sql() as statements:
         client.patch(
-            "/api/todos/" + task["id"], headers=headers, json={"title": "Revised"}
+            "/api/tasks/" + task["id"], headers=headers, json={"title": "Revised"}
         ).raise_for_status()
     assert [j.id for j in pending(app)] == [original.id]
     assert not any("reminder_deliveries" in sql for sql in statements)
@@ -525,7 +525,7 @@ def test_account_toggle_leaves_completed_receipts_out_of_reconciliation(
     client, headers, app, capture_sql
 ):
     task = create(client, headers)
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
     with capture_sql() as statements:
         client.patch(PREFS, headers=headers, json={"email_reminders": False}).raise_for_status()
@@ -573,13 +573,13 @@ def test_undo_preserves_future_snooze_after_original_time(app, client, headers, 
     undo = str(uuid4())
     with patch("kansodo.reminders.utc_now", return_value=later + timedelta(minutes=1)):
         client.patch(
-            "/api/todos/" + task["id"],
+            "/api/tasks/" + task["id"],
             headers=headers,
             json={"completed": True},
             params={"undo_id": undo},
         ).raise_for_status()
         assert not pending(app)
-        client.post("/api/todos/undo/" + undo, headers=headers).raise_for_status()
+        client.post("/api/tasks/undo/" + undo, headers=headers).raise_for_status()
     [restored] = pending(app)
     assert restored.receipt == snoozed.receipt
     assert restored.next_attempt == later + timedelta(minutes=10)
@@ -593,25 +593,25 @@ def test_snooze_duration_and_list_indicator(app, client, headers, settings, minu
         app.state.session_factory, settings, send=Mock(return_value="sent"), clock=lambda: WHEN
     )
     path = f"/api/reminders/{task['id']}/{job.receipt}/snooze"
-    detail = f"/api/todos/{task['id']}?snooze_receipt={job.receipt}"
+    detail = f"/api/tasks/{task['id']}?snooze_receipt={job.receipt}"
     assert client.get(detail, headers=headers).json()["snooze_available"] is True
     with patch("kansodo.api.routes.account.utc_now", return_value=WHEN):
         assert client.post(path, headers=headers, params={"minutes": 15}).status_code == 422
         client.post(path, headers=headers, params={"minutes": minutes}).raise_for_status()
         assert client.post(path, headers=headers).status_code == 404
     until = WHEN + timedelta(minutes=minutes)
-    with patch("kansodo.api.routes.todos.utc_now", return_value=WHEN):
+    with patch("kansodo.api.routes.tasks.utc_now", return_value=WHEN):
         linked = client.get(detail, headers=headers).json()
         assert linked["snooze_available"] is False
         assert datetime.fromisoformat(linked["snoozed_until"]) == until
-        page = client.get("/api/todos", headers=headers).json()
+        page = client.get("/api/tasks", headers=headers).json()
         [item] = page["items"]
         assert datetime.fromisoformat(item["snoozed_until"]) == until
         assert datetime.fromisoformat(item["reminder_at"]) == WHEN
         assert item["due_time"] == task["due_time"]
         assert page["refresh_after"] == minutes * 60
-    with patch("kansodo.api.routes.todos.utc_now", return_value=until):
-        assert "snoozed_until" not in client.get("/api/todos", headers=headers).json()["items"][0]
+    with patch("kansodo.api.routes.tasks.utc_now", return_value=until):
+        assert "snoozed_until" not in client.get("/api/tasks", headers=headers).json()["items"][0]
 
 
 def test_complete_from_email_after_snooze_and_undo(app, client, headers, settings, token):
@@ -634,7 +634,7 @@ def test_complete_from_email_after_snooze_and_undo(app, client, headers, setting
     assert client.post(url, headers=headers, params=params).status_code == 409
     [successor] = pending(app)
     assert successor.scheduled_at == WHEN + timedelta(days=1)
-    client.post("/api/todos/undo/" + undo_id, headers=headers).raise_for_status()
+    client.post("/api/tasks/undo/" + undo_id, headers=headers).raise_for_status()
     [restored] = pending(app)
     assert restored.scheduled_at == WHEN + timedelta(minutes=10)
 
@@ -645,7 +645,7 @@ def test_previous_email_cannot_complete_next_occurrence(app, client, headers, se
     assert dispatch_one(
         app.state.session_factory, settings, send=Mock(return_value="sent"), clock=lambda: WHEN
     )
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
     client.post(path + "/skip", headers=headers, params={"scheduled_date": DAY}).raise_for_status()
     current = client.get(path, headers=headers).json()
     result = client.post(

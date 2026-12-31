@@ -11,7 +11,7 @@ from kansodo.api.dependencies import (
     SessionDep,
     UserDep,
     account_calendar,
-    find_todo,
+    find_task,
     find_workspace,
     local_today,
     lock_account,
@@ -24,13 +24,13 @@ from kansodo.api.recurring_activity import record_misses
 from kansodo.api.routes.tags import validate_tags
 from kansodo.api.scheduling import following_values, skip_current
 from kansodo.api.undo import capture_undo, restore_task, save_undo
-from kansodo.db.models import AccountPreferences, ReminderDelivery, Todo, utc_now
-from kansodo.db.todo_queries import (
+from kansodo.db.models import AccountPreferences, ReminderDelivery, Task, utc_now
+from kansodo.db.task_queries import (
     final_occurrence,
-    select_todos,
+    select_tasks,
     task_count,
-    todo_rows,
-    todo_summary,
+    task_rows,
+    task_summary,
 )
 from kansodo.recurrence import following_dates
 from kansodo.reminders import reconcile, reminder_at, validate_reminder
@@ -39,17 +39,17 @@ from kansodo.schemas import (
     Recurrence,
     RecurrencePreview,
     SchedulePreview,
-    TodoCreate,
-    TodoDetail,
-    TodoListItem,
-    TodoListQuery,
-    TodoPage,
-    TodoRead,
-    TodoSummary,
-    TodoUpdate,
+    TaskCreate,
+    TaskDetail,
+    TaskListItem,
+    TaskListQuery,
+    TaskPage,
+    TaskRead,
+    TaskSummary,
+    TaskUpdate,
 )
 
-router = APIRouter(prefix="/api/todos", tags=["todos"])
+router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 TASK_QUOTA = 10_000
 
 
@@ -112,28 +112,28 @@ def schedule(payload: SchedulePreview, session: SessionDep, user: UserDep):
     }
 
 
-@router.get("/counts", response_model=TodoSummary)
+@router.get("/counts", response_model=TaskSummary)
 def sidebar_counts(session: SessionDep, user: UserDep, workspace_id: UUID, today: date):
     """Refresh sidebar badges without fetching task rows."""
     _, zone = sync_schedules(session, user)
     workspace = find_workspace(session, user, workspace_id)
-    summary, _ = todo_summary(session, user.id, workspace.id, today, zone, utc_now())
+    summary, _ = task_summary(session, user.id, workspace.id, today, zone, utc_now())
     session.commit()
     return summary
 
 
-@router.get("", response_model=TodoPage)
-def list_todos(
+@router.get("", response_model=TaskPage)
+def list_tasks(
     session: SessionDep,
     user: UserDep,
-    options: Annotated[TodoListQuery, Query()],
+    options: Annotated[TaskListQuery, Query()],
 ):
     account_today, zone = sync_schedules(session, user)
     today = options.today or account_today
     workspace = find_workspace(session, user, options.workspace_id)
     now = utc_now()
-    summary, conditions = todo_summary(session, user.id, workspace.id, today, zone, now)
-    statement = select_todos(
+    summary, conditions = task_summary(session, user.id, workspace.id, today, zone, now)
+    statement = select_tasks(
         session, user.id, workspace.id, today=today, options=options, conditions=conditions
     )
     if options.filtered:
@@ -149,23 +149,23 @@ def list_todos(
             select(ReminderDelivery.scheduled_at)
             .where(
                 ReminderDelivery.owner_id == user.id,
-                ReminderDelivery.todo_id == Todo.id,
-                ReminderDelivery.occurrence == func.coalesce(Todo.scheduled_date, Todo.due_date),
+                ReminderDelivery.task_id == Task.id,
+                ReminderDelivery.occurrence == func.coalesce(Task.scheduled_date, Task.due_date),
                 ReminderDelivery.next_attempt.is_not(None),
                 ReminderDelivery.sent_at.is_not(None),
                 ReminderDelivery.scheduled_at > now,
             )
             .scalar_subquery()
         )
-        rows = todo_rows(
+        rows = task_rows(
             session,
             statement.offset(offset).limit(page_size),
             snoozed_until.label("snoozed_until"),
-            (Todo.due_time.is_not(None) & conditions["overdue"]).label("overdue"),
+            (Task.due_time.is_not(None) & conditions["overdue"]).label("overdue"),
         )
     items = []
     for row in rows:
-        item = TodoListItem.model_validate(row)
+        item = TaskListItem.model_validate(row)
         if item.snoozed_until:
             remaining = (item.snoozed_until - now).total_seconds()
             if summary.refresh_after is None or remaining < summary.refresh_after:
@@ -191,103 +191,103 @@ def list_todos(
 
 
 def check_quota(session, user):
-    if owned_count(session, user, Todo) >= TASK_QUOTA:
+    if owned_count(session, user, Task) >= TASK_QUOTA:
         raise HTTPException(
             status_code=409,
             detail=f"Your account has reached the {TASK_QUOTA:,}-task limit. Delete a task to add another.",
         )
 
 
-def set_schedule(todo: Todo, rule: Recurrence | None, *, preserve_anchor=False):
+def set_schedule(task: Task, rule: Recurrence | None, *, preserve_anchor=False):
     if rule is None:
-        todo.paused = False
-        todo.resume_on = None
-        todo.series_id = None
-        todo.recurrence = None
-        todo.scheduled_date = None
-        todo.anchor_day = None
-        todo.future_values = None
+        task.paused = False
+        task.resume_on = None
+        task.series_id = None
+        task.recurrence = None
+        task.scheduled_date = None
+        task.anchor_day = None
+        task.future_values = None
         return
-    if todo.completed or not todo.due_date:
+    if task.completed or not task.due_date:
         raise HTTPException(422, "Choose a due date for an active repeating task.")
-    check_end_date(rule, todo.scheduled_date if preserve_anchor else todo.due_date)
-    todo.series_id = todo.series_id or uuid4()
+    check_end_date(rule, task.scheduled_date if preserve_anchor else task.due_date)
+    task.series_id = task.series_id or uuid4()
     if not preserve_anchor:
-        todo.scheduled_date = todo.due_date
-        todo.anchor_day = todo.due_date.day
-    todo.recurrence = rule.model_dump(mode="json")
+        task.scheduled_date = task.due_date
+        task.anchor_day = task.due_date.day
+    task.recurrence = rule.model_dump(mode="json")
 
 
 def commit_task(
     session,
-    todo: Todo,
+    task: Task,
     undo,
-    successor: Todo | None = None,
+    successor: Task | None = None,
     *,
     had_reminder=False,
     schedule_changed=True,
 ):
     """Commit task state, undo and any delivery changes together."""
-    save_undo(session, undo, todo, successor)
+    save_undo(session, undo, task, successor)
     if schedule_changed and (
-        had_reminder or todo.reminder is not None or (successor and successor.reminder is not None)
+        had_reminder or task.reminder is not None or (successor and successor.reminder is not None)
     ):
         session.flush()  # Assign IDs to new tasks and successors.
-        reconcile(session, todo.owner_id, [todo.id, successor.id] if successor else [todo.id])
+        reconcile(session, task.owner_id, [task.id, successor.id] if successor else [task.id])
     session.commit()
 
 
-@router.post("", response_model=TodoRead, status_code=status.HTTP_201_CREATED)
-def create_todo(
-    payload: TodoCreate, session: SessionDep, user: UserDep, undo_id: UUID | None = None
+@router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
+def create_task(
+    payload: TaskCreate, session: SessionDep, user: UserDep, undo_id: UUID | None = None
 ):
     lock_account(session, user)
     check_quota(session, user)
     workspace = find_workspace(session, user, payload.workspace_id)
     validate_tags(session, user, payload.tag_ids)
-    todo = Todo(
+    task = Task(
         **payload.model_dump(exclude={"workspace_id", "recurrence"}),
         owner_id=user.id,
         workspace_id=workspace.id,
     )
-    if todo.due_date and "reminder" not in payload.model_fields_set:
+    if task.due_date and "reminder" not in payload.model_fields_set:
         prefs = session.get(AccountPreferences, user.id)
         if prefs:
-            todo.reminder = (
-                prefs.default_timed_reminder if todo.due_time else prefs.default_all_day_reminder
+            task.reminder = (
+                prefs.default_timed_reminder if task.due_time else prefs.default_all_day_reminder
             )
-    validate_reminder(todo.due_date, todo.due_time, todo.reminder)
-    set_schedule(todo, with_defaults(session, user, payload.recurrence))
-    undo = capture_undo(session, todo, undo_id)
-    session.add(todo)
-    commit_task(session, todo, undo)
-    return todo
+    validate_reminder(task.due_date, task.due_time, task.reminder)
+    set_schedule(task, with_defaults(session, user, payload.recurrence))
+    undo = capture_undo(session, task, undo_id)
+    session.add(task)
+    commit_task(session, task, undo)
+    return task
 
 
-@router.get("/{todo_id}", response_model=TodoDetail)
-def read_todo(
-    todo_id: UUID,
+@router.get("/{task_id}", response_model=TaskDetail)
+def read_task(
+    task_id: UUID,
     session: SessionDep,
     user: UserDep,
     workspace_id: UUID | None = None,
     snooze_receipt: Annotated[UUID | None, Query(include_in_schema=False)] = None,
 ):
     _, zone = sync_schedules(session, user)
-    todo = find_todo(session, todo_id, user, workspace_id, editing=False)
-    detail = TodoDetail.model_validate(todo)
+    task = find_task(session, task_id, user, workspace_id, editing=False)
+    detail = TaskDetail.model_validate(task)
     if snooze_receipt is not None:
         detail.snooze_available = False
-    if todo.completed or todo.paused or todo.reminder is None:
+    if task.completed or task.paused or task.reminder is None:
         return detail
 
     # Only the current schedule can identify a pending snooze or a usable email link.
     job = session.scalar(
         select(ReminderDelivery).where(
             ReminderDelivery.owner_id == user.id,
-            ReminderDelivery.todo_id == todo.id,
-            ReminderDelivery.occurrence == (todo.scheduled_date or todo.due_date),
+            ReminderDelivery.task_id == task.id,
+            ReminderDelivery.occurrence == (task.scheduled_date or task.due_date),
             ReminderDelivery.original_at
-            == reminder_at(todo.due_date, todo.due_time, todo.reminder, ZoneInfo(zone)),
+            == reminder_at(task.due_date, task.due_time, task.reminder, ZoneInfo(zone)),
             ReminderDelivery.sent_at.is_not(None),
         )
     )
@@ -300,9 +300,9 @@ def read_todo(
     return detail
 
 
-def _series_value(todo: Todo, key: str):
+def _series_value(task: Task, key: str):
     """Return a JSON-compatible original value for future occurrences."""
-    value = getattr(todo, key)
+    value = getattr(task, key)
     if key == "due_time" and value is not None:
         return value.isoformat(timespec="minutes")
     if key == "workspace_id":
@@ -310,83 +310,83 @@ def _series_value(todo: Todo, key: str):
     return value
 
 
-def _apply_fields(todo: Todo, changes: dict, scope: str) -> None:
+def _apply_fields(task: Task, changes: dict, scope: str) -> None:
     # Keep the original series values across repeated edits to one occurrence.
-    future = dict(todo.future_values or {})
-    active_series = todo.recurrence and not todo.completed
+    future = dict(task.future_values or {})
+    active_series = task.recurrence and not task.completed
     for key, value in changes.items():
         if active_series and key != "due_date":
             if scope == "future":
                 future.pop(key, None)
             elif key not in future:
-                future[key] = _series_value(todo, key)
-        setattr(todo, key, value)
-    todo.future_values = future or None
+                future[key] = _series_value(task, key)
+        setattr(task, key, value)
+    task.future_values = future or None
 
 
-def apply_edits(session, user, todo: Todo, payload: TodoUpdate, today: date | None):
+def apply_edits(session, user, task: Task, payload: TaskUpdate, today: date | None):
     if payload.workspace_id is not None:
         find_workspace(session, user, payload.workspace_id)
     if payload.tag_ids is not None:
         validate_tags(session, user, payload.tag_ids)
         # Tag-only edits also change the row version checked by Undo.
-        todo.updated_at = utc_now()
+        task.updated_at = utc_now()
     changes = payload.model_dump(exclude_unset=True, exclude={"scope", "completed", "recurrence"})
-    if not changes.get("due_date", todo.due_date):
+    if not changes.get("due_date", task.due_date):
         if changes.get("due_time") is not None:
             raise HTTPException(422, "Choose a due date for this time.")
-        if todo.due_time is not None:
+        if task.due_time is not None:
             changes["due_time"] = None
         if changes.get("reminder") is not None:
             raise HTTPException(422, "Choose a due date for this reminder.")
-        if todo.reminder is not None:
+        if task.reminder is not None:
             changes["reminder"] = None
     # Re-sending a clamped date (e.g. February 28) must keep a January 31 anchor.
-    if todo.scheduled_date and changes.get("due_date") == todo.due_date == todo.scheduled_date:
+    if task.scheduled_date and changes.get("due_date") == task.due_date == task.scheduled_date:
         del changes["due_date"]
-    _apply_fields(todo, changes, payload.scope)
-    validate_reminder(todo.due_date, todo.due_time, todo.reminder)
+    _apply_fields(task, changes, payload.scope)
+    validate_reminder(task.due_date, task.due_time, task.reminder)
     if "recurrence" in payload.model_fields_set:
-        rule = with_defaults(session, user, payload.recurrence, todo.recurrence)
+        rule = with_defaults(session, user, payload.recurrence, task.recurrence)
         preserve = bool(
-            todo.recurrence
+            task.recurrence
             and rule
             and "due_date" not in changes
-            and todo.recurrence["frequency"] == rule.frequency
+            and task.recurrence["frequency"] == rule.frequency
         )
-        set_schedule(todo, rule, preserve_anchor=preserve)
-        todo.missed_through = today
-    elif todo.recurrence and not todo.completed and "due_date" in changes:
+        set_schedule(task, rule, preserve_anchor=preserve)
+        task.missed_through = today
+    elif task.recurrence and not task.completed and "due_date" in changes:
         if payload.scope == "future":
-            set_schedule(todo, Recurrence.model_validate(todo.recurrence))
-            todo.missed_through = today
-        elif not todo.due_date:
+            set_schedule(task, Recurrence.model_validate(task.recurrence))
+            task.missed_through = today
+        elif not task.due_date:
             raise HTTPException(422, "Stop repeating before clearing the due date.")
-    if todo.recurrence and not todo.completed:
+    if task.recurrence and not task.completed:
         validate_reminder(
-            todo.scheduled_date,
-            todo.series_time,
-            (todo.future_values or {}).get("reminder", todo.reminder),
+            task.scheduled_date,
+            task.series_time,
+            (task.future_values or {}).get("reminder", task.reminder),
         )
 
 
-def _create_successor(session, user, todo: Todo, today: date) -> Todo | None:
+def _create_successor(session, user, task: Task, today: date) -> Task | None:
     # Release the partial unique index before inserting the successor.
     session.flush()
-    values = following_values(todo, today)
-    todo.future_values = None
+    values = following_values(task, today)
+    task.future_values = None
     if not values:
         return None
     check_quota(session, user)
-    successor = Todo(owner_id=user.id, generated=True, **values)
+    successor = Task(owner_id=user.id, generated=True, **values)
     session.add(successor)
     return successor
 
 
-@router.patch("/{todo_id}", response_model=TodoRead)
-def update_todo(
-    todo_id: UUID,
-    payload: TodoUpdate,
+@router.patch("/{task_id}", response_model=TaskRead)
+def update_task(
+    task_id: UUID,
+    payload: TaskUpdate,
     session: SessionDep,
     user: UserDep,
     workspace_id: UUID | None = None,
@@ -394,135 +394,135 @@ def update_todo(
     undo_id: UUID | None = None,
 ):
     lock_account(session, user)
-    todo = find_todo(
+    task = find_task(
         session,
-        todo_id,
+        task_id,
         user,
         workspace_id,
         expected_updated_at,
         require_current=payload.completed is True,
     )
-    return save_task_update(session, user, todo, payload, undo_id)
+    return save_task_update(session, user, task, payload, undo_id)
 
 
-def save_task_update(session, user, todo: Todo, payload: TodoUpdate, undo_id: UUID | None):
+def save_task_update(session, user, task: Task, payload: TaskUpdate, undo_id: UUID | None):
     """Apply a version-checked change under the account lock."""
     stopping = "recurrence" in payload.model_fields_set and payload.recurrence is None
     # Delivery reads the latest task and workspace at send time. A metadata edit
     # only affects scheduling if it also resumes a timed break.
-    schedule_changed = todo.paused or bool(
+    schedule_changed = task.paused or bool(
         payload.model_fields_set & {"due_date", "due_time", "reminder", "recurrence", "completed"}
     )
     # Use one account date for the entire edit, including a newly added rule.
     today = None
-    if (todo.recurrence and not todo.completed) or "recurrence" in payload.model_fields_set:
+    if (task.recurrence and not task.completed) or "recurrence" in payload.model_fields_set:
         today, zone = account_calendar(session, user)
-        if todo.paused:
-            if todo.resume_on and todo.resume_on <= today:
-                resume(todo, todo.resume_on)
+        if task.paused:
+            if task.resume_on and task.resume_on <= today:
+                resume(task, task.resume_on)
             elif not stopping:
                 raise HTTPException(409, "Resume the series before editing or completing it.")
-        if todo.recurrence and not todo.completed:
-            record_misses(session, todo, today, zone)
+        if task.recurrence and not task.completed:
+            record_misses(session, task, today, zone)
 
-    completing = payload.completed is True and not todo.completed
-    reopening = payload.completed is False and todo.completed
+    completing = payload.completed is True and not task.completed
+    reopening = payload.completed is False and task.completed
     undoable = completing or reopening or bool(payload.model_fields_set - {"scope", "completed"})
-    undo = capture_undo(session, todo, undo_id) if undoable else None
+    undo = capture_undo(session, task, undo_id) if undoable else None
     successor = None
-    had_reminder = todo.reminder is not None
-    apply_edits(session, user, todo, payload, today)
+    had_reminder = task.reminder is not None
+    apply_edits(session, user, task, payload, today)
 
     if completing:
-        todo.completed = True
-        if todo.recurrence:
+        task.completed = True
+        if task.recurrence:
             assert today is not None
-            successor = _create_successor(session, user, todo, today)
+            successor = _create_successor(session, user, task, today)
     elif reopening:
         # Reopening history never forks a second active series.
-        set_schedule(todo, None)
-        todo.completed = False
+        set_schedule(task, None)
+        task.completed = False
     commit_task(
-        session, todo, undo, successor, had_reminder=had_reminder, schedule_changed=schedule_changed
+        session, task, undo, successor, had_reminder=had_reminder, schedule_changed=schedule_changed
     )
-    return todo
+    return task
 
 
 def current_occurrence(
-    session, user, todo_id: UUID, scheduled_date: date, expected_updated_at: datetime | None
-) -> Todo:
+    session, user, task_id: UUID, scheduled_date: date, expected_updated_at: datetime | None
+) -> Task:
     lock_account(session, user)
-    todo = find_todo(
-        session, todo_id, user, expected_updated_at=expected_updated_at, require_current=True
+    task = find_task(
+        session, task_id, user, expected_updated_at=expected_updated_at, require_current=True
     )
     if (
-        todo.completed
-        or not todo.recurrence
-        or todo.paused
-        or todo.scheduled_date != scheduled_date
+        task.completed
+        or not task.recurrence
+        or task.paused
+        or task.scheduled_date != scheduled_date
     ):
         raise HTTPException(409, "This occurrence has changed. Refresh your tasks.")
-    return todo
+    return task
 
 
-@router.post("/{todo_id}/pause", response_model=TodoRead)
+@router.post("/{task_id}/pause", response_model=TaskRead)
 def pause_series(
-    todo_id: UUID,
+    task_id: UUID,
     payload: PauseRequest,
     session: SessionDep,
     user: UserDep,
     undo_id: UUID | None = None,
     expected_updated_at: datetime | None = None,
 ):
-    todo = current_occurrence(session, user, todo_id, payload.scheduled_date, expected_updated_at)
+    task = current_occurrence(session, user, task_id, payload.scheduled_date, expected_updated_at)
     today, zone = account_calendar(session, user)
     if payload.resume_on:
         if payload.resume_on <= today:
             raise HTTPException(422, "Choose a future resume date.")
-        resumed_due(todo, payload.resume_on)
-    record_misses(session, todo, today, zone)
-    undo = capture_undo(session, todo, undo_id)
-    todo.paused = True
-    todo.resume_on = payload.resume_on
-    commit_task(session, todo, undo)
-    return todo
+        resumed_due(task, payload.resume_on)
+    record_misses(session, task, today, zone)
+    undo = capture_undo(session, task, undo_id)
+    task.paused = True
+    task.resume_on = payload.resume_on
+    commit_task(session, task, undo)
+    return task
 
 
-@router.post("/{todo_id}/resume", response_model=TodoRead)
+@router.post("/{task_id}/resume", response_model=TaskRead)
 def resume_series(
-    todo_id: UUID,
+    task_id: UUID,
     session: SessionDep,
     user: UserDep,
     undo_id: UUID | None = None,
     expected_updated_at: datetime | None = None,
 ):
     lock_account(session, user)
-    todo = find_todo(session, todo_id, user, expected_updated_at=expected_updated_at)
-    if not todo.paused:
+    task = find_task(session, task_id, user, expected_updated_at=expected_updated_at)
+    if not task.paused:
         raise HTTPException(409, "This series is no longer paused.")
     today = local_today(session, user)
-    undo = capture_undo(session, todo, undo_id)
-    resume(todo, min(today, todo.resume_on or today))
-    commit_task(session, todo, undo)
-    return todo
+    undo = capture_undo(session, task, undo_id)
+    resume(task, min(today, task.resume_on or today))
+    commit_task(session, task, undo)
+    return task
 
 
-@router.post("/{todo_id}/skip", status_code=204)
+@router.post("/{task_id}/skip", status_code=204)
 def skip_occurrence(
-    todo_id: UUID,
+    task_id: UUID,
     scheduled_date: date,
     session: SessionDep,
     user: UserDep,
     undo_id: UUID | None = None,
     expected_updated_at: datetime | None = None,
 ):
-    todo = current_occurrence(session, user, todo_id, scheduled_date, expected_updated_at)
+    task = current_occurrence(session, user, task_id, scheduled_date, expected_updated_at)
     today, zone = account_calendar(session, user)
-    record_misses(session, todo, today, zone)
-    undo = capture_undo(session, todo, undo_id)
-    had_reminder = todo.reminder is not None
-    skip_current(session, todo, today)
-    commit_task(session, todo, undo, had_reminder=had_reminder)
+    record_misses(session, task, today, zone)
+    undo = capture_undo(session, task, undo_id)
+    had_reminder = task.reminder is not None
+    skip_current(session, task, today)
+    commit_task(session, task, undo, had_reminder=had_reminder)
     return Response(status_code=204)
 
 
@@ -535,25 +535,25 @@ def undo_task(undo_id: UUID, session: SessionDep, user: UserDep):
     return Response(status_code=204)
 
 
-@router.delete("/{todo_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_todo(
-    todo_id: UUID,
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_task(
+    task_id: UUID,
     session: SessionDep,
     user: UserDep,
     workspace_id: UUID | None = None,
     expected_updated_at: datetime | None = None,
 ):
     lock_account(session, user)
-    todo = find_todo(session, todo_id, user, workspace_id, expected_updated_at)
-    if todo.recurrence:
+    task = find_task(session, task_id, user, workspace_id, expected_updated_at)
+    if task.recurrence:
         today, zone = account_calendar(session, user)
-        record_misses(session, todo, today, zone)
-    session.delete(todo)
+        record_misses(session, task, today, zone)
+    session.delete(task)
     # Permanent deletion has no Undo. Include receipts from earlier schedules
     # even if the reminder has since been cleared.
     session.execute(
         delete(ReminderDelivery).where(
-            ReminderDelivery.owner_id == user.id, ReminderDelivery.todo_id == todo.id
+            ReminderDelivery.owner_id == user.id, ReminderDelivery.task_id == task.id
         )
     )
     session.commit()

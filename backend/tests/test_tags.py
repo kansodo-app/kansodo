@@ -18,7 +18,7 @@ def test_tag_names_ownership_and_account_quota(client, headers, token, app, owne
     assert client.delete("/api/tags/" + tag["id"], headers=other).status_code == 404
     assert (
         client.post(
-            "/api/todos", headers=other, json={"title": "x", "tag_ids": [tag["id"]]}
+            "/api/tasks", headers=other, json={"title": "x", "tag_ids": [tag["id"]]}
         ).status_code
         == 422
     )
@@ -43,31 +43,31 @@ def test_task_accepts_ten_distinct_tags_and_rejects_invalid_edits_atomically(
     other = {"Authorization": f"Bearer {token('bob')}"}
     foreign = create_tag("Private", auth=other)
     task = {"title": "Tagged", "tag_ids": ids[:10]}
-    created = client.post("/api/todos", headers=headers, json=task)
+    created = client.post("/api/tasks", headers=headers, json=task)
     assert created.status_code == 201
     saved = created.json()
     assert saved["tag_ids"] == ids[:10]
-    path = "/api/todos/" + saved["id"]
+    path = "/api/tasks/" + saved["id"]
     for invalid in (ids, [ids[0], ids[0]], [ids[0], foreign], [str(uuid4())]):
         payload = {"title": "Rejected", "tag_ids": invalid}
-        assert client.post("/api/todos", headers=headers, json=payload).status_code == 422
+        assert client.post("/api/tasks", headers=headers, json=payload).status_code == 422
         assert client.patch(path, headers=headers, json=payload).status_code == 422
         assert client.get(path, headers=headers).json() == saved
-    assert client.get("/api/todos", headers=headers).json()["total"] == 1
+    assert client.get("/api/tasks", headers=headers).json()["total"] == 1
 
 
 def test_filter_manage_and_export(client, headers, create_tag):
     a, b = create_tag("A", "mint"), create_tag("B", "mint")
     for name, ids in [("one", [a, b]), ("two", [b]), ("three", [])]:
         assert (
-            client.post("/api/todos", headers=headers, json={"title": name, "tag_ids": ids}).json()[
+            client.post("/api/tasks", headers=headers, json={"title": name, "tag_ids": ids}).json()[
                 "tag_ids"
             ]
             == ids
         )
 
     def titles(**params):
-        result = client.get("/api/todos", headers=headers, params=params).json()
+        result = client.get("/api/tasks", headers=headers, params=params).json()
         assert result["total"] == len(result["items"])
         return {row["title"] for row in result["items"]}
 
@@ -75,7 +75,7 @@ def test_filter_manage_and_export(client, headers, create_tag):
     assert titles(tag_ids=[a, b], tag_match="all") == {"one"}
     assert titles(tag_match="untagged") == {"three"}
     conflicting = {"tag_ids": [a], "tag_match": "untagged"}
-    assert client.get("/api/todos", headers=headers, params=conflicting).status_code == 422
+    assert client.get("/api/tasks", headers=headers, params=conflicting).status_code == 422
     tagged = client.get(f"/api/tags/{b}/tasks", headers=headers, params={"query": "two"}).json()
     assert tagged["total"] == 1 and tagged["items"][0]["workspace"] == "Personal"
     assert (
@@ -97,7 +97,7 @@ def test_filter_manage_and_export(client, headers, create_tag):
 def test_occurrence_tags_and_undo(client, headers, create_tag):
     a, b = create_tag("A", "teal"), create_tag("B", "teal")
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Walk",
@@ -106,7 +106,7 @@ def test_occurrence_tags_and_undo(client, headers, create_tag):
             "tag_ids": [a],
         },
     ).json()
-    path = "/api/todos/" + task["id"]
+    path = "/api/tasks/" + task["id"]
 
     def patch(data, **params):
         res = client.patch(path, headers=headers, json=data, params=params)
@@ -114,13 +114,13 @@ def test_occurrence_tags_and_undo(client, headers, create_tag):
         return res.json()
 
     def active():
-        return client.get("/api/todos?filter=active", headers=headers).json()["items"][0]
+        return client.get("/api/tasks?filter=active", headers=headers).json()["items"][0]
 
     assert patch({"tag_ids": [b], "scope": "one"})["tag_ids"] == [b]
     key = str(uuid4())
     assert patch({"completed": True}, undo_id=key)["tag_ids"] == [b]
     assert active()["tag_ids"] == [a]
-    assert client.post("/api/todos/undo/" + key, headers=headers).status_code == 204
+    assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 204
     assert active()["tag_ids"] == [b]
     assert client.delete("/api/tags/" + a, headers=headers).is_success
     assert client.post(path + "/skip?scheduled_date=2099-01-01", headers=headers).is_success
@@ -138,16 +138,16 @@ def test_tag_usage_includes_completed_and_moved_tasks(
     other = {"Authorization": f"Bearer {token('bob')}"}
     assert client.get(path, headers=other).status_code == 404
     work = create_workspace()
-    task = client.post("/api/todos", headers=headers, json={"title": "One", "tag_ids": tags}).json()
+    task = client.post("/api/tasks", headers=headers, json={"title": "One", "tag_ids": tags}).json()
     moved = client.patch(
-        "/api/todos/" + task["id"],
+        "/api/tasks/" + task["id"],
         headers=headers,
         json={"workspace_id": work["id"], "completed": True, "tag_ids": tags[::-1]},
     )
     assert moved.json()["tag_ids"] == tags[::-1]
     for i in range(10):
         client.post(
-            "/api/todos", headers=headers, json={"title": f"Active {i}", "tag_ids": tags}
+            "/api/tasks", headers=headers, json={"title": f"Active {i}", "tag_ids": tags}
         ).raise_for_status()
     results = client.get(path, headers=headers, params={"page": 2}).json()
     assert results["total"] == 11
@@ -160,7 +160,7 @@ def test_tag_usage_includes_completed_and_moved_tasks(
 def test_tag_counts_follow_automatic_skips_before_opening_details(client, headers, create_tag):
     tag = create_tag("Daily")
     client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Walk",
@@ -177,7 +177,7 @@ def test_tag_counts_follow_automatic_skips_before_opening_details(client, header
 def test_export_keeps_future_values_after_one_occurrence_edits(client, headers, create_tag):
     tag = create_tag("Original")
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Weekly shop",
@@ -187,7 +187,7 @@ def test_export_keeps_future_values_after_one_occurrence_edits(client, headers, 
         },
     ).json()
     client.patch(
-        "/api/todos/" + task["id"], headers=headers, json={"title": "Special shop", "tag_ids": []}
+        "/api/tasks/" + task["id"], headers=headers, json={"title": "Special shop", "tag_ids": []}
     ).raise_for_status()
     [saved] = client.get("/api/account/export", headers=headers).json()["tasks"]
     assert saved["title"] == "Special shop"
@@ -202,7 +202,7 @@ def test_list_and_export_read_ordered_tags_with_tasks(
     seed_tasks(500)
     tags = [create_tag(name) for name in ("Zulu", "Alpha", "Middle")]
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Weekly shop",
@@ -213,15 +213,15 @@ def test_list_and_export_read_ordered_tags_with_tasks(
         },
     ).json()
     edited = client.patch(
-        "/api/todos/" + task["id"], headers=headers, json={"due_time": "10:00"}
+        "/api/tasks/" + task["id"], headers=headers, json={"due_time": "10:00"}
     ).json()
     with capture_sql() as list_sql:
-        page = client.get("/api/todos", headers=headers).json()["items"]
+        page = client.get("/api/tasks", headers=headers).json()["items"]
     with capture_sql() as export_sql:
         exported = client.get("/api/account/export", headers=headers).json()["tasks"]
     for statements in (list_sql, export_sql):
-        [tag_read] = [sql for sql in statements if "todo_tags" in sql]
-        assert "from todos" in tag_read
+        [tag_read] = [sql for sql in statements if "task_tags" in sql]
+        assert "from tasks" in tag_read
     assert page[0] == edited
     assert page[0]["tag_ids"] == tags
     assert page[0]["series_time"] == "12:00"

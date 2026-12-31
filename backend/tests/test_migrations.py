@@ -23,9 +23,9 @@ def test_schema_migration_round_trip(test_database_url):
             "personal_tokens",
             "token_activity",
             "token_usage",
-            "todos",
+            "tasks",
             "tags",
-            "todo_tags",
+            "task_tags",
             "task_activity",
             "task_undo",
             "reminder_deliveries",
@@ -83,7 +83,7 @@ def test_repeated_migration_upgrade_preserves_data(client, headers):
         json={"name": "New choices", "color": "teal", "icon": "nature"},
     ).json()
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Keep my work", "workspace_id": workspace["id"]},
     ).json()
@@ -101,7 +101,7 @@ def test_repeated_migration_upgrade_preserves_data(client, headers):
             "/api/workspaces", headers=headers
         ).json()
         assert client.get("/api/account/preferences", headers=headers).json() == preferences
-        assert client.get(f"/api/todos/{task['id']}", headers=headers).json() == task
+        assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
 
 
 def test_repeated_upgrade_preserves_pending_reminders_and_privacy(client, headers, app):
@@ -111,7 +111,7 @@ def test_repeated_upgrade_preserves_pending_reminders_and_privacy(client, header
     ).json()
     assert preferences["email_workspace"] is False
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Invoices", "due_date": "2099-01-01", "due_time": "10:00", "reminder": 0},
     ).json()
@@ -122,7 +122,7 @@ def test_repeated_upgrade_preserves_pending_reminders_and_privacy(client, header
     with app.state.session_factory() as session:
         assert session.get(ReminderDelivery, delivery).status == "pending"
     assert client.get("/api/account/preferences", headers=headers).json() == preferences
-    assert client.get(f"/api/todos/{task['id']}", headers=headers).json() == task
+    assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
 
 
 def test_migration_matches_models(test_database_url):

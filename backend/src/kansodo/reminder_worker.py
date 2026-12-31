@@ -18,8 +18,8 @@ from kansodo.db.models import (
     AccountPreferences,
     ReminderDelivery,
     Tag,
-    Todo,
-    TodoTag,
+    Task,
+    TaskTag,
     Workspace,
     utc_now,
 )
@@ -34,20 +34,20 @@ def advance_series(factory):
     # Use each owner's calendar, even if they haven't opened the app today.
     today = cast(func.timezone(func.coalesce(AccountPreferences.timezone, "UTC"), func.now()), Date)
     due = (
-        select(Todo.owner_id)
-        .outerjoin(AccountPreferences, AccountPreferences.owner_id == Todo.owner_id)
+        select(Task.owner_id)
+        .outerjoin(AccountPreferences, AccountPreferences.owner_id == Task.owner_id)
         .where(
-            Todo.series_id.is_not(None),
-            ~Todo.completed,
+            Task.series_id.is_not(None),
+            ~Task.completed,
             or_(
-                Todo.reminder.is_not(None), Todo.future_values["reminder"].as_string().is_not(None)
+                Task.reminder.is_not(None), Task.future_values["reminder"].as_string().is_not(None)
             ),
             or_(
-                and_(Todo.paused, Todo.resume_on <= today),
+                and_(Task.paused, Task.resume_on <= today),
                 and_(
-                    ~Todo.paused,
-                    Todo.due_date < today,
-                    Todo.recurrence["overdue"].as_string() == "auto_skip",
+                    ~Task.paused,
+                    Task.due_date < today,
+                    Task.recurrence["overdue"].as_string() == "auto_skip",
                 ),
             ),
         )
@@ -131,7 +131,7 @@ def dispatch_one(factory, settings, *, send=deliver, clock=utc_now):
         job = session.get(ReminderDelivery, key, with_for_update=True)
         if not job or job.status != "sending" or job.next_attempt != claim_until:
             return True
-        task = session.get(Todo, job.todo_id)
+        task = session.get(Task, job.task_id)
         prefs = session.get(AccountPreferences, owner) or Preferences()
         now = clock()
         job.next_attempt = None
@@ -147,9 +147,9 @@ def dispatch_one(factory, settings, *, send=deliver, clock=utc_now):
             if prefs.email_tags:
                 tags = session.execute(
                     select(Tag.name, Tag.color)
-                    .join(TodoTag, Tag.id == TodoTag.tag_id)
-                    .where(TodoTag.todo_id == task.id, Tag.owner_id == owner)
-                    .order_by(TodoTag.position)
+                    .join(TaskTag, Tag.id == TaskTag.tag_id)
+                    .where(TaskTag.task_id == task.id, Tag.owner_id == owner)
+                    .order_by(TaskTag.position)
                 ).all()
             try:
                 job.status = send(settings, task, workspace, prefs, job, now, tags)

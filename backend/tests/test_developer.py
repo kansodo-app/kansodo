@@ -18,7 +18,7 @@ def test_personal_token_is_disclosed_once_and_invalidated_on_rotation_and_revoca
     assert info["last_used_at"] is None and info["expires_at"]
     assert info["suffix"] == pat["Authorization"][-4:]
     assert client.get(TASKS, headers=headers).status_code == 401
-    for endpoint in (MANAGE, "/api/account", "/api/account/export", "/api/todos"):
+    for endpoint in (MANAGE, "/api/account", "/api/account/export", "/api/tasks"):
         assert client.get(endpoint, headers=pat).status_code == 401
     other = {"Authorization": "Bearer " + token("bob")}
     assert client.get(MANAGE, headers=other).json() == []
@@ -54,7 +54,7 @@ def test_task_permissions_and_account_isolation(client, headers, token):
     path = TASKS + "/" + response.json()["id"]
     assert client.get(path, headers=read).json()["title"] == "Test"
     assert client.get(path, headers=other).status_code == 404
-    assert client.get("/api/todos", headers=headers).json()["total"] == 1
+    assert client.get("/api/tasks", headers=headers).json()["total"] == 1
     assert client.patch(path, headers=write, json={"completed": True}).json()["completed"]
     assert client.delete(path, headers=write).status_code == 403
     assert client.delete(path, headers=full).status_code == 204
@@ -66,7 +66,7 @@ def test_personal_token_cannot_replace_a_pending_web_undo(client, headers):
     pat, _ = create_token(client, headers, "full")
     undo = str(uuid4())
     saved = client.post(
-        "/api/todos", headers=headers, params={"undo_id": undo}, json={"title": "Web task"}
+        "/api/tasks", headers=headers, params={"undo_id": undo}, json={"title": "Web task"}
     )
     assert saved.status_code == 201
     response = client.post(
@@ -74,7 +74,7 @@ def test_personal_token_cannot_replace_a_pending_web_undo(client, headers):
     )
     assert response.status_code == 422
     assert client.get(TASKS, headers=pat).json()["items"] == [saved.json()]
-    assert client.post("/api/todos/undo/" + undo, headers=headers).status_code == 204
+    assert client.post("/api/tasks/undo/" + undo, headers=headers).status_code == 204
     assert client.get(TASKS, headers=pat).json()["total"] == 0
 
 
@@ -121,7 +121,7 @@ def test_shared_rate_limit(monkeypatch, request):
     assert "retry-after" not in success.headers
     response = client.get("/api/v1/tags", headers=second)
     assert response.status_code == 429 and int(response.headers["retry-after"]) > 0
-    assert client.get("/api/todos", headers=headers).status_code == 200
+    assert client.get("/api/tasks", headers=headers).status_code == 200
 
 
 def test_scoped_token(client, headers, token, create_workspace, create_tag):
@@ -138,7 +138,7 @@ def test_scoped_token(client, headers, token, create_workspace, create_tag):
         )
     tag = create_tag("Home")
     hidden = client.post(
-        "/api/todos", headers=headers, json={"title": "Private", "tag_ids": [tag]}
+        "/api/tasks", headers=headers, json={"title": "Private", "tag_ids": [tag]}
     ).json()
     pat, info = create_token(client, headers, "full", workspace_ids=[work])
     path = MANAGE + "/" + info["id"]
@@ -189,13 +189,13 @@ def test_scoped_token_cannot_mutate_a_series_with_a_hidden_successor(
 ):
     work = create_workspace()["id"]
     original = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Plan", "due_date": "2099-01-04", "recurrence": {"frequency": "day"}},
     ).json()
     path = TASKS + "/" + original["id"]
     moved = client.patch(
-        "/api/todos/" + original["id"],
+        "/api/tasks/" + original["id"],
         headers=headers,
         json={"workspace_id": work, "scope": "one"},
     ).json()
@@ -231,7 +231,7 @@ def test_scoped_token_only_counts_and_searches_visible_tag_assignments(
 
     def tagged_task(title, **scope):
         saved = client.post(
-            "/api/todos", headers=headers, json={"title": title, "tag_ids": [tag], **scope}
+            "/api/tasks", headers=headers, json={"title": title, "tag_ids": [tag], **scope}
         )
         assert saved.status_code == 201
         return saved.json()
@@ -345,7 +345,7 @@ def test_activity_records_resource_ids_without_raw_input(
     assert client.get(TASKS + "/private", headers=pat).status_code == 422
     rows = client.get(MANAGE + "/activity", headers=headers).json()
     assert [row["endpoint"] for row in rows] == [
-        TASKS + "/{todo_id}",
+        TASKS + "/{task_id}",
         workspace,
         tag,
         path + "/pause",
@@ -355,7 +355,7 @@ def test_activity_records_resource_ids_without_raw_input(
     assert "private" not in str(rows)
     usage = client.get(MANAGE + "/usage/history", headers=headers).json()["series"][0]
     assert "private" not in str(usage) and task["id"] not in str(usage)
-    assert sum(d["endpoints"].get("GET /tasks/{todo_id}", 0) for d in usage["daily"].values()) == 2
+    assert sum(d["endpoints"].get("GET /tasks/{task_id}", 0) for d in usage["daily"].values()) == 2
 
 
 def test_edit_permission_in_place(client, headers, token):

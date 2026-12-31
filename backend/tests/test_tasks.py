@@ -3,15 +3,15 @@ from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from kansodo.db.models import Todo
+from kansodo.db.models import Task
 from kansodo.main import create_app
 from sqlalchemy import func, select
 
 
-def test_todo_lifecycle(client, headers):
-    assert client.get("/api/todos", headers=headers).json()["items"] == []
+def test_task_lifecycle(client, headers):
+    assert client.get("/api/tasks", headers=headers).json()["items"] == []
     response = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "  Plant something  ",
@@ -22,19 +22,19 @@ def test_todo_lifecycle(client, headers):
     )
     assert response.status_code == 201
     assert response.headers["cache-control"] == "no-store"
-    todo = response.json()
-    assert todo["title"] == "Plant something"
-    assert todo["description"] == "Basil for the kitchen"
-    assert todo["due_date"] == "2027-01-15"
-    assert todo["priority"] == "high"
-    assert todo["completed"] is False
-    assert "owner_id" not in todo
-    assert todo["created_at"].endswith("Z")
-    path = f"/api/todos/{todo['id']}"
+    task = response.json()
+    assert task["title"] == "Plant something"
+    assert task["description"] == "Basil for the kitchen"
+    assert task["due_date"] == "2027-01-15"
+    assert task["priority"] == "high"
+    assert task["completed"] is False
+    assert "owner_id" not in task
+    assert task["created_at"].endswith("Z")
+    path = f"/api/tasks/{task['id']}"
     read = client.get(path, headers=headers)
-    assert read.json() == todo
+    assert read.json() == task
     assert read.headers["cache-control"] == "no-store"
-    assert client.get("/api/todos", headers=headers).json()["items"] == [todo]
+    assert client.get("/api/tasks", headers=headers).json()["items"] == [task]
     updated = client.patch(
         path,
         headers=headers,
@@ -55,7 +55,7 @@ def test_todo_lifecycle(client, headers):
     assert updated.json()["priority"] == "high"
     assert updated.json()["description"] == ""
     assert datetime.fromisoformat(updated.json()["updated_at"]) >= datetime.fromisoformat(
-        todo["updated_at"]
+        task["updated_at"]
     )
     reopened = client.patch(path, headers=headers, json={"completed": False}).json()
     assert reopened["completed"] is False
@@ -64,14 +64,14 @@ def test_todo_lifecycle(client, headers):
     assert deleted.status_code == 204
     assert deleted.headers["cache-control"] == "no-store"
     assert client.get(path, headers=headers).status_code == 404
-    assert client.get("/api/todos", headers=headers).json()["items"] == []
+    assert client.get("/api/tasks", headers=headers).json()["items"] == []
 
 
-def test_other_users_cannot_list_read_edit_or_delete_todos(client, headers, token):
-    todo = client.post("/api/todos", headers=headers, json={"title": "Private task"}).json()
+def test_other_users_cannot_list_read_edit_or_delete_tasks(client, headers, token):
+    task = client.post("/api/tasks", headers=headers, json={"title": "Private task"}).json()
     other = {"Authorization": f"Bearer {token('bob')}"}
-    path = f"/api/todos/{todo['id']}"
-    assert client.get("/api/todos", headers=other).json()["items"] == []
+    path = f"/api/tasks/{task['id']}"
+    assert client.get("/api/tasks", headers=other).json()["items"] == []
     assert client.get(path, headers=other).status_code == 404
     assert client.patch(path, headers=other, json={"title": "Stolen"}).status_code == 404
     assert client.delete(path, headers=other).status_code == 404
@@ -79,12 +79,12 @@ def test_other_users_cannot_list_read_edit_or_delete_todos(client, headers, toke
 
 
 def test_data_survives_new_app_instance(client, app, settings, headers):
-    todo = client.post("/api/todos", headers=headers, json={"title": "Still here tomorrow"}).json()
+    task = client.post("/api/tasks", headers=headers, json={"title": "Still here tomorrow"}).json()
     restarted = create_app(settings)
     restarted.state.token_verifier = app.state.token_verifier
     restarted.state.account_service.check_session = app.state.account_service.check_session
     with TestClient(restarted) as other_client:
-        assert other_client.get("/api/todos", headers=headers).json()["items"] == [todo]
+        assert other_client.get("/api/tasks", headers=headers).json()["items"] == [task]
 
 
 def test_invalid_task_writes_leave_saved_data_unchanged(client, headers):
@@ -97,9 +97,9 @@ def test_invalid_task_writes_leave_saved_data_unchanged(client, headers):
         {"title": "Valid", "description": "x" * 5001},
         {"title": "Valid", "due_date": "yesterday"},
     ]:
-        assert client.post("/api/todos", headers=headers, json=invalid).status_code == 422
-    todo = client.post("/api/todos", headers=headers, json={"title": "Valid"}).json()
-    path = f"/api/todos/{todo['id']}"
+        assert client.post("/api/tasks", headers=headers, json=invalid).status_code == 422
+    task = client.post("/api/tasks", headers=headers, json={"title": "Valid"}).json()
+    path = f"/api/tasks/{task['id']}"
     for invalid in [
         {"title": " "},
         {"title": None},
@@ -109,19 +109,19 @@ def test_invalid_task_writes_leave_saved_data_unchanged(client, headers):
         {"owner_id": "bob"},
     ]:
         assert client.patch(path, headers=headers, json=invalid).status_code == 422
-    assert client.get("/api/todos", headers=headers).json()["items"] == [todo]
-    assert client.get("/api/todos/not-a-uuid", headers=headers).status_code == 422
+    assert client.get("/api/tasks", headers=headers).json()["items"] == [task]
+    assert client.get("/api/tasks/not-a-uuid", headers=headers).status_code == 422
 
 
 def test_pagination_is_bounded_stable_and_owner_scoped(client, seed_tasks, headers):
     own_ids = seed_tasks(61, created_at=datetime(2026, 1, 1, tzinfo=UTC))
     seed_tasks(30, owner="bob")
-    pages = [client.get(f"/api/todos?page={page}", headers=headers).json() for page in (1, 2, 3)]
+    pages = [client.get(f"/api/tasks?page={page}", headers=headers).json() for page in (1, 2, 3)]
     assert [len(page["items"]) for page in pages] == [25, 25, 11]
     assert {page["total"] for page in pages} == {61}
     paged_ids = [item["id"] for page in pages for item in page["items"]]
     assert set(paged_ids) == set(own_ids)
-    assert pages[0] == client.get("/api/todos", headers=headers).json()
+    assert pages[0] == client.get("/api/tasks", headers=headers).json()
     assert pages[0]["counts"] == {
         "all": 61,
         "active": 61,
@@ -130,10 +130,10 @@ def test_pagination_is_bounded_stable_and_owner_scoped(client, seed_tasks, heade
         "overdue": 0,
         "due_today": 0,
     }
-    full_page = client.get("/api/todos?page_size=100", headers=headers).json()
+    full_page = client.get("/api/tasks?page_size=100", headers=headers).json()
     assert [item["id"] for item in full_page["items"]] == paged_ids
     for page in (4, 1_000_000):
-        result = client.get("/api/todos", headers=headers, params={"page": page}).json()
+        result = client.get("/api/tasks", headers=headers, params={"page": page}).json()
         assert result["items"] == []
         assert result["total"] == 61
     for query in [
@@ -147,7 +147,7 @@ def test_pagination_is_bounded_stable_and_owner_scoped(client, seed_tasks, heade
         "sort=bogus",
         "query=" + "x" * 201,
     ]:
-        assert client.get(f"/api/todos?{query}", headers=headers).status_code == 422
+        assert client.get(f"/api/tasks?{query}", headers=headers).status_code == 422
 
 
 def test_views_filters_search_and_sort_apply_before_pagination(client, seed_tasks, headers):
@@ -160,12 +160,12 @@ def test_views_filters_search_and_sort_apply_before_pagination(client, seed_task
     seed_tasks(1, due_date=date(2026, 12, 31))
     seed_tasks(1, description="Literal 100%_match", priority="high")
     for view, due in [("today", "2027-01-01"), ("overdue", "2026-12-31")]:
-        result = client.get(f"/api/todos?view={view}&today=2027-01-01", headers=headers).json()
+        result = client.get(f"/api/tasks?view={view}&today=2027-01-01", headers=headers).json()
         assert result["total"] == 1
         assert result["items"][0]["due_date"] == due
     for view, total in [("all", 63), ("completed", 30), ("upcoming", 30)]:
         result = client.get(
-            f"/api/todos?view={view}&today=2027-01-01&page=2", headers=headers
+            f"/api/tasks?view={view}&today=2027-01-01&page=2", headers=headers
         ).json()
         assert result["total"] == total
         assert len(result["items"]) == min(25, total - 25)
@@ -177,16 +177,16 @@ def test_views_filters_search_and_sort_apply_before_pagination(client, seed_task
             "overdue": 1,
             "due_today": 1,
         }
-    result = client.get("/api/todos?filter=active&priority=high&page=2", headers=headers).json()
+    result = client.get("/api/tasks?filter=active&priority=high&page=2", headers=headers).json()
     assert result["total"] == 31
     assert len(result["items"]) == 6
-    result = client.get("/api/todos", params={"query": "100%_MATCH"}, headers=headers).json()
+    result = client.get("/api/tasks", params={"query": "100%_MATCH"}, headers=headers).json()
     assert result["total"] == 1
     assert result["items"][0]["description"] == "Literal 100%_match"
-    result = client.get("/api/todos?sort=due&page_size=100", headers=headers).json()
+    result = client.get("/api/tasks?sort=due&page_size=100", headers=headers).json()
     assert [item["due_date"] for item in result["items"][:2]] == ["2026-12-31", "2027-01-01"]
     assert result["items"][-1]["due_date"] is None
-    result = client.get("/api/todos?sort=priority&page_size=100", headers=headers).json()
+    result = client.get("/api/tasks?sort=priority&page_size=100", headers=headers).json()
     assert [item["priority"] for item in result["items"]] == ["high"] * 31 + ["medium"] * 2 + [
         "low"
     ] * 30
@@ -206,7 +206,7 @@ def test_combined_filters_keep_counts_unfiltered_and_respect_view_precedence(
     ]:
         with subtests.test(view=view, status_filter=status_filter):
             result = client.get(
-                "/api/todos",
+                "/api/tasks",
                 headers=headers,
                 params={
                     "view": view,
@@ -239,27 +239,27 @@ def test_quota_counts_completed_tasks_across_workspaces_and_allows_recovery(
     # A separate workspace cannot bypass the account-wide quota.
     work = create_workspace()
     blocked = client.post(
-        "/api/todos", json={"title": "Overflow", "workspace_id": work["id"]}, headers=headers
+        "/api/tasks", json={"title": "Overflow", "workspace_id": work["id"]}, headers=headers
     )
     assert blocked.status_code == 409
-    response = client.post("/api/todos", json={"title": "Too many"}, headers=headers)
+    response = client.post("/api/tasks", json={"title": "Too many"}, headers=headers)
     assert response.status_code == 409
     assert "10,000-task limit" in response.json()["detail"]
     assert (
-        client.patch(f"/api/todos/{ids[0]}", json={"completed": False}, headers=headers).status_code
+        client.patch(f"/api/tasks/{ids[0]}", json={"completed": False}, headers=headers).status_code
         == 200
     )
     assert (
         client.post(
-            "/api/todos",
+            "/api/tasks",
             json={"title": "Bob's task"},
             headers={"Authorization": f"Bearer {token('bob')}"},
         ).status_code
         == 201
     )
-    assert client.delete(f"/api/todos/{ids[0]}", headers=headers).status_code == 204
+    assert client.delete(f"/api/tasks/{ids[0]}", headers=headers).status_code == 204
     assert (
-        client.post("/api/todos", json={"title": "Room again"}, headers=headers).status_code == 201
+        client.post("/api/tasks", json={"title": "Room again"}, headers=headers).status_code == 201
     )
 
 
@@ -269,22 +269,22 @@ def test_concurrent_creates_cannot_exceed_quota(client, app, headers, seed_tasks
         responses = list(
             executor.map(
                 lambda index: client.post(
-                    "/api/todos", json={"title": f"Concurrent {index}"}, headers=headers
+                    "/api/tasks", json={"title": f"Concurrent {index}"}, headers=headers
                 ),
                 range(4),
             )
         )
     assert sorted(response.status_code for response in responses) == [201, 409, 409, 409]
     with app.state.session_factory() as session:
-        assert session.scalar(select(func.count()).select_from(Todo)) == small_task_quota
+        assert session.scalar(select(func.count()).select_from(Task)) == small_task_quota
 
 
 def test_search_matches_exact_unicode_text_in_titles_and_descriptions(client, headers):
     task = {"title": "İstanbul", "description": "ΚΟΣΜΟΣ"}
-    client.post("/api/todos", headers=headers, json=task).raise_for_status()
-    client.post("/api/todos", headers=headers, json={"title": "Unrelated"}).raise_for_status()
+    client.post("/api/tasks", headers=headers, json=task).raise_for_status()
+    client.post("/api/tasks", headers=headers, json={"title": "Unrelated"}).raise_for_status()
     for term in task.values():
-        result = client.get("/api/todos", headers=headers, params={"query": term})
+        result = client.get("/api/tasks", headers=headers, params={"query": term})
         assert result.json()["total"] == 1
         assert result.json()["items"][0]["title"] == task["title"]
 
@@ -305,7 +305,7 @@ def test_deadlines_default_to_the_accounts_local_day_unless_today_is_supplied(
             ({"today": "2027-01-01"}, utc, 1, 0),
         ]:
             page = client.get(
-                "/api/todos", headers=headers, params={"view": "today", **params}
+                "/api/tasks", headers=headers, params={"view": "today", **params}
             ).json()
             assert [item["id"] for item in page["items"]] == ids
             assert page["total"] == page["counts"]["due_today"] == 1
@@ -317,13 +317,13 @@ def test_common_views_reuse_counts_and_writes_do_not_read_after_commit(
     client, headers, capture_sql
 ):
     with capture_sql() as statements:
-        created = client.post("/api/todos", headers=headers, json={"title": "Read"}).json()
-    assert statements[-1].startswith("insert into todos")
-    path = f"/api/todos/{created['id']}"
+        created = client.post("/api/tasks", headers=headers, json={"title": "Read"}).json()
+    assert statements[-1].startswith("insert into tasks")
+    path = f"/api/tasks/{created['id']}"
     with capture_sql() as statements:
         updated = client.patch(path, headers=headers, json={"completed": True}).json()
     assert updated["completed_at"]
-    assert statements[-1].startswith("update todos")
+    assert statements[-1].startswith("update tasks")
 
     for params, total in [
         ({"filter": "active"}, 0),
@@ -331,14 +331,14 @@ def test_common_views_reuse_counts_and_writes_do_not_read_after_commit(
         ({"view": "completed", "filter": "active"}, 1),
     ]:
         with capture_sql() as statements:
-            page = client.get("/api/todos", headers=headers, params=params).json()
+            page = client.get("/api/tasks", headers=headers, params=params).json()
         assert page["total"] == total
         assert sum("count(" in sql for sql in statements) == 1
         assert any("as tag_ids" in sql for sql in statements) == bool(total)
 
     for params, total in [({"query": "no match"}, 0), ({"page": 2}, 1)]:
         with capture_sql() as statements:
-            page = client.get("/api/todos", headers=headers, params=params).json()
+            page = client.get("/api/tasks", headers=headers, params=params).json()
         assert page["items"] == []
         assert page["total"] == total
         assert not any("as tag_ids" in sql for sql in statements)

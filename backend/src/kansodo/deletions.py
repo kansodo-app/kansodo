@@ -18,9 +18,9 @@ from kansodo.db.models import (
     PersonalToken,
     ReminderDelivery,
     Tag,
+    Task,
     TaskActivity,
     TaskUndo,
-    Todo,
     TokenActivity,
     TokenUsage,
     Workspace,
@@ -178,7 +178,7 @@ def purge(session: Session, job: AccountDeletion):
     # Task deletion generates history, so remove that history afterwards.
     for model in (
         ReminderDelivery,
-        Todo,
+        Task,
         Tag,
         TaskActivity,
         TaskUndo,

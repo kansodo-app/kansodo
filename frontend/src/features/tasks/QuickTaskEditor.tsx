@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Preferences, Reminder, Todo, TodoInput } from '../../shared/contracts';
+import type { Preferences, Reminder, Task, TaskInput } from '../../shared/contracts';
 import { dueLabel, formatTime } from '../../shared/dates';
 import Modal from '../../shared/ui/Modal';
 import { SubmitButton, ValidatedForm } from '../../shared/ui/ValidatedForm';
@@ -9,10 +9,10 @@ import DueFields from './DueFields';
 import { ReminderFields, useReminderSchedule } from './ReminderFields';
 
 const fieldLabels = { date: 'due date', reminder: 'reminder', priority: 'priority' };
-export type QuickEdit = { todo: Todo; field: keyof typeof fieldLabels };
+export type QuickEdit = { task: Task; field: keyof typeof fieldLabels };
 
 export default function QuickTaskEditor({
-  todo,
+  task,
   field,
   preferences,
   today,
@@ -22,18 +22,18 @@ export default function QuickTaskEditor({
   preferences: Preferences;
   today: string;
   onClose: () => void;
-  onSave: (changes: Partial<TodoInput>) => Promise<void>;
+  onSave: (changes: Partial<TaskInput>) => Promise<void>;
 }) {
   const editingDate = field === 'date';
   const editingPriority = field === 'priority';
-  const [priority, setPriority] = useState(todo.priority);
-  const recurring = !!todo.recurrence && !todo.completed;
-  const [due, setDue] = useState(todo.due_date ?? '');
-  const [dueTime, setDueTime] = useState(todo.due_time ?? null);
+  const [priority, setPriority] = useState(task.priority);
+  const recurring = !!task.recurrence && !task.completed;
+  const [due, setDue] = useState(task.due_date ?? '');
+  const [dueTime, setDueTime] = useState(task.due_time ?? null);
   const [choice, setChoice] = useState<Reminder>();
-  const selected = choice === undefined ? (todo.reminder ?? null) : choice;
+  const selected = choice === undefined ? (task.reminder ?? null) : choice;
   const { fields, canSave, changedReminder } = useReminderSchedule(
-    todo,
+    task,
     due,
     dueTime,
     selected,
@@ -44,12 +44,12 @@ export default function QuickTaskEditor({
     `We couldn't update this ${fieldLabels[field]}.`,
   );
 
-  const changes: Partial<TodoInput> = {};
+  const changes: Partial<TaskInput> = {};
   if (editingPriority) {
-    if (priority !== todo.priority) changes.priority = priority;
+    if (priority !== task.priority) changes.priority = priority;
   } else {
-    if ((due || null) !== todo.due_date) changes.due_date = due || null;
-    if (dueTime !== (todo.due_time ?? null)) changes.due_time = dueTime;
+    if ((due || null) !== task.due_date) changes.due_date = due || null;
+    if (dueTime !== (task.due_time ?? null)) changes.due_time = dueTime;
     if (changedReminder) changes.reminder = fields.value;
   }
   const unchanged = !Object.keys(changes).length;

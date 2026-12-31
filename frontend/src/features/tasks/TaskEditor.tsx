@@ -9,8 +9,8 @@ import type {
   Priority,
   Recurrence,
   Reminder,
-  Todo,
-  TodoInput,
+  Task,
+  TaskInput,
   Workspace,
 } from '../../shared/contracts';
 import { TagPicker } from '../tags/TagPicker';
@@ -47,7 +47,7 @@ function sameRule(a: Recurrence | null, b: Recurrence | null) {
 }
 
 export default function TaskEditor({
-  todo,
+  task,
   preferences,
   workspaces,
   workspaceId,
@@ -57,42 +57,42 @@ export default function TaskEditor({
   onPause,
   onResume,
 }: {
-  todo: Todo | null;
+  task: Task | null;
   preferences: Preferences;
   workspaces: Workspace[];
   workspaceId: string;
   onClose: () => void;
-  onPause: (todo: Todo, date: string | null) => Promise<void>;
-  onResume: (todo: Todo) => Promise<void>;
-  onSkip: (todo: Todo) => Promise<void>;
-  onSave: (data: TodoInput & { workspace_id: string }) => Promise<void>;
+  onPause: (task: Task, date: string | null) => Promise<void>;
+  onResume: (task: Task) => Promise<void>;
+  onSkip: (task: Task) => Promise<void>;
+  onSave: (data: TaskInput & { workspace_id: string }) => Promise<void>;
 }) {
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(todo?.workspace_id || workspaceId);
-  const [tagIds, setTagIds] = useState(todo?.tag_ids ?? []);
-  const changedTags = !sameSelection(tagIds, todo?.tag_ids ?? []);
-  const [title, setTitle] = useState(todo?.title || '');
-  const [description, setDescription] = useState(todo?.description || '');
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(task?.workspace_id || workspaceId);
+  const [tagIds, setTagIds] = useState(task?.tag_ids ?? []);
+  const changedTags = !sameSelection(tagIds, task?.tag_ids ?? []);
+  const [title, setTitle] = useState(task?.title || '');
+  const [description, setDescription] = useState(task?.description || '');
   const [priority, setPriority] = useState<Priority>(
-    todo?.priority || preferences.default_priority,
+    task?.priority || preferences.default_priority,
   );
-  const [due, setDue] = useState(todo?.due_date || '');
+  const [due, setDue] = useState(task?.due_date || '');
   const [autoDue, setAutoDue] = useState(false);
-  const [dueTime, setDueTime] = useState(todo?.due_time ?? null);
-  const [rule, setRule] = useState<Recurrence | null>(todo?.recurrence ?? null);
+  const [dueTime, setDueTime] = useState(task?.due_time ?? null);
+  const [rule, setRule] = useState<Recurrence | null>(task?.recurrence ?? null);
   const [scope, setScope] = useState<'one' | 'future'>('one');
   const [preview, setPreview] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [timed, setTimed] = useState(false);
   const [resumeDate, setResumeDate] = useState('');
-  const existing = !!todo?.recurrence && !todo.completed;
-  const changedRule = !sameRule(rule, todo?.recurrence ?? null);
+  const existing = !!task?.recurrence && !task.completed;
+  const changedRule = !sameRule(rule, task?.recurrence ?? null);
   const keepSchedule =
     existing &&
     ((!changedRule && scope === 'one') ||
-      (due === todo.due_date && rule?.frequency === todo.recurrence?.frequency));
-  const changedTime = dueTime !== (todo?.due_time ?? null);
+      (due === task.due_date && rule?.frequency === task.recurrence?.frequency));
+  const changedTime = dueTime !== (task?.due_time ?? null);
   const [choice, setChoice] = useState<Reminder | undefined>(
-    todo ? (todo.reminder ?? null) : undefined,
+    task ? (task.reminder ?? null) : undefined,
   );
   const selected =
     choice === undefined
@@ -101,7 +101,7 @@ export default function TaskEditor({
         : preferences.default_all_day_reminder
       : choice;
   const { fields, canSave, changedReminder } = useReminderSchedule(
-    todo,
+    task,
     due,
     dueTime,
     selected,
@@ -115,21 +115,21 @@ export default function TaskEditor({
     !!rule &&
     changedTime &&
     (changedRule || scope === 'future') &&
-    !!dueTime !== !!todo.series_time;
-  const changedDescription = description.trim() !== todo?.description.trim();
+    !!dueTime !== !!task.series_time;
+  const changedDescription = description.trim() !== task?.description.trim();
   const unedited =
-    !!todo &&
+    !!task &&
     !changedRule &&
     !changedReminder &&
     !changedTags &&
-    (due || null) === todo.due_date &&
+    (due || null) === task.due_date &&
     !changedTime &&
-    title.trim() === todo.title.trim() &&
+    title.trim() === task.title.trim() &&
     !changedDescription &&
-    priority === todo.priority &&
-    selectedWorkspaceId === todo.workspace_id;
-  const scheduled = keepSchedule ? todo.scheduled_date! : due;
-  const anchor = keepSchedule ? todo.anchor_day! : Number(due.slice(-2));
+    priority === task.priority &&
+    selectedWorkspaceId === task.workspace_id;
+  const scheduled = keepSchedule ? task.scheduled_date! : due;
+  const anchor = keepSchedule ? task.anchor_day! : Number(due.slice(-2));
   const { busy, modalProps, resetFeedback, submitAction } = useModalAction(
     onClose,
     "We couldn't save your task.",
@@ -144,7 +144,7 @@ export default function TaskEditor({
     due_date: due || null,
     ...(changedTime && { due_time: dueTime }),
     // Omitting None on create would let a different server default take effect.
-    ...((changedReminder || changesSeriesTiming || (!todo && due)) && { reminder }),
+    ...((changedReminder || changesSeriesTiming || (!task && due)) && { reminder }),
   };
 
   function changeRecurrence(next: Recurrence | null) {
@@ -167,7 +167,7 @@ export default function TaskEditor({
       onSave({
         ...draft,
         title: title.trim(),
-        description: todo && !changedDescription ? todo.description : description.trim(),
+        description: task && !changedDescription ? task.description : description.trim(),
         ...(changedRule && { recurrence: rule }),
         ...(existing && { scope: changedRule ? 'future' : scope }),
       }),
@@ -178,18 +178,18 @@ export default function TaskEditor({
     return submitAction(() => onSave({ ...draft, recurrence: null }));
   }
 
-  if (todo && rule && (pausing || todo.paused)) {
+  if (task && rule && (pausing || task.paused)) {
     const tomorrow = addDays(todayInTimezone(preferences.timezone), 1);
     return (
       <Modal
-        title={todo.paused ? 'Paused series' : 'Pause series'}
-        description={todo.title}
+        title={task.paused ? 'Paused series' : 'Pause series'}
+        description={task.title}
         {...modalProps}
       >
         <ValidatedForm
           onSubmit={() => {
             void submitAction(() =>
-              todo.paused ? onResume(todo) : onPause(todo, timed ? resumeDate : null),
+              task.paused ? onResume(task) : onPause(task, timed ? resumeDate : null),
             );
           }}
         >
@@ -197,13 +197,13 @@ export default function TaskEditor({
             <div className="repeat-panel repeat-settings">
               <div className="repeat-preview">
                 <strong>{repeatLabel(rule)}</strong>
-                {todo.paused
-                  ? todo.resume_on
-                    ? 'Resumes on ' + formatDate(todo.resume_on, preferences.date_format)
+                {task.paused
+                  ? task.resume_on
+                    ? 'Resumes on ' + formatDate(task.resume_on, preferences.date_format)
                     : 'Paused until you resume.'
                   : "You can find this series in My tasks while it's paused."}
               </div>
-              {!todo.paused && (
+              {!task.paused && (
                 <>
                   <label>
                     Resume
@@ -236,7 +236,7 @@ export default function TaskEditor({
                 Pausing preserves your remaining occurrences.
               </small>
             </div>
-            {todo.paused && (
+            {task.paused && (
               <button
                 type="button"
                 className="button secondary"
@@ -252,7 +252,7 @@ export default function TaskEditor({
               type="button"
               disabled={busy}
               onClick={
-                todo.paused
+                task.paused
                   ? onClose
                   : () => {
                       resetFeedback();
@@ -263,7 +263,7 @@ export default function TaskEditor({
               Cancel
             </button>
             <SubmitButton className="button primary" disabled={busy}>
-              {todo.paused ? 'Resume now' : 'Confirm pause'}
+              {task.paused ? 'Resume now' : 'Confirm pause'}
             </SubmitButton>
           </div>
         </ValidatedForm>
@@ -272,7 +272,7 @@ export default function TaskEditor({
   }
 
   return (
-    <Modal title={todo ? 'Edit task' : 'Create task'} {...modalProps}>
+    <Modal title={task ? 'Edit task' : 'Create task'} {...modalProps}>
       <ValidatedForm onSubmit={submit} className="modal-editor-form task-editor">
         <fieldset disabled={busy} className="editor-fields">
           <WorkspaceSelect
@@ -284,7 +284,7 @@ export default function TaskEditor({
           />
           <ValidatedInput
             label="Task name"
-            data-autofocus={todo ? undefined : true}
+            data-autofocus={task ? undefined : true}
             missing="Enter a task name."
             pattern=".*\S.*"
             maxLength={200}
@@ -305,7 +305,7 @@ export default function TaskEditor({
           <DueFields
             due={due}
             dueTime={dueTime}
-            recurring={!!rule && !todo?.completed}
+            recurring={!!rule && !task?.completed}
             preferences={preferences}
             onDate={(value) => {
               setAutoDue(false);
@@ -316,7 +316,7 @@ export default function TaskEditor({
           {due && <ReminderFields {...fields} onChange={setChoice} />}
           <PriorityField value={priority} onChange={setPriority} />
           <TagPicker ids={tagIds} onChange={setTagIds} create />
-          {!todo?.completed && (
+          {!task?.completed && (
             <RepeatFields
               rule={rule}
               existing={existing}
@@ -356,7 +356,7 @@ export default function TaskEditor({
                   <button
                     type="button"
                     className="button secondary"
-                    onClick={() => void submitAction(() => onSkip(todo))}
+                    onClick={() => void submitAction(() => onSkip(task))}
                   >
                     Skip occurrence
                   </button>
@@ -376,7 +376,7 @@ export default function TaskEditor({
             className={unedited ? 'button secondary' : 'button primary'}
             disabled={busy || unedited || incompatible}
           >
-            {busy ? 'Saving…' : todo ? 'Save changes' : 'Add task'}
+            {busy ? 'Saving…' : task ? 'Save changes' : 'Add task'}
           </SubmitButton>
         </div>
       </ValidatedForm>
@@ -389,7 +389,7 @@ export default function TaskEditor({
           seriesTime={
             !existing || (changedTime && (changedRule || scope === 'future'))
               ? dueTime
-              : todo.series_time
+              : task.series_time
           }
           scheduled={scheduled}
           anchor={anchor}

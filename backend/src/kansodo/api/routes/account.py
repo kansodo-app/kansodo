@@ -17,24 +17,24 @@ from kansodo.api.dependencies import (
     SessionDep,
     UserDep,
     account_calendar,
-    find_todo,
+    find_task,
     find_workspace,
     lock_account,
     owned_count,
     sync_schedules,
 )
-from kansodo.api.routes.todos import TASK_QUOTA, save_task_update
+from kansodo.api.routes.tasks import TASK_QUOTA, save_task_update
 from kansodo.api.routes.tokens import TOKEN_QUOTA
 from kansodo.db.models import (
     AccountPreferences,
     PersonalToken,
     ReminderDelivery,
     Tag,
-    Todo,
+    Task,
     Workspace,
     utc_now,
 )
-from kansodo.db.todo_queries import todo_rows
+from kansodo.db.task_queries import task_rows
 from kansodo.deletion_provider import Unconfirmed
 from kansodo.reminders import matches, reconcile_account, snooze
 from kansodo.schemas import (
@@ -50,8 +50,8 @@ from kansodo.schemas import (
     Preferences,
     ResourceUsage,
     TagRead,
-    TodoExport,
-    TodoUpdate,
+    TaskExport,
+    TaskUpdate,
     WorkspaceRead,
 )
 
@@ -116,7 +116,7 @@ def account_limits(session: SessionDep, user: UserDep) -> AccountLimits:
     find_workspace(session, user)
     limits = AccountLimits(
         workspaces=ResourceUsage(used=owned_count(session, user, Workspace), limit=WORKSPACE_QUOTA),
-        tasks=ResourceUsage(used=owned_count(session, user, Todo), limit=TASK_QUOTA),
+        tasks=ResourceUsage(used=owned_count(session, user, Task), limit=TASK_QUOTA),
         tags=ResourceUsage(used=owned_count(session, user, Tag), limit=TAG_QUOTA),
         tokens=ResourceUsage(used=owned_count(session, user, PersonalToken), limit=TOKEN_QUOTA),
     )
@@ -153,7 +153,7 @@ def initialize_preferences(
 
     # Accounts with tasks but no saved preferences already use UTC for deadlines.
     zone = "UTC"
-    if session.scalar(select(Todo.id).where(Todo.owner_id == user.id).limit(1)) is None:
+    if session.scalar(select(Task.id).where(Task.owner_id == user.id).limit(1)) is None:
         try:
             detected = Preferences(timezone=timezone)
             with session.begin_nested():
@@ -190,9 +190,9 @@ def save_preferences(payload: Preferences, session: SessionDep, user: UserDep):
     return preferences
 
 
-@router.post("/reminders/{todo_id}/{receipt}/snooze", status_code=204)
+@router.post("/reminders/{task_id}/{receipt}/snooze", status_code=204)
 def snooze_reminder(
-    todo_id: UUID,
+    task_id: UUID,
     receipt: UUID,
     session: SessionDep,
     user: UserDep,
@@ -200,14 +200,14 @@ def snooze_reminder(
 ):
     sync_schedules(session, user)
     lock_account(session, user)
-    snooze(session, user.id, todo_id, receipt, utc_now(), int(minutes))
+    snooze(session, user.id, task_id, receipt, utc_now(), int(minutes))
     session.commit()
     return Response(status_code=204)
 
 
-@router.post("/reminders/{todo_id}/{delivery_id}/complete", status_code=204)
+@router.post("/reminders/{task_id}/{delivery_id}/complete", status_code=204)
 def complete_from_reminder(
-    todo_id: UUID,
+    task_id: UUID,
     delivery_id: UUID,
     expected_updated_at: datetime,
     session: SessionDep,
@@ -217,15 +217,15 @@ def complete_from_reminder(
     # A snooze rotates the receipt, but the delivery still identifies this occurrence.
     lock_account(session, user)
     job = session.get(ReminderDelivery, delivery_id)
-    if not job or job.owner_id != user.id or job.todo_id != todo_id or not job.sent_at:
+    if not job or job.owner_id != user.id or job.task_id != task_id or not job.sent_at:
         raise HTTPException(404, "This reminder is no longer available.")
-    todo = find_todo(
-        session, todo_id, user, expected_updated_at=expected_updated_at, require_current=True
+    task = find_task(
+        session, task_id, user, expected_updated_at=expected_updated_at, require_current=True
     )
     _, zone = account_calendar(session, user)
-    if not matches(job, todo, zone):
+    if not matches(job, task, zone):
         raise HTTPException(409, "This task has changed or is already complete.")
-    save_task_update(session, user, todo, TodoUpdate(completed=True), undo_id)
+    save_task_update(session, user, task, TaskUpdate(completed=True), undo_id)
     return Response(status_code=204)
 
 
@@ -264,11 +264,11 @@ def export_tasks(session: SessionDep, user: UserDep, response: Response) -> dict
     session.commit()
     session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
     response.headers["Content-Disposition"] = 'attachment; filename="kansodo-tasks.json"'
-    tasks = todo_rows(
+    tasks = task_rows(
         session,
-        select(Todo)
-        .where(Todo.owner_id == user.id)
-        .order_by(Todo.created_at, Todo.id)
+        select(Task)
+        .where(Task.owner_id == user.id)
+        .order_by(Task.created_at, Task.id)
         .execution_options(yield_per=500),
     )
     return {
@@ -288,7 +288,7 @@ def export_tasks(session: SessionDep, user: UserDep, response: Response) -> dict
                 select(Tag).where(Tag.owner_id == user.id).order_by(Tag.name)
             )
         ],
-        "tasks": [TodoExport.model_validate(todo) for todo in tasks],
+        "tasks": [TaskExport.model_validate(task) for task in tasks],
     }
 
 

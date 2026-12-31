@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
 import { defaultPreferences } from '../../../src/shared/contracts';
-import type { TodoPage } from '../../../src/shared/contracts';
+import type { TaskPage } from '../../../src/shared/contracts';
 import { deferred } from '../setup';
 
 it('preserves controls and focus while revalidating after window focus returns', async () => {
@@ -41,7 +41,7 @@ it('keeps sidebar counts visible until the next task view loads', async () => {
   freezeDate('2026-11-01T12:00:00Z');
   await renderTaskList();
   const navigation = within(screen.getByRole('navigation', { name: 'Task views' }));
-  const next = deferred<TodoPage>();
+  const next = deferred<TaskPage>();
   vi.mocked(api.list).mockReturnValueOnce(next.promise);
 
   await user.click(navigation.getByRole('button', { name: 'Today 0' }));
@@ -188,7 +188,7 @@ it('refreshes preferences and workspaces after another tab saves while account t
 
 it('aborts in-flight tasks when account settings opens and ignores their late response', async () => {
   const user = userEvent.setup();
-  const { promise, resolve: finish } = deferred<TodoPage>();
+  const { promise, resolve: finish } = deferred<TaskPage>();
   vi.mocked(api.list).mockReturnValueOnce(promise);
   render(<App />);
   await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
@@ -198,7 +198,7 @@ it('aborts in-flight tasks when account settings opens and ignores their late re
   const stale = { ...task, title: 'Before opening settings' };
   await act(async () => finish(taskPage([stale])));
   expect(screen.getByRole('heading', { name: 'Your account' })).toBeInTheDocument();
-  const reload = deferred<TodoPage>();
+  const reload = deferred<TaskPage>();
   vi.mocked(api.list).mockReturnValueOnce(reload.promise);
   await user.click(screen.getByRole('button', { name: /^My tasks/ }));
   expect(screen.queryByText(stale.title)).toBeNull();

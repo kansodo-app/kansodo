@@ -8,7 +8,7 @@ from sqlalchemy import text
 def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers, create_workspace):
     workspace = create_workspace("Work")
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Keep this task", "workspace_id": workspace["id"]},
     ).json()
@@ -30,7 +30,7 @@ def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers
         "active_count": 1,
     }
     assert saved in client.get("/api/workspaces", headers=headers).json()
-    assert client.get(f"/api/todos/{task['id']}", headers=headers).json() == task
+    assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
     assert (
         client.get("/api/account/preferences", headers=headers).json()["default_workspace_id"]
         == workspace["id"]
@@ -84,12 +84,12 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
     )
     target = create_workspace("Destination") if explicit_destination else personal
     existing = client.post(
-        "/api/todos", headers=headers, json={"title": "Already here", "workspace_id": target["id"]}
+        "/api/tasks", headers=headers, json={"title": "Already here", "workspace_id": target["id"]}
     ).json()
     moved = []
     for completed in [False, True]:
         task = client.post(
-            "/api/todos",
+            "/api/tasks",
             headers=headers,
             json={
                 "title": f"Task {completed}",
@@ -101,11 +101,11 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
         ).json()
         if completed:
             task = client.patch(
-                f"/api/todos/{task['id']}", headers=headers, json={"completed": True}
+                f"/api/tasks/{task['id']}", headers=headers, json={"completed": True}
             ).json()
         moved.append(task)
     other = {"Authorization": f"Bearer {token('bob')}"}
-    foreign = client.post("/api/todos", headers=other, json={"title": "Other user's task"}).json()
+    foreign = client.post("/api/tasks", headers=other, json={"title": "Other user's task"}).json()
     client.patch(
         "/api/account/preferences", headers=headers, json={"default_workspace_id": source["id"]}
     ).raise_for_status()
@@ -117,7 +117,7 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
     assert source["id"] not in {item["id"] for item in remaining}
     assert next(item for item in remaining if item["id"] == target["id"])["active_count"] == 2
     for original in moved:
-        saved = client.get(f"/api/todos/{original['id']}", headers=headers).json()
+        saved = client.get(f"/api/tasks/{original['id']}", headers=headers).json()
         assert saved["workspace_id"] == target["id"]
         assert {
             key: value for key, value in saved.items() if key not in {"workspace_id", "updated_at"}
@@ -126,14 +126,14 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
             for key, value in original.items()
             if key not in {"workspace_id", "updated_at"}
         }
-    assert client.get(f"/api/todos/{existing['id']}", headers=headers).json() == existing
-    assert client.get(f"/api/todos/{foreign['id']}", headers=other).json() == foreign
+    assert client.get(f"/api/tasks/{existing['id']}", headers=headers).json() == existing
+    assert client.get(f"/api/tasks/{foreign['id']}", headers=other).json() == foreign
     assert (
         client.get("/api/account/preferences", headers=headers).json()["default_workspace_id"]
         == target["id"]
     )
     assert (
-        client.get("/api/todos", headers=headers, params={"workspace_id": source["id"]}).status_code
+        client.get("/api/tasks", headers=headers, params={"workspace_id": source["id"]}).status_code
         == 404
     )
 
@@ -143,7 +143,7 @@ def test_blocked_workspace_deletion_rolls_back_task_moves_and_preferences(
 ):
     source = create_workspace("Source")
     task = client.post(
-        "/api/todos", headers=headers, json={"title": "Keep me", "workspace_id": source["id"]}
+        "/api/tasks", headers=headers, json={"title": "Keep me", "workspace_id": source["id"]}
     ).json()
     preferences = client.patch(
         "/api/account/preferences", headers=headers, json={"default_workspace_id": source["id"]}
@@ -156,7 +156,7 @@ def test_blocked_workspace_deletion_rolls_back_task_moves_and_preferences(
             text("SELECT id FROM workspaces WHERE id = :id FOR KEY SHARE"), {"id": source["id"]}
         )
         assert client.delete(path, headers=headers).status_code == 503
-    assert client.get(f"/api/todos/{task['id']}", headers=headers).json() == task
+    assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
     assert client.get("/api/account/preferences", headers=headers).json() == preferences
     assert {**source, "active_count": 1} in client.get("/api/workspaces", headers=headers).json()
     assert client.delete(path, headers=headers).status_code == 204
@@ -172,7 +172,7 @@ def test_workspace_management_enforces_ownership_and_keeps_personal(
     other = {"Authorization": f"Bearer {token('bob')}"}
     foreign = create_workspace("Foreign", auth=other)
     task = client.post(
-        "/api/todos", headers=headers, json={"title": "Private", "workspace_id": source["id"]}
+        "/api/tasks", headers=headers, json={"title": "Private", "workspace_id": source["id"]}
     ).json()
     for unavailable in [foreign["id"], str(uuid4())]:
         assert (
@@ -207,7 +207,7 @@ def test_workspace_management_enforces_ownership_and_keeps_personal(
         == 422
     )
     assert client.delete(f"/api/workspaces/{personal['id']}", headers=headers).status_code == 409
-    assert client.get(f"/api/todos/{task['id']}", headers=headers).json() == task
+    assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
     assert any(
         item["id"] == source["id"] for item in client.get("/api/workspaces", headers=headers).json()
     )
@@ -234,7 +234,7 @@ def test_workspace_deletion_serializes_with_task_creation(client, headers, creat
         )
         creation = executor.submit(
             client.post,
-            "/api/todos",
+            "/api/tasks",
             headers=headers,
             json={"title": "Concurrent task", "workspace_id": source["id"]},
         )
@@ -242,7 +242,7 @@ def test_workspace_deletion_serializes_with_task_creation(client, headers, creat
     assert deleted.status_code == 204
     assert created.status_code in {201, 404}
     if created.status_code == 201:
-        saved = client.get(f"/api/todos/{created.json()['id']}", headers=headers).json()
+        saved = client.get(f"/api/tasks/{created.json()['id']}", headers=headers).json()
         personal = next(
             item
             for item in client.get("/api/workspaces", headers=headers).json()
@@ -251,7 +251,7 @@ def test_workspace_deletion_serializes_with_task_creation(client, headers, creat
         assert saved["workspace_id"] == personal["id"]
         assert saved["title"] == "Concurrent task"
     else:
-        assert client.get("/api/todos", headers=headers).json()["total"] == 0
+        assert client.get("/api/tasks", headers=headers).json()["total"] == 0
 
 
 def test_concurrent_workspace_renames_keep_names_unique(client, headers, create_workspace):
@@ -283,7 +283,7 @@ def test_workspace_deletion_redirects_future_occurrences_after_a_one_time_move(
     destination = create_workspace("Destination")
     temporary = create_workspace("Just this time")
     response = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={
             "title": "Weekly report",
@@ -294,7 +294,7 @@ def test_workspace_deletion_redirects_future_occurrences_after_a_one_time_move(
     )
     assert response.status_code == 201
     task = response.json()
-    path = f"/api/todos/{task['id']}"
+    path = f"/api/tasks/{task['id']}"
     client.patch(
         path,
         headers=headers,
@@ -310,7 +310,7 @@ def test_workspace_deletion_redirects_future_occurrences_after_a_one_time_move(
     assert completed.status_code == 200
     assert completed.json()["workspace_id"] == temporary["id"]
     assert completed.json()["title"] == "Special report"
-    page = client.get("/api/todos", headers=headers, params={"workspace_id": destination["id"]})
+    page = client.get("/api/tasks", headers=headers, params={"workspace_id": destination["id"]})
     [successor] = page.json()["items"]
     assert successor["series_id"] == task["series_id"]
     assert successor["title"] == task["title"]

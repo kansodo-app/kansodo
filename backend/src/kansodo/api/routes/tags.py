@@ -11,10 +11,10 @@ from kansodo.api.dependencies import (
     owned_count,
     sync_schedules,
 )
-from kansodo.db.models import Tag, TaskUndo, Todo, TodoTag, Workspace
-from kansodo.db.todo_queries import (
+from kansodo.db.models import Tag, Task, TaskTag, TaskUndo, Workspace
+from kansodo.db.task_queries import (
     due_order,
-    search_todos,
+    search_tasks,
     task_count,
     task_page,
     tasks_with_overrides,
@@ -29,9 +29,9 @@ def visible_tags(user):
     if user.workspace_ids is None:
         return Tag.owner_id == user.id
     linked = (
-        select(TodoTag.tag_id)
-        .join(Todo, Todo.id == TodoTag.todo_id)
-        .where(Todo.owner_id == user.id, Todo.workspace_id.in_(user.workspace_ids))
+        select(TaskTag.tag_id)
+        .join(Task, Task.id == TaskTag.task_id)
+        .where(Task.owner_id == user.id, Task.workspace_id.in_(user.workspace_ids))
         .correlate(None)
     )
     return (Tag.owner_id == user.id) & Tag.id.in_(linked)
@@ -58,15 +58,15 @@ def find_tag(session, user, key):
 def list_tags(session: SessionDep, user: UserDep):
     sync_schedules(session, user)
     statement = (
-        select(Tag, func.count(TodoTag.todo_id))
-        .outerjoin(TodoTag)
+        select(Tag, func.count(TaskTag.task_id))
+        .outerjoin(TaskTag)
         .where(Tag.owner_id == user.id)
         .group_by(Tag.id)
         .order_by(func.lower(Tag.name))
     )
     if user.workspace_ids is not None:
-        statement = statement.join(Todo, Todo.id == TodoTag.todo_id).where(
-            Todo.workspace_id.in_(user.workspace_ids)
+        statement = statement.join(Task, Task.id == TaskTag.task_id).where(
+            Task.workspace_id.in_(user.workspace_ids)
         )
     rows = session.execute(statement).all()
     return [
@@ -93,7 +93,7 @@ def update_tag(tag_id: UUID, payload: TagInput, session: SessionDep, user: UserD
     ensure_unique_name(session, user, Tag, payload.name, excluding=tag.id)
     tag.name, tag.color = payload.name, payload.color
     count = session.scalar(
-        select(func.count()).select_from(TodoTag).where(TodoTag.tag_id == tag.id)
+        select(func.count()).select_from(TaskTag).where(TaskTag.tag_id == tag.id)
     )
     session.commit()
     return TagRead.model_validate(tag).model_copy(update={"task_count": count})
@@ -131,22 +131,22 @@ def tagged_tasks(
     sync_schedules(session, user)
     statement = (
         select(
-            Todo.id,
-            Todo.title,
-            Todo.description,
-            Todo.due_date,
-            func.to_char(Todo.due_time, "HH24:MI").label("due_time"),
-            Todo.paused,
-            Todo.completed,
+            Task.id,
+            Task.title,
+            Task.description,
+            Task.due_date,
+            func.to_char(Task.due_time, "HH24:MI").label("due_time"),
+            Task.paused,
+            Task.completed,
             Workspace.name.label("workspace"),
         )
-        .join(TodoTag, TodoTag.todo_id == Todo.id)
-        .join(Workspace, Workspace.id == Todo.workspace_id)
-        .where(Todo.owner_id == user.id, TodoTag.tag_id == tag_id)
+        .join(TaskTag, TaskTag.task_id == Task.id)
+        .join(Workspace, Workspace.id == Task.workspace_id)
+        .where(Task.owner_id == user.id, TaskTag.tag_id == tag_id)
     )
     if user.workspace_ids is not None:
-        statement = statement.where(Todo.workspace_id.in_(user.workspace_ids))
-    statement = search_todos(statement, query)
+        statement = statement.where(Task.workspace_id.in_(user.workspace_ids))
+    statement = search_tasks(statement, query)
     total = task_count(session, statement)
-    items = statement.order_by(Todo.completed, *due_order(), Todo.title, Todo.id)
+    items = statement.order_by(Task.completed, *due_order(), Task.title, Task.id)
     return task_page(session, items, total, page, TAGGED_PAGE_SIZE)

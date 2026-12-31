@@ -69,45 +69,45 @@ class Tag(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
-class TodoTag(Base):
-    __tablename__ = "todo_tags"
+class TaskTag(Base):
+    __tablename__ = "task_tags"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["todo_id", "owner_id"], ["todos.id", "todos.owner_id"], ondelete="CASCADE"
+            ["task_id", "owner_id"], ["tasks.id", "tasks.owner_id"], ondelete="CASCADE"
         ),
         ForeignKeyConstraint(
             ["tag_id", "owner_id"], ["tags.id", "tags.owner_id"], ondelete="CASCADE"
         ),
-        Index("ix_todo_tags_tag", "tag_id", "todo_id"),
+        Index("ix_task_tags_tag", "tag_id", "task_id"),
     )
-    todo_id: Mapped[UUID] = mapped_column(primary_key=True)
+    task_id: Mapped[UUID] = mapped_column(primary_key=True)
     tag_id: Mapped[UUID] = mapped_column(primary_key=True)
     owner_id: Mapped[str] = mapped_column(String(255))
     position: Mapped[int]
 
 
-class Todo(Base):
-    __tablename__ = "todos"
+class Task(Base):
+    __tablename__ = "tasks"
     # Read the activity trigger's timestamp via RETURNING while still locked.
     __mapper_args__ = {"eager_defaults": True}
     __table_args__ = (
-        UniqueConstraint("id", "owner_id", name="uq_todos_id_owner"),
+        UniqueConstraint("id", "owner_id", name="uq_tasks_id_owner"),
         CheckConstraint(
-            "due_time IS NULL OR due_date IS NOT NULL", name="ck_todos_time_requires_date"
+            "due_time IS NULL OR due_date IS NOT NULL", name="ck_tasks_time_requires_date"
         ),
-        CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_todos_priority"),
+        CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_tasks_priority"),
         Index(
-            "uq_todos_active_series",
+            "uq_tasks_active_series",
             "series_id",
             unique=True,
             postgresql_where=text("NOT completed"),
         ),
-        Index("ix_todos_owner_created", "owner_id", "created_at"),
-        Index("ix_todos_workspace_created", "workspace_id", "created_at"),
+        Index("ix_tasks_owner_created", "owner_id", "created_at"),
+        Index("ix_tasks_workspace_created", "workspace_id", "created_at"),
         ForeignKeyConstraint(
             ["workspace_id", "owner_id"],
             ["workspaces.id", "workspaces.owner_id"],
-            name="fk_todos_workspace_owner",
+            name="fk_tasks_workspace_owner",
         ),
     )
 
@@ -116,10 +116,10 @@ class Todo(Base):
     workspace_id: Mapped[UUID]
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
-    tag_links: Mapped[list[TodoTag]] = relationship(
+    tag_links: Mapped[list[TaskTag]] = relationship(
         cascade="all, delete-orphan",
         passive_deletes=True,
-        order_by=TodoTag.position,
+        order_by=TaskTag.position,
     )
 
     @property
@@ -129,7 +129,7 @@ class Todo(Base):
 
     @tag_ids.setter
     def tag_ids(self, ids):
-        self.tag_links = [TodoTag(tag_id=UUID(str(key)), position=i) for i, key in enumerate(ids)]
+        self.tag_links = [TaskTag(tag_id=UUID(str(key)), position=i) for i, key in enumerate(ids)]
 
     generated: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -194,7 +194,7 @@ class TaskActivity(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     owner_id: Mapped[str] = mapped_column(String(255))
     active_seconds: Mapped[float | None]
-    todo_id: Mapped[UUID]
+    task_id: Mapped[UUID]
     workspace_id: Mapped[UUID]
     priority: Mapped[str] = mapped_column(String(10))
     kind: Mapped[str] = mapped_column(String(16))
@@ -334,13 +334,13 @@ class ReminderDelivery(Base):
     __tablename__ = "reminder_deliveries"
     __table_args__ = (
         UniqueConstraint(
-            "owner_id", "todo_id", "occurrence", "original_at", name="uq_reminder_schedule"
+            "owner_id", "task_id", "occurrence", "original_at", name="uq_reminder_schedule"
         ),
         Index("ix_reminder_due", "next_attempt", postgresql_where=text("next_attempt IS NOT NULL")),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     owner_id: Mapped[str] = mapped_column(String(255))
-    todo_id: Mapped[UUID]
+    task_id: Mapped[UUID]
     occurrence: Mapped[date]
     original_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -55,7 +55,7 @@ def test_public_api_examples_perform_the_documented_operations(client, headers, 
             return response.json()
 
     # Keep the examples' January 2030 schedule in the future.
-    monkeypatch.setattr("kansodo.api.routes.todos.local_today", lambda *_: date(2030, 1, 1))
+    monkeypatch.setattr("kansodo.api.routes.tasks.local_today", lambda *_: date(2030, 1, 1))
     monkeypatch.setattr("kansodo.api.dependencies.local_today", lambda *_: date(2030, 1, 1))
     preview = call("POST", "tasks/preview", "preview")
     assert preview == ["2030-01-09", "2030-01-11", "2030-01-14"]
@@ -71,12 +71,12 @@ def test_public_api_examples_perform_the_documented_operations(client, headers, 
     assert call("PATCH", tag, "update_tag")["color"] == BODIES["update_tag"]["color"]
     assert call("GET", tag + "/tasks") == {"total": 0, "items": []}
     call("DELETE", tag)
-    created = call("POST", "tasks", "create_todo", workspace_id=workspace["id"])
+    created = call("POST", "tasks", "create_task", workspace_id=workspace["id"])
     assert created["workspace_id"] == workspace["id"]
-    query = QUERIES["list_todos"].replace(WORKSPACE_ID, workspace["id"])
+    query = QUERIES["list_tasks"].replace(WORKSPACE_ID, workspace["id"])
     assert call("GET", "tasks" + query)["items"][0]["id"] == created["id"]
     task = "tasks/" + created["id"]
-    assert call("PATCH", task, "update_todo")["completed"] is True
+    assert call("PATCH", task, "update_task")["completed"] is True
     call("DELETE", task)
     call("DELETE", ws)
 
@@ -137,8 +137,8 @@ def test_reference_explains_query_parameters(spec):
                     key = op["operationId"], param["name"]
                     assert param.get("description"), key
                     queries[key] = param["description"]
-    assert "request body" in queries["update_todo", "workspace_id"]
-    assert "409" in queries["update_todo", "expected_updated_at"]
+    assert "request body" in queries["update_task", "workspace_id"]
+    assert "409" in queries["update_task", "expected_updated_at"]
     assert "inclusive" in queries["report", "series_start"]
     assert "same date" in queries["details", "hour_index"]
 
@@ -154,7 +154,7 @@ def test_reference_documents_time_weekdays_and_authentication(spec):
     assert "Sunday = 0" in weekday["description"]
     schemas = spec["components"]["schemas"]
     assert "Monday = 0" in schemas["Recurrence"]["properties"]["weekdays"]["description"]
-    for name in ("TodoCreate", "TodoUpdate", "TodoRead", "TodoListItem"):
+    for name in ("TaskCreate", "TaskUpdate", "TaskRead", "TaskListItem"):
         due_time = schemas[name]["properties"]["due_time"]["anyOf"][0]
         assert "format" not in due_time
         for value in ("00:00", "09:30", "23:59"):
@@ -166,7 +166,7 @@ def test_reference_documents_time_weekdays_and_authentication(spec):
 def test_guide_matches_public_api(client, headers, spec):
 
     from kansodo.api.reference import PERMISSIONS
-    from kansodo.schemas import TodoPage
+    from kansodo.schemas import TaskPage
 
     guide = spec["info"]["description"]
     retry = guide.split("## Handling rate limits")[1].split("## Error reference")[0]
@@ -201,7 +201,7 @@ def test_guide_matches_public_api(client, headers, spec):
             link = f"[`{method.upper()} {path}`](#operation/{op['operationId']})"
             assert f"| {link} | {permission} |" in guide
     page = spec["paths"]["/tasks"]["get"]["responses"]["200"]["content"]["application/json"]
-    tasks = TodoPage.model_validate(page["example"])
+    tasks = TaskPage.model_validate(page["example"])
     assert tasks.total == len(tasks.items)
     assert any(task.recurrence and task.tag_ids for task in tasks.items)
 
@@ -236,7 +236,7 @@ def test_reference_errors_match_public_operations(client, headers, spec):
                 content = responses["413"]["content"]
                 assert content["text/plain"]["example"] == "Request Entity Too Large"
                 assert "application/json" in content
-            if path.startswith("/tasks/{todo_id}") and method != "get":
+            if path.startswith("/tasks/{task_id}") and method != "get":
                 assert "future occurrences" in responses["404"]["description"]
             if method == "get" or path in {"/tasks/preview", "/tasks/schedule"}:
                 assert "409" not in responses
@@ -246,7 +246,7 @@ def test_reference_errors_match_public_operations(client, headers, spec):
     pat, _ = create_token(client, headers, "full")
 
     def check(method, path, status, resource_id="", **kwargs):
-        url = path.replace("{workspace_id}", resource_id).replace("{todo_id}", resource_id)
+        url = path.replace("{workspace_id}", resource_id).replace("{task_id}", resource_id)
         result = client.request(method, "/api/v1" + url, headers=pat, **kwargs)
         assert result.status_code == status
         response = paths[path][method]["responses"][str(status)]
@@ -259,7 +259,7 @@ def test_reference_errors_match_public_operations(client, headers, spec):
     home = client.get("/api/v1/workspaces", headers=pat).json()[0]
     check("delete", "/workspaces/{workspace_id}", 409, home["id"])
     check("post", "/workspaces", 409, json={"name": home["name"]})
-    check("get", "/tasks/{todo_id}", 404, str(uuid4()))
+    check("get", "/tasks/{task_id}", 404, str(uuid4()))
     check("get", "/analytics", 422, params={"start": "2030-01-01"})
     check("post", "/tasks", 413, content=b" " * 65537)
     check("post", "/tasks", 422, json={"title": "Review", "reminder": 15})
@@ -274,13 +274,13 @@ def test_reference_errors_match_public_operations(client, headers, spec):
             "recurrence": {"frequency": "day"},
         },
     ).json()
-    check("patch", "/tasks/{todo_id}", 422, series["id"], json={"due_date": None})
-    check("patch", "/tasks/{todo_id}", 422, series["id"], json={"due_time": None})
+    check("patch", "/tasks/{task_id}", 422, series["id"], json={"due_date": None})
+    check("patch", "/tasks/{task_id}", 422, series["id"], json={"due_time": None})
     task = client.post(TASKS, headers=pat, json={"title": "Review"}).json()
-    check("post", "/tasks/{todo_id}/resume", 409, task["id"])
+    check("post", "/tasks/{task_id}/resume", 409, task["id"])
     check(
         "patch",
-        "/tasks/{todo_id}",
+        "/tasks/{task_id}",
         409,
         task["id"],
         params={"expected_updated_at": "2000-01-01T00:00:00Z"},
@@ -289,12 +289,12 @@ def test_reference_errors_match_public_operations(client, headers, spec):
 
 
 def test_patch_schemas_distinguish_omission_from_null(spec):
-    from kansodo.schemas import TodoUpdate, WorkspaceUpdate
+    from kansodo.schemas import TaskUpdate, WorkspaceUpdate
     from pydantic import ValidationError
 
     schemas = spec["components"]["schemas"]
     for model, nullable in (
-        (TodoUpdate, {"due_date", "due_time", "recurrence", "reminder"}),
+        (TaskUpdate, {"due_date", "due_time", "recurrence", "reminder"}),
         (WorkspaceUpdate, set()),
     ):
         schema = schemas[model.__name__]
@@ -342,7 +342,7 @@ def test_reference_response_shapes(client, headers, create_workspace, spec):
     check("post", "/tasks/schedule", json=BODIES["schedule"])
     tag = client.post("/api/v1/tags", headers=pat, json=BODIES["create_tag"]).json()
     payload = {
-        **BODIES["create_todo"],
+        **BODIES["create_task"],
         "workspace_id": create_workspace()["id"],
         "tag_ids": [tag["id"]],
     }

@@ -16,9 +16,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from kansodo.api.auth import CurrentUser
 from kansodo.api.dependencies import find_workspace, get_session
-from kansodo.api.routes import todos
+from kansodo.api.routes import tasks
 from kansodo.config import Settings
-from kansodo.db.models import Todo
+from kansodo.db.models import Task
 from kansodo.main import create_app
 from sqlalchemy import create_engine, event, insert, text
 from sqlalchemy.engine import make_url
@@ -91,7 +91,7 @@ def app(settings, signing_key, monkeypatch):
             DELETE FROM personal_tokens;
             DELETE FROM token_activity;
             DELETE FROM token_usage;
-            DELETE FROM todos;
+            DELETE FROM tasks;
             DELETE FROM reminder_deliveries;
             DELETE FROM tags;
             DELETE FROM task_undo;
@@ -199,8 +199,8 @@ def headers(token):
 @pytest.fixture
 def small_task_quota(monkeypatch):
     # The account-wide boundary test exercises the real 10,000-task limit.
-    monkeypatch.setattr(todos, "TASK_QUOTA", 3)
-    return todos.TASK_QUOTA
+    monkeypatch.setattr(tasks, "TASK_QUOTA", 3)
+    return tasks.TASK_QUOTA
 
 
 @pytest.fixture
@@ -213,7 +213,7 @@ def seed_tasks(app, owner_id):
                 for index in range(count)
             ]
             # Keep defaults and activity triggers, without loading thousands of ORM objects.
-            ids = session.scalars(insert(Todo).returning(Todo.id), rows).all()
+            ids = session.scalars(insert(Task).returning(Task.id), rows).all()
             session.commit()
             return [str(task_id) for task_id in ids]
 

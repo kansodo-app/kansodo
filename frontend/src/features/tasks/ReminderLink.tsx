@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { api } from '../../shared/api';
 import { Bell, Check } from 'lucide-react';
 import { formatTimestamp } from '../../shared/dates';
-import type { Preferences, Todo } from '../../shared/contracts';
+import type { Preferences, Task } from '../../shared/contracts';
 import { ConflictError, loadErrorMessage, NotFoundError } from '../../shared/errors';
 import Modal from '../../shared/ui/Modal';
 import { useActionFeedback } from '../../shared/useActionFeedback';
@@ -16,12 +16,12 @@ export default function ReminderLink({
   onNotice,
 }: {
   preferences: Preferences;
-  onOpen: (task: Todo) => void;
+  onOpen: (task: Task) => void;
   onError: (message: string) => void;
   onNotice: (message: string, undoId?: string) => void;
 }) {
   const [link] = useState(() => new URLSearchParams(location.search));
-  const [target, setTarget] = useState<Todo | null>(null);
+  const [target, setTarget] = useState<Task | null>(null);
   const receipt = link.get('snooze');
   const delivery = link.get('complete');
   const [minutes, setMinutes] = useState<(typeof durations)[number]>(10);
@@ -90,7 +90,7 @@ export default function ReminderLink({
   const duration = minutes === 60 ? '1 hour' : `${minutes} min`;
   const nextEmail = new Date(Date.now() + minutes * 60000).toISOString();
 
-  async function confirm(task: Todo) {
+  async function confirm(task: Task) {
     if (delivery) {
       const undoId = crypto.randomUUID();
       await api.completeReminder(task, delivery, undoId);

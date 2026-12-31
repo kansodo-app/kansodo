@@ -42,7 +42,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("is_default"),
     )
     op.create_table(
-        "todos",
+        "tasks",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("owner_id", sa.String(255), nullable=False),
         sa.Column("workspace_id", sa.Uuid(), nullable=False),
@@ -67,27 +67,27 @@ def upgrade() -> None:
         sa.Column("anchor_day", sa.Integer()),
         sa.Column("future_values", sa.JSON(none_as_null=True)),
         sa.Column("completed_at", sa.DateTime(timezone=True)),
-        sa.UniqueConstraint("id", "owner_id", name="uq_todos_id_owner"),
+        sa.UniqueConstraint("id", "owner_id", name="uq_tasks_id_owner"),
         sa.CheckConstraint(
-            "due_time IS NULL OR due_date IS NOT NULL", name="ck_todos_time_requires_date"
+            "due_time IS NULL OR due_date IS NOT NULL", name="ck_tasks_time_requires_date"
         ),
-        sa.CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_todos_priority"),
+        sa.CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_tasks_priority"),
         sa.PrimaryKeyConstraint("id"),
         sa.ForeignKeyConstraint(
             ["workspace_id", "owner_id"],
             ["workspaces.id", "workspaces.owner_id"],
-            name="fk_todos_workspace_owner",
+            name="fk_tasks_workspace_owner",
         ),
     )
     op.create_index(
-        "uq_todos_active_series",
-        "todos",
+        "uq_tasks_active_series",
+        "tasks",
         ["series_id"],
         unique=True,
         postgresql_where=sa.text("NOT completed"),
     )
-    op.create_index("ix_todos_owner_created", "todos", ["owner_id", "created_at"])
-    op.create_index("ix_todos_workspace_created", "todos", ["workspace_id", "created_at"])
+    op.create_index("ix_tasks_owner_created", "tasks", ["owner_id", "created_at"])
+    op.create_index("ix_tasks_workspace_created", "tasks", ["workspace_id", "created_at"])
     op.create_table(
         "tags",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -99,25 +99,25 @@ def upgrade() -> None:
     )
     op.create_index("uq_tags_owner_name", "tags", ["owner_id", sa.text("lower(name)")], unique=True)
     op.create_table(
-        "todo_tags",
-        sa.Column("todo_id", sa.Uuid(), primary_key=True),
+        "task_tags",
+        sa.Column("task_id", sa.Uuid(), primary_key=True),
         sa.Column("tag_id", sa.Uuid(), primary_key=True),
         sa.Column("owner_id", sa.String(255), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["todo_id", "owner_id"], ["todos.id", "todos.owner_id"], ondelete="CASCADE"
+            ["task_id", "owner_id"], ["tasks.id", "tasks.owner_id"], ondelete="CASCADE"
         ),
         sa.ForeignKeyConstraint(
             ["tag_id", "owner_id"], ["tags.id", "tags.owner_id"], ondelete="CASCADE"
         ),
     )
-    op.create_index("ix_todo_tags_tag", "todo_tags", ["tag_id", "todo_id"])
+    op.create_index("ix_task_tags_tag", "task_tags", ["tag_id", "task_id"])
     # Undo deletes and reinserts tasks. Retain the dispatch record independently.
     op.create_table(
         "reminder_deliveries",
         sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("owner_id", sa.String(255), nullable=False),
-        sa.Column("todo_id", sa.Uuid(), nullable=False),
+        sa.Column("task_id", sa.Uuid(), nullable=False),
         sa.Column("occurrence", sa.Date(), nullable=False),
         sa.Column("original_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("scheduled_at", sa.DateTime(timezone=True), nullable=False),
@@ -127,7 +127,7 @@ def upgrade() -> None:
         sa.Column("receipt", sa.Uuid(), nullable=False, unique=True),
         sa.Column("sent_at", sa.DateTime(timezone=True)),
         sa.UniqueConstraint(
-            "owner_id", "todo_id", "occurrence", "original_at", name="uq_reminder_schedule"
+            "owner_id", "task_id", "occurrence", "original_at", name="uq_reminder_schedule"
         ),
     )
     op.create_index(
@@ -236,7 +236,7 @@ def upgrade() -> None:
         "task_activity",
         sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
         sa.Column("owner_id", sa.String(255), nullable=False),
-        sa.Column("todo_id", sa.Uuid(), nullable=False),
+        sa.Column("task_id", sa.Uuid(), nullable=False),
         sa.Column("workspace_id", sa.Uuid(), nullable=False),
         sa.Column("priority", sa.String(10), nullable=False),
         sa.Column("kind", sa.String(16), nullable=False),
@@ -266,7 +266,7 @@ def upgrade() -> None:
             skipping boolean := COALESCE(current_setting('kansodo.skip_id',true),'') = OLD.id::text;
         BEGIN
             IF TG_OP = 'DELETE' OR skipping THEN
-                INSERT INTO task_activity (owner_id,todo_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id)
+                INSERT INTO task_activity (owner_id,task_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id)
                 VALUES (OLD.owner_id,OLD.id,OLD.workspace_id,OLD.priority,
                     CASE WHEN skipping THEN 'skipped' ELSE 'deleted' END,
                     moment,OLD.created_at,OLD.due_date,OLD.due_time,OLD.completed,OLD.series_id);
@@ -282,7 +282,7 @@ def upgrade() -> None:
                     NEW.generated := true;
                     NEW.timer_start := moment;
                 END IF;
-                INSERT INTO task_activity (owner_id,todo_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id)
+                INSERT INTO task_activity (owner_id,task_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id)
                 VALUES (NEW.owner_id,NEW.id,NEW.workspace_id,NEW.priority,
                     CASE WHEN NEW.generated THEN 'generated' ELSE 'created' END,
                     CASE WHEN skipping THEN moment ELSE NEW.created_at END,NEW.created_at,NEW.due_date,NEW.due_time,false,NEW.series_id);
@@ -309,7 +309,7 @@ def upgrade() -> None:
                         THEN 'schedule_changed' ELSE 'rescheduled' END;
                 END IF;
                 IF action IS NOT NULL THEN
-                    INSERT INTO task_activity (owner_id,todo_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,previous_due,previous_due_time,completed,series_id)
+                    INSERT INTO task_activity (owner_id,task_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,previous_due,previous_due_time,completed,series_id)
                     VALUES (NEW.owner_id,NEW.id,NEW.workspace_id,NEW.priority,action,
                         CASE WHEN action='resumed' THEN resumed ELSE moment END,
                         NEW.created_at,NEW.due_date,NEW.due_time,OLD.due_date,OLD.due_time,NEW.completed,COALESCE(NEW.series_id,OLD.series_id));
@@ -320,7 +320,7 @@ def upgrade() -> None:
                (TG_OP = 'UPDATE' AND NEW.completed IS DISTINCT FROM OLD.completed) THEN
                 action := CASE WHEN NEW.completed THEN 'completed' ELSE 'reopened' END;
                 NEW.completed_at := CASE WHEN NEW.completed THEN moment END;
-                INSERT INTO task_activity (owner_id,todo_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id,active_seconds)
+                INSERT INTO task_activity (owner_id,task_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id,active_seconds)
                 VALUES (NEW.owner_id,NEW.id,NEW.workspace_id,NEW.priority,action,moment,
                     NEW.created_at,NEW.due_date,NEW.due_time,NEW.completed,NEW.series_id,
                     GREATEST(0, EXTRACT(epoch FROM moment-GREATEST(COALESCE(NEW.timer_start,NEW.created_at),
@@ -331,7 +331,7 @@ def upgrade() -> None:
         $$
     """)
     op.execute("""
-        CREATE TRIGGER task_activity_log BEFORE INSERT OR UPDATE OF completed, due_date, due_time, paused, recurrence, scheduled_date OR DELETE ON todos
+        CREATE TRIGGER task_activity_log BEFORE INSERT OR UPDATE OF completed, due_date, due_time, paused, recurrence, scheduled_date OR DELETE ON tasks
         FOR EACH ROW EXECUTE FUNCTION record_task_activity()
     """)
 
@@ -387,13 +387,13 @@ def downgrade() -> None:
     op.drop_table("token_usage")
     op.drop_table("token_activity")
     op.drop_table("personal_tokens")
-    op.execute("DROP TRIGGER task_activity_log ON todos")
+    op.execute("DROP TRIGGER task_activity_log ON tasks")
     op.execute("DROP FUNCTION record_task_activity()")
     op.drop_table("task_undo")
     op.drop_table("task_activity")
     op.drop_table("deleted_accounts")
     op.drop_table("account_preferences")
-    op.drop_table("todo_tags")
+    op.drop_table("task_tags")
     op.drop_table("tags")
-    op.drop_table("todos")
+    op.drop_table("tasks")
     op.drop_table("workspaces")

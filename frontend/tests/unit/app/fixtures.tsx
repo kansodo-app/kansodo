@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
 import { defaultPreferences } from '../../../src/shared/contracts';
-import type { Todo, TodoListOptions, TodoPage, Workspace } from '../../../src/shared/contracts';
-import { selectTodos } from '../todos';
+import type { Task, TaskListOptions, TaskPage, Workspace } from '../../../src/shared/contracts';
+import { selectTasks } from '../tasks';
 import { keycloak, register, signIn } from '../../../src/shared/auth';
 
 vi.mock('../../../src/shared/auth', () => ({
@@ -47,7 +47,7 @@ export const workWorkspace: Workspace = {
   active_count: 1,
 };
 
-export const task: Todo = {
+export const task: Task = {
   id: 'one',
   workspace_id: 'personal',
   title: 'Plan a quiet morning',
@@ -58,7 +58,7 @@ export const task: Todo = {
   created_at: '2026-10-31T12:00:00Z',
   updated_at: '2026-10-31T12:00:00Z',
 };
-export const done: Todo = {
+export const done: Task = {
   ...task,
   id: 'two',
   title: 'Read a chapter',
@@ -72,9 +72,9 @@ export function taskCheckboxes() {
   return screen.getAllByRole('checkbox', { name: /^Mark .* as (active|completed)$/ });
 }
 
-export function taskPage(tasks: Todo[], options: TodoListOptions = {}): TodoPage {
+export function taskPage(tasks: Task[], options: TaskListOptions = {}): TaskPage {
   const today = options.today || '2026-11-01';
-  const items = selectTodos(tasks, {
+  const items = selectTasks(tasks, {
     view: 'all',
     filter: 'all',
     priority: [],
@@ -82,7 +82,7 @@ export function taskPage(tasks: Todo[], options: TodoListOptions = {}): TodoPage
     ...options,
     today,
   });
-  const active = tasks.filter((todo) => !todo.completed);
+  const active = tasks.filter((task) => !task.completed);
   const page = options.page || 1;
   const pageSize = options.page_size || 25;
   return {
@@ -94,9 +94,9 @@ export function taskPage(tasks: Todo[], options: TodoListOptions = {}): TodoPage
       all: tasks.length,
       active: active.length,
       completed: tasks.length - active.length,
-      upcoming: active.filter((todo) => todo.due_date && todo.due_date > today).length,
-      overdue: active.filter((todo) => todo.due_date && todo.due_date < today).length,
-      due_today: active.filter((todo) => todo.due_date === today).length,
+      upcoming: active.filter((task) => task.due_date && task.due_date > today).length,
+      overdue: active.filter((task) => task.due_date && task.due_date < today).length,
+      due_today: active.filter((task) => task.due_date === today).length,
     },
   };
 }
@@ -161,16 +161,16 @@ export function mockPreferenceSave() {
   }));
 }
 
-export function serveTasks(tasks: Todo[]) {
+export function serveTasks(tasks: Task[]) {
   vi.mocked(api.taskCounts).mockImplementation(async (_signal, workspace, today) => ({
     counts: taskPage(
-      tasks.filter((todo) => todo.workspace_id === workspace),
+      tasks.filter((task) => task.workspace_id === workspace),
       { today },
     ).counts,
   }));
   vi.mocked(api.list).mockImplementation(async (_signal, options) =>
     taskPage(
-      tasks.filter((todo) => !options?.workspace_id || todo.workspace_id === options.workspace_id),
+      tasks.filter((task) => !options?.workspace_id || task.workspace_id === options.workspace_id),
       options,
     ),
   );

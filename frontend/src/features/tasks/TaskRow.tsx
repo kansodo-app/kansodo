@@ -15,7 +15,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react';
-import type { Preferences, Todo } from '../../shared/contracts';
+import type { Preferences, Task } from '../../shared/contracts';
 import { repeatLabel } from './RepeatFields';
 import type { QuickEdit } from './QuickTaskEditor';
 import SchedulePreview from './SchedulePreview';
@@ -28,7 +28,7 @@ import {
   formatTime,
 } from '../../shared/dates';
 
-function DescriptionPreview({ todo }: { todo: Todo }) {
+function DescriptionPreview({ task }: { task: Task }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [clipped, setClipped] = useState(false);
@@ -36,24 +36,24 @@ function DescriptionPreview({ todo }: { todo: Todo }) {
     const text = ref.current;
     if (!text || expanded) return;
     const measure = () =>
-      setClipped(text.scrollWidth > text.clientWidth || todo.description.includes('\n'));
+      setClipped(text.scrollWidth > text.clientWidth || task.description.includes('\n'));
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(text);
     return () => observer.disconnect();
-  }, [todo.description, expanded]);
+  }, [task.description, expanded]);
 
   return (
     <>
       <p ref={ref} className={expanded ? 'description-expanded' : undefined}>
-        {todo.description}
+        {task.description}
       </p>
       {(clipped || expanded) && (
         <button
           className="description-toggle"
           aria-expanded={expanded}
-          aria-label={`${expanded ? 'Show less' : 'Show more'} of the description for ${todo.title}`}
+          aria-label={`${expanded ? 'Show less' : 'Show more'} of the description for ${task.title}`}
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? 'Show less' : 'Show more'}
@@ -66,17 +66,17 @@ function DescriptionPreview({ todo }: { todo: Todo }) {
 export interface TaskRowControls {
   preferences: Preferences;
   today: string;
-  onToggle: (todo: Todo) => void;
-  onEdit: (todo: Todo) => void;
-  onDuplicate: (todo: Todo) => void;
+  onToggle: (task: Task) => void;
+  onEdit: (task: Task) => void;
+  onDuplicate: (task: Task) => void;
   quickEdit: QuickEdit | null;
   onQuickEdit: (edit: QuickEdit) => void;
-  onClearReminder: (todo: Todo) => void;
-  onDelete: (todo: Todo) => void;
+  onClearReminder: (task: Task) => void;
+  onDelete: (task: Task) => void;
 }
 
 export default function TaskRow({
-  todo,
+  task,
   preferences,
   today,
   pending,
@@ -88,13 +88,13 @@ export default function TaskRow({
   onQuickEdit,
   onClearReminder,
   onDelete,
-}: TaskRowControls & { todo: Todo; pending: boolean; completing: boolean }) {
+}: TaskRowControls & { task: Task; pending: boolean; completing: boolean }) {
   const [preview, setPreview] = useState(false);
-  const snoozed = preferences.email_reminders && todo.snoozed_until;
-  const at = snoozed || todo.reminder_at;
+  const snoozed = preferences.email_reminders && task.snoozed_until;
+  const at = snoozed || task.reminder_at;
   const reminderTime = useMemo(
-    () => at && reminderLabel(at, todo.due_date, preferences),
-    [at, todo.due_date, preferences],
+    () => at && reminderLabel(at, task.due_date, preferences),
+    [at, task.due_date, preferences],
   );
   const ReminderIcon = preferences.email_reminders ? Bell : BellOff;
   const delivery = preferences.email_reminders ? 'Email reminder' : 'Email reminders disabled';
@@ -105,22 +105,22 @@ export default function TaskRow({
     due: string | null;
   } | null>(null);
   const keepSlot =
-    !todo.reminder_at && !todo.completed && !todo.paused && clearedSlot?.due === todo.due_date;
-  const rule = todo.completed ? null : todo.recurrence;
-  const recurrenceLabel = todo.recurrence && repeatLabel(todo.recurrence);
+    !task.reminder_at && !task.completed && !task.paused && clearedSlot?.due === task.due_date;
+  const rule = task.completed ? null : task.recurrence;
+  const recurrenceLabel = task.recurrence && repeatLabel(task.recurrence);
   const priorityBadge = (
-    <span className={`badge priority-badge ${todo.priority}`}>
+    <span className={`badge priority-badge ${task.priority}`}>
       <span />
-      {todo.priority}
+      {task.priority}
     </span>
   );
-  const repeatBadge = todo.recurrence && (
+  const repeatBadge = task.recurrence && (
     <span className="badge repeat-label">
       <Repeat2 size={14} aria-hidden="true" />
       {recurrenceLabel}
     </span>
   );
-  const final = rule?.remaining === 1 || todo.final_occurrence;
+  const final = rule?.remaining === 1 || task.final_occurrence;
   const EndingIcon = final ? Flag : Clock;
   let ending = '';
   if (final) ending = 'Final occurrence';
@@ -128,26 +128,26 @@ export default function TaskRow({
   else if (rule?.until && rule.until <= addDays(today, 7))
     ending = 'Ends ' + formatDate(rule.until, preferences.date_format);
   const canPreview =
-    rule && !todo.paused && todo.due_date && todo.scheduled_date && todo.anchor_day;
-  const editing = quickEdit?.todo.id === todo.id ? quickEdit.field : null;
-  const date = todo.paused ? todo.resume_on : todo.due_date;
-  let dateLabel = todo.paused ? 'Paused' : 'No date';
-  if (date) dateLabel = (todo.paused ? 'Resumes ' : '') + dueLabel(date, preferences, today);
-  const timeLabel = todo.due_time && formatTime(todo.due_time, preferences.time_format);
+    rule && !task.paused && task.due_date && task.scheduled_date && task.anchor_day;
+  const editing = quickEdit?.task.id === task.id ? quickEdit.field : null;
+  const date = task.paused ? task.resume_on : task.due_date;
+  let dateLabel = task.paused ? 'Paused' : 'No date';
+  if (date) dateLabel = (task.paused ? 'Resumes ' : '') + dueLabel(date, preferences, today);
+  const timeLabel = task.due_time && formatTime(task.due_time, preferences.time_format);
   const deadline = timeLabel ? dateLabel + ' ' + timeLabel : dateLabel;
   const overdue =
-    !todo.paused && !todo.completed && (todo.overdue || (todo.due_date && todo.due_date < today));
+    !task.paused && !task.completed && (task.overdue || (task.due_date && task.due_date < today));
 
   return (
     <li
-      className={`task-row ${completing ? 'task-completed completing' : todo.completed ? 'task-completed' : ''}`}
+      className={`task-row ${completing ? 'task-completed completing' : task.completed ? 'task-completed' : ''}`}
     >
-      {todo.paused ? (
+      {task.paused ? (
         <button
           className="icon-button task-pause"
-          aria-label={`Manage paused task ${todo.title}`}
+          aria-label={`Manage paused task ${task.title}`}
           disabled={pending}
-          onClick={() => onEdit(todo)}
+          onClick={() => onEdit(task)}
         >
           <Pause size={16} aria-hidden="true" />
         </button>
@@ -155,24 +155,24 @@ export default function TaskRow({
         <button
           className="task-checkbox"
           role="checkbox"
-          aria-checked={todo.completed || completing}
-          aria-label={`Mark ${todo.title} as ${todo.completed ? 'active' : 'completed'}`}
+          aria-checked={task.completed || completing}
+          aria-label={`Mark ${task.title} as ${task.completed ? 'active' : 'completed'}`}
           disabled={pending}
-          onClick={() => onToggle(todo)}
+          onClick={() => onToggle(task)}
         >
           <Check size={14} strokeWidth={2.5} aria-hidden="true" />
         </button>
       )}
       <div className="task-text">
         <div className="task-title-line">
-          <button className="task-title" onClick={() => onEdit(todo)} disabled={pending}>
-            {todo.title}
+          <button className="task-title" onClick={() => onEdit(task)} disabled={pending}>
+            {task.title}
           </button>
           {canPreview ? (
             <button
               className="task-badge-button"
               type="button"
-              aria-label={`View schedule for ${todo.title}, ${recurrenceLabel}`}
+              aria-label={`View schedule for ${task.title}, ${recurrenceLabel}`}
               title="View schedule"
               disabled={pending}
               onClick={() => setPreview(true)}
@@ -189,42 +189,42 @@ export default function TaskRow({
             </span>
           )}
         </div>
-        {preview && rule && todo.due_date && todo.scheduled_date && todo.anchor_day && (
+        {preview && rule && task.due_date && task.scheduled_date && task.anchor_day && (
           <SchedulePreview
-            title={todo.title}
+            title={task.title}
             rule={rule}
-            due={todo.due_date}
-            dueTime={todo.due_time}
-            seriesTime={todo.series_time}
-            scheduled={todo.scheduled_date}
-            anchor={todo.anchor_day}
+            due={task.due_date}
+            dueTime={task.due_time}
+            seriesTime={task.series_time}
+            scheduled={task.scheduled_date}
+            anchor={task.anchor_day}
             preferences={preferences}
             onClose={() => setPreview(false)}
             onEdit={() => {
               setPreview(false);
-              onEdit(todo);
+              onEdit(task);
             }}
           />
         )}
-        {preferences.show_description_preview && todo.description && (
-          <DescriptionPreview todo={todo} />
+        {preferences.show_description_preview && task.description && (
+          <DescriptionPreview task={task} />
         )}
-        {preferences.show_tags && !!todo.tag_ids?.length && <TaskTags ids={todo.tag_ids} />}
+        {preferences.show_tags && !!task.tag_ids?.length && <TaskTags ids={task.tag_ids} />}
       </div>
       <div className="task-meta">
-        {todo.paused ? (
+        {task.paused ? (
           <span className="task-priority">{priorityBadge}</span>
         ) : (
           <button
             type="button"
             className="task-badge-button quick-trigger task-priority"
             title="Priority"
-            aria-label={`Edit priority for ${todo.title}`}
-            aria-description={todo.priority}
+            aria-label={`Edit priority for ${task.title}`}
+            aria-description={task.priority}
             aria-haspopup="dialog"
             aria-expanded={editing === 'priority'}
             disabled={pending}
-            onClick={() => onQuickEdit({ todo, field: 'priority' })}
+            onClick={() => onQuickEdit({ task, field: 'priority' })}
           >
             {priorityBadge}
           </button>
@@ -236,17 +236,17 @@ export default function TaskRow({
               style={{ width: clearedSlot.width, height: clearedSlot.height }}
             />
           )}
-          {todo.reminder_at && (
+          {task.reminder_at && (
             <button
               ref={reminderButton}
               type="button"
               className="task-badge-button quick-trigger"
-              aria-label={`Edit reminder for ${todo.title}`}
+              aria-label={`Edit reminder for ${task.title}`}
               aria-description={`${snoozed ? 'Snoozed to' : delivery} ${reminderTime}`}
               aria-haspopup="dialog"
               aria-expanded={editing === 'reminder'}
               disabled={pending}
-              onClick={() => onQuickEdit({ todo, field: 'reminder' })}
+              onClick={() => onQuickEdit({ task, field: 'reminder' })}
             >
               {snoozed ? (
                 <span className="reminder-badge snoozed" title="Snoozed email reminder">
@@ -261,9 +261,9 @@ export default function TaskRow({
               )}
             </button>
           )}
-          {todo.paused ? (
+          {task.paused ? (
             <span className="due-date">
-              {todo.resume_on && <CalendarDays size={13} aria-hidden="true" />}
+              {task.resume_on && <CalendarDays size={13} aria-hidden="true" />}
               {dateLabel}
             </span>
           ) : (
@@ -271,12 +271,12 @@ export default function TaskRow({
               type="button"
               title="Due date"
               className={`due-date quick-trigger${overdue ? ' overdue' : ''}`}
-              aria-label={`Edit due date for ${todo.title}`}
+              aria-label={`Edit due date for ${task.title}`}
               aria-description={overdue ? 'Overdue, ' + deadline : deadline}
               aria-haspopup="dialog"
               aria-expanded={editing === 'date'}
               disabled={pending}
-              onClick={() => onQuickEdit({ todo, field: 'date' })}
+              onClick={() => onQuickEdit({ task, field: 'date' })}
             >
               {overdue ? (
                 <ClockAlert size={15} aria-hidden="true" />
@@ -285,10 +285,10 @@ export default function TaskRow({
               )}
               <span>
                 {dateLabel}
-                {todo.due_time && (
+                {task.due_time && (
                   <>
                     {' '}
-                    <time dateTime={todo.due_time}>{timeLabel}</time>
+                    <time dateTime={task.due_time}>{timeLabel}</time>
                   </>
                 )}
               </span>
@@ -298,20 +298,20 @@ export default function TaskRow({
       </div>
       <div
         className="task-actions"
-        data-reminder-slot={!!todo.reminder_at || keepSlot || undefined}
+        data-reminder-slot={!!task.reminder_at || keepSlot || undefined}
       >
-        {todo.reminder_at && (
+        {task.reminder_at && (
           <button
             type="button"
             className="icon-button clear-reminder"
             title="Clear email reminder"
-            aria-label={`Clear email reminder for ${todo.title}`}
+            aria-label={`Clear email reminder for ${task.title}`}
             disabled={pending}
             onClick={() => {
               // Preserve the row geometry without keeping either control interactive.
               const { width, height } = reminderButton.current!.getBoundingClientRect();
-              setClearedSlot({ width, height, due: todo.due_date });
-              onClearReminder(todo);
+              setClearedSlot({ width, height, due: task.due_date });
+              onClearReminder(task);
             }}
           >
             <BellOff size={15} aria-hidden="true" />
@@ -320,27 +320,27 @@ export default function TaskRow({
         <button
           className="icon-button"
           title="Edit task"
-          aria-label={`Edit ${todo.title}`}
+          aria-label={`Edit ${task.title}`}
           disabled={pending}
-          onClick={() => onEdit(todo)}
+          onClick={() => onEdit(task)}
         >
           <Pencil size={15} />
         </button>
         <button
           className="icon-button"
-          aria-label={`Duplicate ${todo.title}`}
+          aria-label={`Duplicate ${task.title}`}
           title="Duplicate task"
           disabled={pending}
-          onClick={() => onDuplicate(todo)}
+          onClick={() => onDuplicate(task)}
         >
           <Copy size={15} aria-hidden="true" />
         </button>
         <button
           className="icon-button delete-button"
           title="Delete task"
-          aria-label={`Delete ${todo.title}`}
+          aria-label={`Delete ${task.title}`}
           disabled={pending}
-          onClick={() => onDelete(todo)}
+          onClick={() => onDelete(task)}
         >
           <Trash2 size={15} />
         </button>

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from kansodo import schemas
 from kansodo.api import reference
 from kansodo.api.auth import CurrentUser, bearer, get_current_user
-from kansodo.api.routes import analytics, tags, todos, workspaces
+from kansodo.api.routes import analytics, tags, tasks, workspaces
 from kansodo.api.routes.tokens import LEVELS, digest
 from kansodo.api.token_events import TokenActivityMiddleware
 from kansodo.db.accounts import blocked, lock_owner
@@ -24,7 +24,7 @@ def activity_endpoint(request: Request) -> str:
     # Authentication runs before path validation. Never store arbitrary input.
     path = request.scope["route"].path
     for key, value in request.path_params.items():
-        if key in {"todo_id", "workspace_id", "tag_id"}:
+        if key in {"task_id", "workspace_id", "tag_id"}:
             try:
                 resource_id = UUID(str(value))
             except ValueError:
@@ -137,17 +137,17 @@ def install(app: FastAPI, health):
     add(
         "GET",
         "/tasks",
-        todos.list_todos,
+        tasks.list_tasks,
         "read",
         "Tasks",
         "List tasks",
         "Returns one page in the selected workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. Named views override `filter`. Counts cover the workspace before search and filters.",
-        schemas.TodoPage,
+        schemas.TaskPage,
     )
     add(
         "POST",
         "/tasks",
-        todos.create_todo,
+        tasks.create_task,
         "write",
         "Tasks",
         "Create a task",
@@ -155,13 +155,13 @@ def install(app: FastAPI, health):
         "If you omit `workspace_id`, the task goes to Personal or, if your token excludes Personal, "
         "the oldest accessible workspace.\n\n"
         "Provide `due_date` when setting `due_time`, `recurrence` or an [email reminder](#section/Guides/Email-reminders). Omitting `reminder` uses the account default. The limit is 10,000 tasks across all workspaces, including completed tasks.",
-        schemas.TodoRead,
+        schemas.TaskRead,
         201,
     )
     add(
         "POST",
         "/tasks/preview",
-        todos.preview,
+        tasks.preview,
         "read",
         "Recurring tasks",
         "Preview next dates",
@@ -171,28 +171,28 @@ def install(app: FastAPI, health):
     add(
         "POST",
         "/tasks/schedule",
-        todos.schedule,
+        tasks.schedule,
         "read",
         "Recurring tasks",
         "Preview a schedule",
         "Preview up to ten dates, starting with the current occurrence unless `auto_skip` has already skipped it. The response includes `final` and `remaining` when known.",
         dict,
     )
-    task = "/tasks/{todo_id}"
+    task = "/tasks/{task_id}"
     add(
         "GET",
         task,
-        todos.read_todo,
+        tasks.read_task,
         "read",
         "Tasks",
         "Get a task",
         "Use the `id` returned when listing or creating tasks. Provide `workspace_id` to restrict the lookup.",
-        schemas.TodoRead,
+        schemas.TaskRead,
     )
     add(
         "PATCH",
         task,
-        todos.update_todo,
+        tasks.update_task,
         "write",
         "Tasks",
         "Update or complete a task",
@@ -204,12 +204,12 @@ def install(app: FastAPI, health):
         "Set `recurrence` to `null` to stop the series.\n\n"
         "Reopening a completed occurrence with `completed: false` turns it into a standalone task. "
         "The next occurrence stays unchanged.",
-        schemas.TodoRead,
+        schemas.TaskRead,
     )
     add(
         "DELETE",
         task,
-        todos.delete_todo,
+        tasks.delete_task,
         "full",
         "Tasks",
         "Delete a task",
@@ -219,27 +219,27 @@ def install(app: FastAPI, health):
     add(
         "POST",
         task + "/pause",
-        todos.pause_series,
+        tasks.pause_series,
         "write",
         "Recurring tasks",
         "Pause a series",
         "Send the current `scheduled_date` and optionally a future `resume_on` date. Omit `resume_on` for an indefinite pause.",
-        schemas.TodoRead,
+        schemas.TaskRead,
     )
     add(
         "POST",
         task + "/resume",
-        todos.resume_series,
+        tasks.resume_series,
         "write",
         "Recurring tasks",
         "Resume a series",
         "Resume a paused task immediately. Refresh the series after a conflict.",
-        schemas.TodoRead,
+        schemas.TaskRead,
     )
     add(
         "POST",
         task + "/skip",
-        todos.skip_occurrence,
+        tasks.skip_occurrence,
         "full",
         "Recurring tasks",
         "Skip an occurrence",

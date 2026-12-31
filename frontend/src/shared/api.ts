@@ -11,11 +11,11 @@ import type {
   TagInput,
   TaggedTask,
   TaskExport,
-  Todo,
-  TodoInput,
-  TodoListOptions,
-  TodoPage,
-  TodoSummary,
+  Task,
+  TaskInput,
+  TaskListOptions,
+  TaskPage,
+  TaskSummary,
   Workspace,
   WorkspaceInput,
 } from './contracts';
@@ -157,7 +157,7 @@ function requestEmpty(path: string, init: RequestInit) {
 }
 
 // A proxy can return a 200 JSON object even when no task was returned.
-function hasTaskData(task: Todo) {
+function hasTaskData(task: Task) {
   return (
     typeof task?.id === 'string' &&
     typeof task.workspace_id === 'string' &&
@@ -169,8 +169,8 @@ function hasTaskData(task: Todo) {
   );
 }
 
-async function requestTodo(path: string, init: RequestInit) {
-  const task = await request<Todo>(path, init);
+async function requestTask(path: string, init: RequestInit) {
+  const task = await request<Task>(path, init);
   if (!hasTaskData(task)) throw new Error(requestError);
   return task;
 }
@@ -215,7 +215,7 @@ async function requestProfile(path: string, init: RequestInit) {
   return profile;
 }
 
-function validSummary(data: TodoSummary) {
+function validSummary(data: TaskSummary) {
   const keys = ['all', 'active', 'completed', 'due_today', 'upcoming', 'overdue'] as const;
   return (
     keys.every((key) => Number.isInteger(data.counts?.[key])) &&
@@ -239,17 +239,17 @@ async function requestPreferences(init: RequestInit) {
   return data;
 }
 
-function todoPath(todo: Todo, checkVersion: boolean, undoId?: string) {
-  const params = new URLSearchParams({ workspace_id: todo.workspace_id });
-  if (checkVersion) params.set('expected_updated_at', todo.updated_at);
+function taskPath(task: Task, checkVersion: boolean, undoId?: string) {
+  const params = new URLSearchParams({ workspace_id: task.workspace_id });
+  if (checkVersion) params.set('expected_updated_at', task.updated_at);
   if (undoId) params.set('undo_id', undoId);
-  return `/todos/${encodeURIComponent(todo.id)}?${params}`;
+  return `/tasks/${encodeURIComponent(task.id)}?${params}`;
 }
 
-function seriesPath(todo: Todo, action: 'pause' | 'resume' | 'skip', undoId: string) {
-  const params = new URLSearchParams({ undo_id: undoId, expected_updated_at: todo.updated_at });
-  if (action === 'skip') params.set('scheduled_date', todo.scheduled_date!);
-  return `/todos/${encodeURIComponent(todo.id)}/${action}?${params}`;
+function seriesPath(task: Task, action: 'pause' | 'resume' | 'skip', undoId: string) {
+  const params = new URLSearchParams({ undo_id: undoId, expected_updated_at: task.updated_at });
+  if (action === 'skip') params.set('scheduled_date', task.scheduled_date!);
+  return `/tasks/${encodeURIComponent(task.id)}/${action}?${params}`;
 }
 
 function historyPath(query: string, fields: Record<string, string | number>) {
@@ -405,16 +405,16 @@ export const api = {
       `/reminders/${encodeURIComponent(id)}/${encodeURIComponent(receipt)}/snooze?minutes=${minutes}`,
       { method: 'POST' },
     ),
-  completeReminder: (todo: Todo, delivery: string, undoId: string) => {
-    const params = new URLSearchParams({ expected_updated_at: todo.updated_at, undo_id: undoId });
+  completeReminder: (task: Task, delivery: string, undoId: string) => {
+    const params = new URLSearchParams({ expected_updated_at: task.updated_at, undo_id: undoId });
     return requestEmpty(
-      `/reminders/${encodeURIComponent(todo.id)}/${encodeURIComponent(delivery)}/complete?${params}`,
+      `/reminders/${encodeURIComponent(task.id)}/${encodeURIComponent(delivery)}/complete?${params}`,
       { method: 'POST' },
     );
   },
   task: (id: string, signal?: AbortSignal, receipt?: string | null) => {
     const query = receipt ? '?snooze_receipt=' + encodeURIComponent(receipt) : '';
-    return requestTodo(`/todos/${encodeURIComponent(id)}${query}`, { signal });
+    return requestTask(`/tasks/${encodeURIComponent(id)}${query}`, { signal });
   },
   workspaces: (signal?: AbortSignal) => requestCatalog<Workspace>('/workspaces', signal),
   createWorkspace: (workspace: WorkspaceInput) =>
@@ -481,17 +481,17 @@ export const api = {
     requestProfile('/account/email', json('POST', { email, current_password })),
   taskCounts: async (signal: AbortSignal, workspace_id: string, today: string) => {
     const params = new URLSearchParams({ workspace_id, today });
-    const summary = await request<TodoSummary>(`/todos/counts?${params}`, { signal });
+    const summary = await request<TaskSummary>(`/tasks/counts?${params}`, { signal });
     if (!validSummary(summary)) throw new Error(requestError);
     return summary;
   },
-  list: async (signal?: AbortSignal, options: TodoListOptions = {}) => {
+  list: async (signal?: AbortSignal, options: TaskListOptions = {}) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(options)) {
       if (Array.isArray(value)) value.forEach((entry) => params.append(key, entry));
       else if (value !== undefined) params.set(key, String(value));
     }
-    const page = await requestPage<TodoPage>(`/todos${params.size ? '?' + params : ''}`, signal);
+    const page = await requestPage<TaskPage>(`/tasks${params.size ? '?' + params : ''}`, signal);
     if (!page.items.every(hasTaskData) || !validSummary(page)) throw new Error(requestError);
     return page;
   },
@@ -506,40 +506,40 @@ export const api = {
       dates: string[];
       final: string | null;
       remaining: number | null;
-    }>('/todos/schedule', {
+    }>('/tasks/schedule', {
       ...json('POST', { recurrence, scheduled_date, due_date, anchor_day }),
       signal,
     });
     if (!Array.isArray(schedule.dates)) throw new Error(requestError);
     return schedule;
   },
-  pause: (todo: Todo, resume_on: string | null, undoId: string) =>
-    requestTodo(
-      seriesPath(todo, 'pause', undoId),
-      json('POST', { scheduled_date: todo.scheduled_date, resume_on }),
+  pause: (task: Task, resume_on: string | null, undoId: string) =>
+    requestTask(
+      seriesPath(task, 'pause', undoId),
+      json('POST', { scheduled_date: task.scheduled_date, resume_on }),
     ),
-  resume: (todo: Todo, undoId: string) =>
-    requestTodo(seriesPath(todo, 'resume', undoId), { method: 'POST' }),
-  skip: (todo: Todo, undoId: string) =>
-    requestEmpty(seriesPath(todo, 'skip', undoId), { method: 'POST' }),
-  create: (todo: TodoInput & { workspace_id?: string }, undoId?: string) =>
-    requestTodo(undoId ? `/todos?undo_id=${undoId}` : '/todos', json('POST', todo)),
+  resume: (task: Task, undoId: string) =>
+    requestTask(seriesPath(task, 'resume', undoId), { method: 'POST' }),
+  skip: (task: Task, undoId: string) =>
+    requestEmpty(seriesPath(task, 'skip', undoId), { method: 'POST' }),
+  create: (task: TaskInput & { workspace_id?: string }, undoId?: string) =>
+    requestTask(undoId ? `/tasks?undo_id=${undoId}` : '/tasks', json('POST', task)),
   update: (
-    todo: Todo,
-    changes: Partial<TodoInput> & { completed?: boolean; workspace_id?: string },
+    task: Task,
+    changes: Partial<TaskInput> & { completed?: boolean; workspace_id?: string },
     undoId?: string,
   ) => {
     // Clearing or moving a deadline can also remove or reschedule a reminder
     // that another tab added after this editor opened.
     const checkVersion =
-      !!todo.recurrence ||
+      !!task.recurrence ||
       'recurrence' in changes ||
       'completed' in changes ||
       'reminder' in changes ||
       'due_date' in changes ||
       'due_time' in changes;
-    return requestTodo(todoPath(todo, checkVersion, undoId), json('PATCH', changes));
+    return requestTask(taskPath(task, checkVersion, undoId), json('PATCH', changes));
   },
-  undo: (undoId: string) => requestEmpty(`/todos/undo/${undoId}`, { method: 'POST' }),
-  remove: (todo: Todo) => requestEmpty(todoPath(todo, true), { method: 'DELETE' }),
+  undo: (undoId: string) => requestEmpty(`/tasks/undo/${undoId}`, { method: 'POST' }),
+  remove: (task: Task) => requestEmpty(taskPath(task, true), { method: 'DELETE' }),
 };

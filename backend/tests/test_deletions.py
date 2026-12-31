@@ -7,7 +7,7 @@ import httpx2
 import pytest
 from kansodo import deletion_worker, deletions
 from kansodo.db.accounts import blocked
-from kansodo.db.models import AccountDeletion, DeletedAccount, Todo, utc_now
+from kansodo.db.models import AccountDeletion, DeletedAccount, Task, utc_now
 from kansodo.deletion_provider import RemovalEvent, Unconfirmed
 from kansodo.deletion_worker import alerts, ingest
 from sqlalchemy import select
@@ -131,7 +131,7 @@ def test_failed_cleanup_transaction_rechecked_or_retried(
     from sqlalchemy import event
 
     factory = app.state.session_factory
-    todo = client.post("/api/todos", headers=headers, json={"title": "Purge"}).json()
+    task = client.post("/api/tasks", headers=headers, json={"title": "Purge"}).json()
     deletion_transport("approved", "approved", "absent", "absent")
     provider = app.state.account_service.deletion_provider()
     response = request_deletion(client, headers)
@@ -154,14 +154,14 @@ def test_failed_cleanup_transaction_rechecked_or_retried(
         event.remove(factory, "before_commit", fail_commit)
     if not after_commit:
         with factory() as session:
-            assert session.get(Todo, UUID(todo["id"]))
+            assert session.get(Task, UUID(task["id"]))
             assert session.get(AccountDeletion, op).last_error_code == "database"
             assert blocked(session, owner_id)
         make_due(factory, op)
         assert deletions.process_one(factory, provider)
     with factory() as session:
         assert deletions.finished(session, owner_id)
-        assert not session.get(Todo, UUID(todo["id"]))
+        assert not session.get(Task, UUID(task["id"]))
 
 
 def test_first_commit_lost_response_is_verified_before_approval(
@@ -225,7 +225,7 @@ def test_writer_waiting_on_owner_lock_rechecks_after_block_commits(
                 else:
                     waiting = pool.submit(
                         client.post,
-                        "/api/todos",
+                        "/api/tasks",
                         headers=headers,
                         json={"title": "Should not be created"},
                     )
@@ -237,7 +237,7 @@ def test_writer_waiting_on_owner_lock_rechecks_after_block_commits(
                 event.remove(engine, "before_cursor_execute", before_lock)
         assert waiting.result().status_code == 401
     with factory() as session:
-        assert session.scalar(select(Todo)) is None
+        assert session.scalar(select(Task)) is None
         if pat:
             assert session.scalar(select(PersonalToken)).last_used_at is None
 

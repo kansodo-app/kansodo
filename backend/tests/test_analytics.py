@@ -8,9 +8,9 @@ from sqlalchemy import select, update
 
 def test_transitions_and_deleted_history(client, headers, app):
     created = client.post(
-        "/api/todos", headers=headers, json={"title": "First", "due_date": "2024-01-01"}
+        "/api/tasks", headers=headers, json={"title": "First", "due_date": "2024-01-01"}
     ).json()
-    path = "/api/todos/" + created["id"]
+    path = "/api/tasks/" + created["id"]
     assert created["completed_at"] is None
 
     def change(**fields):
@@ -58,14 +58,14 @@ def test_transitions_and_deleted_history(client, headers, app):
     assert "Private title" not in response.text
     with app.state.session_factory() as session:
         assert session.scalar(
-            select(TaskActivity).where(TaskActivity.todo_id == UUID(created["id"]))
+            select(TaskActivity).where(TaskActivity.task_id == UUID(created["id"]))
         )
 
 
 def test_filters_timezones_and_ownership(client, headers, token, app):
     other = {"Authorization": f"Bearer {token('bob')}"}
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Read", "priority": "high", "description": "secret note"},
     ).json()
@@ -108,11 +108,11 @@ def test_filters_timezones_and_ownership(client, headers, token, app):
 
 def test_history_follows_current_workspace_priority_and_status(client, headers, create_workspace):
     task = client.post(
-        "/api/todos", headers=headers, json={"title": "Moved", "priority": "low"}
+        "/api/tasks", headers=headers, json={"title": "Moved", "priority": "low"}
     ).json()
     target = create_workspace()
     moved = client.patch(
-        f"/api/todos/{task['id']}",
+        f"/api/tasks/{task['id']}",
         headers=headers,
         json={"workspace_id": target["id"], "priority": "high", "completed": True},
     )
@@ -170,7 +170,7 @@ def test_local_day_report_matches_details(client, headers, app, zone, day, start
         "/api/account/preferences", headers=headers, json={"timezone": zone}
     ).is_success
     task = client.post(
-        "/api/todos",
+        "/api/tasks",
         headers=headers,
         json={"title": "Private title", "description": "Private description"},
     ).json()
@@ -191,7 +191,7 @@ def test_local_day_report_matches_details(client, headers, app, zone, day, start
             session.add(
                 TaskActivity(
                     owner_id=created.owner_id,
-                    todo_id=created.todo_id,
+                    task_id=created.task_id,
                     workspace_id=created.workspace_id,
                     priority=created.priority,
                     kind="completed",
@@ -291,8 +291,8 @@ def test_analytics_rejects_invalid_windows_and_ambiguous_hour_filters(client, he
 def test_deleted_open_task_history_is_private_and_excluded_from_current_statuses(
     client, headers, token
 ):
-    task = client.post("/api/todos", headers=headers, json={"title": "Confidential"}).json()
-    assert client.delete(f"/api/todos/{task['id']}", headers=headers).status_code == 204
+    task = client.post("/api/tasks", headers=headers, json={"title": "Confidential"}).json()
+    assert client.delete(f"/api/tasks/{task['id']}", headers=headers).status_code == 204
     report = client.get("/api/analytics", headers=headers).json()
     assert sum(day["deleted_open"] for day in report["days"]) == 1
     window = {"start": report["days"][0]["day"], "end": report["days"][-1]["day"]}

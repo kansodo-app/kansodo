@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { api } from '../../shared/api';
-import type { Todo } from '../../shared/contracts';
+import type { Task } from '../../shared/contracts';
 import { loadErrorMessage } from '../../shared/errors';
 
-export type EditTaskFromResults = (task: Todo, closeResults: () => void) => void;
+export type EditTaskFromResults = (task: Task, closeResults: () => void) => void;
 
-export function useTaskOpener(onEdit: (task: Todo) => void) {
+export function useTaskOpener(onEdit: (task: Task) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef<AbortController | null>(null);

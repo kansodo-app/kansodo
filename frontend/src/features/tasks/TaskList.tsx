@@ -1,12 +1,12 @@
 import { CheckCheck, Inbox, Leaf } from 'lucide-react';
-import type { Preferences, Todo, TodoCounts } from '../../shared/contracts';
+import type { Preferences, Task, TaskCounts } from '../../shared/contracts';
 import TaskRow, { type TaskRowControls } from './TaskRow';
 import Pagination from '../../shared/ui/Pagination';
 import type { PaginationProps } from '../../shared/ui/Pagination';
 
 interface TaskListProps extends PaginationProps, TaskRowControls {
-  todos: Todo[];
-  counts: TodoCounts;
+  tasks: Task[];
+  counts: TaskCounts;
   loading: boolean;
   loadFailed: boolean;
   onRetry: () => void;
@@ -52,7 +52,7 @@ const emptyStates = {
 };
 
 export default function TaskList({
-  todos,
+  tasks,
   counts,
   loading,
   loadFailed,
@@ -89,7 +89,7 @@ export default function TaskList({
             </div>
           ))}
         </div>
-      ) : loadFailed || todos.length === 0 ? (
+      ) : loadFailed || tasks.length === 0 ? (
         <div className="empty-state">
           <span className="empty-icon">
             <EmptyIcon size={30} strokeWidth={1.3} />
@@ -104,13 +104,13 @@ export default function TaskList({
         </div>
       ) : (
         <ul className={`task-list task-list-${rowControls.preferences.list_density}`}>
-          {todos.map((todo) => (
+          {tasks.map((task) => (
             <TaskRow
-              key={todo.id}
-              todo={todo}
+              key={task.id}
+              task={task}
               {...rowControls}
-              pending={pending.includes(todo.id)}
-              completing={completing.includes(todo.id)}
+              pending={pending.includes(task.id)}
+              completing={completing.includes(task.id)}
             />
           ))}
         </ul>
