@@ -178,12 +178,15 @@ test('working days and overdue defaults carry into new schedules with per-series
   expect(largeRows).toEqual([3, 2, 2]);
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
   await page.setViewportSize({ width: 1280, height: 900 });
+  const shortcuts = ['Every working day', 'Every weekend'];
+  const quickSchedules = page.getByRole('group', { name: 'Quick schedules' });
+  await expect(quickSchedules.getByRole('button')).toHaveText(shortcuts);
   await button('Every working day').click();
   await expect(select('Overdue behavior')).toHaveValue('catch_up');
   await checkSchedule(page, 'Every working day · Mon, Tue, Wed, Thu, Sun');
   await button('Every weekend').click();
   await checkSchedule(page, 'Jan 3, 2099', 'Jan 4, 2099', 'Jan 10, 2099');
-  await button('Every other weekend').click();
+  await page.getByLabel('Repeat every').fill('2');
   await checkSchedule(page, 'Jan 3, 2099', 'Jan 4, 2099', 'Jan 17, 2099');
   await select('Unit').selectOption('year');
   await page.getByRole('combobox', { name: /Repeat in/ }).selectOption('months');
@@ -204,7 +207,7 @@ test('working days and overdue defaults carry into new schedules with per-series
   await expect(select('Day')).toHaveValue('workday');
   await button('Cancel').click();
 
-  for (const shortcut of ['Every working day', 'Every weekend', 'Every other weekend']) {
+  for (const shortcut of shortcuts) {
     const name = `Run · ${shortcut}`;
     await button('New task').click();
     await page.getByLabel('Task name').fill(name);
