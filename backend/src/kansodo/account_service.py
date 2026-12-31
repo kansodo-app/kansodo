@@ -82,7 +82,6 @@ class AccountService:
             )
             if not response.is_success:
                 raise self._http_error(response)
-            # Only a 204 confirms a no-content operation.
             if response.status_code != (200 if expect_json else 204):
                 raise HTTPException(502, "Account settings are temporarily unavailable.")
             return response.json() if expect_json else None
@@ -94,14 +93,14 @@ class AccountService:
                 path.partition("/")[0],
                 type(exc).__name__,
             )
-            raise HTTPException(503, "We couldn’t reach your account. Please try again.") from None
+            raise HTTPException(503, "We couldn't reach your account. Please try again.") from None
 
     @staticmethod
     def _http_error(error: httpx2.Response) -> HTTPException:
         if error.status_code == 401:
             return HTTPException(401, "Your session has expired. Please sign in again.")
         if error.status_code == 403:
-            return HTTPException(403, "We couldn’t update your account right now.")
+            return HTTPException(403, "We couldn't update your account right now.")
         if error.status_code not in {400, 404, 409, 429, 503}:
             return HTTPException(502, "Account settings are temporarily unavailable.")
         try:
@@ -110,7 +109,7 @@ class AccountService:
             body = None
         detail = body.get("detail") if isinstance(body, dict) else None
         if not isinstance(detail, str) or not detail.strip():
-            detail = "We couldn’t update your account."
+            detail = "We couldn't update your account."
         headers = None
         if error.status_code == 429 and error.headers.get("Retry-After"):
             headers = {"Retry-After": error.headers["Retry-After"]}

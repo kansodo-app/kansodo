@@ -57,7 +57,10 @@ test('the tag picker arrow stays on the first row as tags wrap', async ({ page, 
   await expect(arrow).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('create tags in the task editor, filter and manage their assignments', async ({ page, register }) => {
+test('create tags in the task editor, filter and manage their assignments', async ({
+  page,
+  register,
+}) => {
   await register('tags');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('New task').click();
@@ -131,9 +134,10 @@ test('create tags in the task editor, filter and manage their assignments', asyn
   await expect(any).toBeChecked();
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 850 });
-    const prioritySize = await page.locator('.filter-choices label').first().evaluate(
-      (label) => getComputedStyle(label).fontSize,
-    );
+    const prioritySize = await page
+      .locator('.filter-choices label')
+      .first()
+      .evaluate((label) => getComputedStyle(label).fontSize);
     await expect(page.locator('.tag-match label').first()).toHaveCSS('font-size', prioritySize);
     for (const radio of [any, all]) {
       await expect(radio).toHaveCSS('margin-top', '0px');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { api } from '../../shared/api';
 import { Bell, Check } from 'lucide-react';
 import { formatTimestamp } from '../../shared/dates';
@@ -27,6 +27,10 @@ export default function ReminderLink({
   const [minutes, setMinutes] = useState<(typeof durations)[number]>(10);
   const { busy, error, perform, resetFeedback } = useActionFeedback();
   const close = () => setTarget(null);
+  const openTask = useEffectEvent(onOpen);
+  const showNotice = useEffectEvent(onNotice);
+  const showError = useEffectEvent(onError);
+
   useEffect(() => {
     const id = link.get('task');
     if (!id) return;
@@ -36,18 +40,19 @@ export default function ReminderLink({
       .then((task) => {
         if (controller.signal.aborted) return;
         history.replaceState(history.state, '', location.pathname);
-        if (delivery && task.completed) onNotice('This task is already complete.');
+        if (delivery && task.completed) showNotice('This task is already complete.');
         else if (receipt || delivery) setTarget(task);
-        else onOpen(task);
+        else openTask(task);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         // Keep transient failures retryable on refresh.
-        if (error instanceof NotFoundError) history.replaceState(history.state, '', location.pathname);
-        onError(loadErrorMessage(error, 'We couldn’t open your task.'));
+        if (error instanceof NotFoundError)
+          history.replaceState(history.state, '', location.pathname);
+        showError(loadErrorMessage(error, "We couldn't open your task."));
       });
     return () => controller.abort();
-  }, [link, receipt]);
+  }, [link, receipt, delivery]);
   if (!target || (!receipt && !delivery)) return null;
 
   if (receipt && target.snooze_available === false) {
@@ -157,7 +162,7 @@ export default function ReminderLink({
             void perform(
               () => confirm(target),
               '',
-              delivery ? 'We couldn’t complete your task.' : 'We couldn’t snooze this reminder.',
+              delivery ? "We couldn't complete your task." : "We couldn't snooze this reminder.",
             )
           }
         >

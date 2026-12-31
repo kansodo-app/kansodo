@@ -30,7 +30,7 @@ it('closes the profile menu and shows a dismissible sign-out failure on the acco
   expect(menu).toHaveAttribute('open');
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
   const banner = await screen.findByRole('alert');
-  expect(banner).toHaveTextContent('We couldn’t sign you out.');
+  expect(banner).toHaveTextContent("We couldn't sign you out.");
   expect(menu).not.toHaveAttribute('open');
   await user.click(within(banner).getByRole('button', { name: 'Dismiss error' }));
   expect(banner).not.toBeInTheDocument();
@@ -56,7 +56,7 @@ it('shows a dismissible startup preferences banner above the task heading withou
   await renderTaskList();
   const banner = screen.getByRole('alert');
   expect(banner).toHaveTextContent(
-    'We couldn’t load your preferences. We’re using the defaults for now.',
+    "We couldn't load your preferences. We're using the defaults for now.",
   );
   expect(banner).toAppearBefore(screen.getByRole('heading', { level: 1 }));
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -71,7 +71,7 @@ it('shows only the inline error in Preferences and keeps the defaults read-only'
   render(<App />);
   expect(await screen.findByRole('alert')).toHaveTextContent('using the defaults');
   fireEvent.click(screen.getByRole('button', { name: 'Preferences' }));
-  expect(screen.getByRole('alert').textContent).toBe('We couldn’t load your preferences.');
+  expect(screen.getByRole('alert').textContent).toBe("We couldn't load your preferences.");
   expect(screen.queryByLabelText('Default priority')).not.toBeInTheDocument();
 });
 
@@ -85,7 +85,7 @@ it('keeps a failed preferences refresh in a banner independently of task toasts'
     });
     const banner = screen.getByRole('alert');
     expect(banner).toHaveTextContent(
-      'We couldn’t refresh your preferences. Your previous settings are still in use.',
+      "We couldn't refresh your preferences. Your previous settings are still in use.",
     );
     expect(banner).toAppearBefore(screen.getByRole('heading', { level: 1 }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

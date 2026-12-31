@@ -203,7 +203,7 @@ export default function DeveloperSettings({
     if (loaded && !failed) return null;
     return (
       <p className="account-description" role={failed ? 'alert' : 'status'}>
-        {failed ? 'We couldn’t load developer settings.' : `Loading ${label}…`}
+        {failed ? "We couldn't load developer settings." : `Loading ${label}…`}
       </p>
     );
   }
@@ -701,7 +701,7 @@ function TokenDialog({
       onClose={onClose}
       description={
         secret
-          ? 'Save this token now. You won’t be able to view it again.'
+          ? "Save this token now. You won't be able to view it again."
           : action.type === 'edit'
             ? 'Changes take effect immediately. The token secret stays the same.'
             : action.type !== 'create' && (
@@ -882,8 +882,8 @@ function TokenDialog({
               <div>
                 <strong>{verify ? 'Verify your identity' : 'Identity verified'}</strong>
                 {verify
-                  ? 'Sign in again to continue. We’ll keep your settings.'
-                  : 'You won’t need to verify again for 5 minutes.'}
+                  ? "Sign in again to continue. We'll keep your settings."
+                  : "You won't need to verify again for 5 minutes."}
               </div>
             </div>
           )}

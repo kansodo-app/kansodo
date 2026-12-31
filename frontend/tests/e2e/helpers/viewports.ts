@@ -28,7 +28,8 @@ export async function responsive(page: Page, name: string, scope?: string) {
               const { left, right, width } = element.getBoundingClientRect();
               if (!width || getComputedStyle(element).visibility === 'hidden') return [];
               const { scrollWidth, clientWidth } = element;
-              const truncated = !element.matches('input, textarea') && scrollWidth > clientWidth + 2;
+              const truncated =
+                !element.matches('input, textarea') && scrollWidth > clientWidth + 2;
               if (left >= -1 && right <= innerWidth + 1 && !truncated) return [];
               const tag = element.outerHTML.slice(0, 180);
               return [{ tag, left, right, scrollWidth, clientWidth }];

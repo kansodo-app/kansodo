@@ -232,7 +232,9 @@ it('shows paused priority as read-only until the series is resumed', async () =>
   serveTasks([{ ...occurrence, paused: true }]);
   await renderTaskList(occurrence.title);
   expect(screen.getByText(occurrence.priority)).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Edit priority for ' + occurrence.title })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Edit priority for ' + occurrence.title }),
+  ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Manage paused task ' + occurrence.title }));
   expect(screen.getByRole('button', { name: 'Resume now' })).toBeEnabled();
 });

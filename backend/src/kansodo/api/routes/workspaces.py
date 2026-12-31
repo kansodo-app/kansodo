@@ -83,7 +83,7 @@ def delete_workspace(
     lock_account(session, user)
     workspace = find_workspace(session, user, workspace_id)
     if workspace.is_default:
-        raise HTTPException(409, "You can’t delete your personal workspace.")
+        raise HTTPException(409, "You can't delete your personal workspace.")
     destination = find_workspace(session, user, destination_workspace_id)
     if destination.id == workspace.id:
         raise HTTPException(422, "Choose a different workspace for these tasks.")

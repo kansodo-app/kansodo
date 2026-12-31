@@ -104,7 +104,7 @@ it('names the failed action when a preference save has no useful error detail', 
   await user.click(screen.getByRole('button', { name: 'Preferences' }));
   await user.selectOptions(screen.getByLabelText('List density'), 'compact');
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t save your preferences.');
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save your preferences.");
 });
 
 it('reconciles a preference draft after its selected workspace is deleted', async () => {
@@ -487,7 +487,7 @@ it('shows only the length error when two short passwords match', async () => {
   expect(save).toBeDisabled();
 
   await user.type(next, 'bcdefghijkl');
-  expect(confirmation).toHaveProperty('validationMessage', 'Your new passwords don’t match.');
+  expect(confirmation).toHaveProperty('validationMessage', "Your new passwords don't match.");
   expect(save).toBeDisabled();
   await user.type(confirmation, 'bcdefghijkl');
   expect(save).toBeEnabled();
@@ -514,8 +514,8 @@ it('keeps the session on rejected password changes and clears it after a success
   const changePassword = screen.getByRole('button', { name: 'Change password' });
   expect(changePassword).toBeDisabled();
   fireEvent.blur(confirmation);
-  expect(await screen.findByRole('alert')).toHaveTextContent('don’t match');
-  expect(confirmation).toHaveAccessibleDescription('Your new passwords don’t match.');
+  expect(await screen.findByRole('alert')).toHaveTextContent("don't match");
+  expect(confirmation).toHaveAccessibleDescription("Your new passwords don't match.");
   expect(api.changePassword).not.toHaveBeenCalled();
   expect(keycloak.clearToken).not.toHaveBeenCalled();
   fireEvent.change(confirmation, { target: { value: 'new-password-123' } });
@@ -698,7 +698,11 @@ it('enables profile changes independently of the email form and ignores reverted
   fireEvent.submit(save.closest('form')!);
   expect(api.updateAccount).not.toHaveBeenCalled();
 
-  vi.mocked(api.updateAccount).mockResolvedValue({ ...profile, first_name: 'Sam', last_name: 'Lee' });
+  vi.mocked(api.updateAccount).mockResolvedValue({
+    ...profile,
+    first_name: 'Sam',
+    last_name: 'Lee',
+  });
   fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Lee' } });
   await userEvent.click(save);
   expect(api.updateAccount).toHaveBeenCalledExactlyOnceWith({ last_name: 'Lee' });
@@ -851,23 +855,29 @@ it('resolves name and email drafts separately and leaves only after confirmation
 
 it('loads current account usage on demand and retries failed requests', async () => {
   const user = userEvent.setup();
-  vi.mocked(api.accountLimits).mockRejectedValueOnce(new Error(requestError)).mockResolvedValue({
-    workspaces: { used: 1, limit: 10 },
-    tasks: { used: 6280, limit: 10000 },
-    tags: { used: 0, limit: 100 },
-    tokens: { used: 10, limit: 10 },
-  });
+  vi.mocked(api.accountLimits)
+    .mockRejectedValueOnce(new Error(requestError))
+    .mockResolvedValue({
+      workspaces: { used: 1, limit: 10 },
+      tasks: { used: 6280, limit: 10000 },
+      tags: { used: 0, limit: 100 },
+      tokens: { used: 10, limit: 10 },
+    });
   render(<AccountSettings {...accountProps} />);
   expect(api.accountLimits).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Account limits' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t load your account limits.');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    "We couldn't load your account limits.",
+  );
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   const region = screen.getByRole('region', { name: 'Account limits settings' });
   expect(await within(region).findAllByRole('meter')).toHaveLength(4);
   expect(screen.getByRole('meter', { name: 'Tasks' })).toHaveAttribute('aria-valuenow', '6280');
   expect(screen.getByRole('meter', { name: 'Tasks' })).toHaveAttribute('aria-valuemax', '10000');
   expect(screen.getByRole('meter', { name: 'Tags' })).toHaveAttribute('aria-valuenow', '0');
-  expect(screen.getByRole('meter', { name: 'Personal access tokens' }).closest('li')).toHaveClass('at-limit');
+  expect(screen.getByRole('meter', { name: 'Personal access tokens' }).closest('li')).toHaveClass(
+    'at-limit',
+  );
   expect(within(region).queryByRole('link')).not.toBeInTheDocument();
 });
 
@@ -912,20 +922,27 @@ it('requires verification only while a token edit expands access', async () => {
   expect(api.editToken).not.toHaveBeenCalled();
 });
 
-it.each(['pending', 'unknown'] as const)('signs out with a warning for %s deletion', async (status) => {
-  const user = userEvent.setup();
-  const reference = '8860d6d1-fb33-422a-b777-4fb5f2170bd3';
-  vi.mocked(api.deleteAccount).mockResolvedValueOnce({ status, reference });
-  render(<AccountSettings {...accountProps} />);
-  await user.click(screen.getByRole('button', { name: 'Data' }));
-  await user.click(screen.getByRole('button', { name: 'Delete account' }));
-  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'private' } });
-  fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), { target: { value: 'DELETE' } });
-  await user.click(screen.getByRole('button', { name: 'Permanently delete account' }));
-  expect(accountProps.onSignedOutConfirmation).toHaveBeenCalledExactlyOnceWith(
-    expect.stringMatching(status === 'pending' ? /in progress.*8860d6d1/ : /Do not resubmit.*8860d6d1/),
-    'warning',
-  );
-  expect(keycloak.clearToken).toHaveBeenCalledOnce();
-  expect(screen.getByLabelText('Current password')).toHaveValue('');
-});
+it.each(['pending', 'unknown'] as const)(
+  'signs out with a warning for %s deletion',
+  async (status) => {
+    const user = userEvent.setup();
+    const reference = '8860d6d1-fb33-422a-b777-4fb5f2170bd3';
+    vi.mocked(api.deleteAccount).mockResolvedValueOnce({ status, reference });
+    render(<AccountSettings {...accountProps} />);
+    await user.click(screen.getByRole('button', { name: 'Data' }));
+    await user.click(screen.getByRole('button', { name: 'Delete account' }));
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'private' } });
+    fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), {
+      target: { value: 'DELETE' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Permanently delete account' }));
+    expect(accountProps.onSignedOutConfirmation).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(
+        status === 'pending' ? /in progress.*8860d6d1/ : /Do not resubmit.*8860d6d1/,
+      ),
+      'warning',
+    );
+    expect(keycloak.clearToken).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText('Current password')).toHaveValue('');
+  },
+);

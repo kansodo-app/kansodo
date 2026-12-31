@@ -4,55 +4,41 @@ A task manager built with React, FastAPI, PostgreSQL, and Keycloak.
 
 ## Quick start
 
-Start Docker Engine and install Docker Compose v2 and [just](https://just.systems/).
-Run commands from the project root.
+You'll need Docker Engine, Docker Compose v2, [just](https://just.systems/),
+and OpenSSL. Start Docker and run commands from the repository root.
 
-1. Create `dev/.env` if you don't already have one.
+1. Create `dev/.env` if it doesn't exist.
 
    ```bash
    (umask 077 && cp -n dev/.env.example dev/.env)
    ```
-2. Run `openssl rand -hex 32` separately for each of the three passwords and
-   `KANSODO_REMINDER_CLIENT_SECRET`. Fill in the four values in `dev/.env`.
-3. Start the stack with `just dev-setup`. This also enables Mailpit and
-   exports the development CA certificate.
+
+2. Fill in the seven blank values under **Credentials** in `dev/.env`.
+   Run `openssl rand -hex 32` separately for each password and secret.
+3. Run `just dev-setup` to start the stack, route local email to Mailpit,
+   and export the development CA certificate.
 4. Trust `dev/certs/kansodo-local-ca.crt` on the device running your browser.
-   Open [Kansodo](https://localhost:5173), select **Create your account**, and
-   follow the verification link in [Mailpit](http://localhost:8025).
+5. Open [Kansodo](https://localhost:5173), select **Create your account**,
+   and follow the verification link in [Mailpit](http://localhost:8025).
 
-## Access from another device
-
-Keep the localhost settings in `dev/.env`. On your computer, replace `user@host`
-with the Docker host's SSH destination and leave this command running.
-
-```bash
-ssh -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:5173:127.0.0.1:5173 \
-  -L 127.0.0.1:8080:127.0.0.1:8080 \
-  -L 127.0.0.1:8025:127.0.0.1:8025 \
-  -L 127.0.0.1:8000:127.0.0.1:8000 user@host
-```
-
-Trust the Docker host's development CA certificate on your computer.
-Use the same local links for [Kansodo](https://localhost:5173),
-[Keycloak](https://localhost:8080/admin/), [Mailpit](http://localhost:8025),
-and [API documentation](https://localhost:8000/redoc).
+The [API reference](https://localhost:8000/redoc) and
+[Keycloak admin console](https://localhost:8080/admin/) are also available locally.
 
 ## Common commands
 
-| Command | Purpose |
-| --- | --- |
-| `just dev-up` | Rebuild after code changes |
-| `just dev-down` | Stop services and keep data and certificates |
-| `just dev-ps` | Check service health |
-| `just logs backend` | Follow logs for a service |
-| `just dev-migrate` | Apply database migrations |
-| `just` | List all commands |
+| Command             | Purpose                                       |
+| ------------------- | --------------------------------------------- |
+| `just dev-up`       | Rebuild and start services after code changes |
+| `just dev-down`     | Stop services and keep data and certificates  |
+| `just dev-ps`       | Check service health                          |
+| `just logs backend` | Follow backend logs                           |
+| `just dev-migrate`  | Apply database migrations                     |
+| `just`              | List all commands                             |
 
 ## Development
 
 Install Python 3.15+, uv, and Node.js with npm (CI uses Node.js 26).
-Keep PostgreSQL running for backend tests.
+Backend tests use PostgreSQL from the development stack.
 
 ```bash
 uv sync --locked --project backend
@@ -62,25 +48,53 @@ just test
 just build-frontend
 ```
 
-For browser tests, run `just dev-setup`, `just install-browsers`, then
-`just test-e2e`. Set `PLAYWRIGHT_MAILPIT_URL` if the inbox uses a different URL.
+`just lint` runs both checks below. Use `just format` to format Python and frontend files.
 
-### Worker configuration outside development
+- `just lint-python` checks Python code and formatting with Ruff.
+- `just lint-typescript` checks TypeScript and React with Oxlint and frontend formatting with Oxfmt.
 
-Run `python -m kansodo.reminder_worker` from the backend environment after
-`alembic upgrade head`. Use the API's database and timezone data. Configure
-the following separately from Keycloak's own verification email settings.
+For browser tests, run `just install-browsers` once, then `just test-e2e`
+against the running stack. Set `PLAYWRIGHT_MAILPIT_URL` if the inbox uses
+a different URL.
 
-| Variable | Purpose |
-| --- | --- |
-| `KANSODO_APP_URL` | Public HTTPS origin for links in email |
-| `KANSODO_KEYCLOAK_INTERNAL_URL` | Private Keycloak base URL, over a protected connection |
-| `KANSODO_REMINDER_CLIENT_SECRET` | Random shared credential for Keycloak and the worker. Generate with `openssl rand -hex 32` and store as a secret. |
-| `KANSODO_SMTP_HOST`, `KANSODO_SMTP_PORT` | SMTP relay and port (default 587) |
-| `KANSODO_SMTP_FROM` | Verified sender address |
-| `KANSODO_SMTP_USER`, `KANSODO_SMTP_PASSWORD` | Credentials for an authenticated relay. STARTTLS is enabled by default. |
+## Access from another device
 
-Keep `/realms/kansodo/kansodo-account/reminder-recipient` off public ingress.
-The worker looks up the current verified address at each send. It never uses
-a pending address, persists an email address in the queue, or needs a user's
-session. Rotate the shared credential on the worker and Keycloak together.
+Keep the localhost defaults in `dev/.env`. On the device running your browser,
+replace `user@host` with the Docker host's SSH destination and leave the tunnel open.
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:5173:127.0.0.1:5173 \
+  -L 127.0.0.1:8080:127.0.0.1:8080 \
+  -L 127.0.0.1:8025:127.0.0.1:8025 \
+  -L 127.0.0.1:8000:127.0.0.1:8000 user@host
+```
+
+Copy `dev/certs/kansodo-local-ca.crt` from the Docker host to that device,
+trust it, and use the [quick start](#quick-start) links.
+
+## Reminder worker outside development
+
+Use the same database and timezone data as the API. Configure reminder email
+separately from Keycloak's verification email.
+
+| Variable                                     | Purpose                                               |
+| -------------------------------------------- | ----------------------------------------------------- |
+| `KANSODO_APP_URL`                            | Public HTTPS origin for email links                   |
+| `KANSODO_KEYCLOAK_INTERNAL_URL`              | Private Keycloak base URL over a protected connection |
+| `KANSODO_REMINDER_CLIENT_SECRET`             | Secret shared by Keycloak and the worker              |
+| `KANSODO_SMTP_HOST`, `KANSODO_SMTP_PORT`     | SMTP relay and port (default 587)                     |
+| `KANSODO_SMTP_FROM`                          | Verified sender address                               |
+| `KANSODO_SMTP_USER`, `KANSODO_SMTP_PASSWORD` | Relay credentials. Authentication requires STARTTLS.  |
+
+Generate the shared secret with `openssl rand -hex 32` and rotate it on both
+services together. Keep `/realms/kansodo/kansodo-account/reminder-recipient`
+private. The worker looks up the verified address at send time. It needs no
+user session and stores no email addresses in the queue.
+
+Activate the backend environment, then run these commands from the repository root.
+
+```bash
+alembic -c backend/alembic.ini upgrade head
+python -m kansodo.reminder_worker
+```

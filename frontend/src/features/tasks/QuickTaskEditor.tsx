@@ -41,7 +41,7 @@ export default function QuickTaskEditor({
   );
   const { busy, modalProps, submitAction } = useModalAction(
     onClose,
-    `We couldn’t update this ${fieldLabels[field]}.`,
+    `We couldn't update this ${fieldLabels[field]}.`,
   );
 
   const changes: Partial<TodoInput> = {};

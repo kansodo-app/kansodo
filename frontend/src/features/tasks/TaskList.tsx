@@ -18,7 +18,7 @@ interface TaskListProps extends PaginationProps, TaskRowControls {
 
 const emptyStates = {
   failed: {
-    title: 'We couldn’t load your tasks.',
+    title: "We couldn't load your tasks.",
     message: 'Check your connection and try again.',
   },
   filtered: {
@@ -43,7 +43,7 @@ const emptyStates = {
   },
   all: {
     title: 'A little breathing room.',
-    message: 'You’re all caught up. Make room for what’s next.',
+    message: "You're all caught up. Make room for what's next.",
   },
   first: {
     title: 'Good things start with a small step.',

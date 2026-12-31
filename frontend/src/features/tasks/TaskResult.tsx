@@ -22,7 +22,8 @@ export function useTaskOpener(onEdit: (task: Todo) => void) {
       const task = await api.task(id, controller.signal);
       if (!controller.signal.aborted) onEdit(task);
     } catch (err) {
-      if (!controller.signal.aborted) setError(loadErrorMessage(err, 'We couldn’t open your task.'));
+      if (!controller.signal.aborted)
+        setError(loadErrorMessage(err, "We couldn't open your task."));
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setBusy(false);

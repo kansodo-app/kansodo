@@ -17,7 +17,7 @@ def validate_reminder(due, due_time, reminder):
     if not due:
         raise HTTPException(422, "Choose a due date for this reminder.")
     if isinstance(reminder, int) != (due_time is not None):
-        raise HTTPException(422, "Choose a reminder that matches the task’s due time.")
+        raise HTTPException(422, "Choose a reminder that matches the task's due time.")
 
 
 def local_instant(day, clock, zone):

@@ -1,5 +1,3 @@
-"""Run the live identity suites against the image loaded by Docker build (keycloak)."""
-
 import os
 import secrets
 import subprocess

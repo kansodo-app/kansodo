@@ -90,9 +90,7 @@ export default function SearchSelect({
             }
           }}
         />
-        {!open && (
-          <span className="field-value" aria-hidden="true" data-value={selectedLabel} />
-        )}
+        {!open && <span className="field-value" aria-hidden="true" data-value={selectedLabel} />}
         <button
           type="button"
           className="search-select-toggle"

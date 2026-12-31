@@ -92,11 +92,17 @@ describe('analytics', () => {
     );
     expect(buckets).toHaveLength(10);
     expect(buckets[0]).toEqual({
-      start: '2026-03-01', end: '2026-03-31', created: 15, completed: 4,
+      start: '2026-03-01',
+      end: '2026-03-31',
+      created: 15,
+      completed: 4,
     });
     expect(buckets.slice(1, -1).every((b) => b.created === 0 && b.completed === 0)).toBe(true);
     expect(buckets.at(-1)).toEqual({
-      start: '2026-12-01', end: '2026-12-31', created: 0, completed: 2,
+      start: '2026-12-01',
+      end: '2026-12-31',
+      created: 0,
+      completed: 2,
     });
   });
   it('keeps activity within the selected dates and handles a partial last bucket', () => {
@@ -161,10 +167,21 @@ describe('analytics', () => {
     ];
     const load = workload(tasks, week.end, 'monday', []);
     expect(load.deadlines.map((g) => g.tasks)).toEqual([
-      [tasks[1]], [tasks[2]], [], [tasks[3]], [], [sample],
+      [tasks[1]],
+      [tasks[2]],
+      [],
+      [tasks[3]],
+      [],
+      [sample],
     ]);
     expect(load.schedule.map((day) => day.tasks)).toEqual([
-      [tasks[2]], [tasks[3]], [], [], [], [], [],
+      [tasks[2]],
+      [tasks[3]],
+      [],
+      [],
+      [],
+      [],
+      [],
     ]);
     expect(load.completed).toHaveLength(1);
     expect(load.lateDays).toBe(6);
@@ -172,7 +189,11 @@ describe('analytics', () => {
     expect(load.ages[2].tasks).toHaveLength(4);
   });
   it('includes projected repeats only in the seven-day schedule', () => {
-    const repeat = { workspace_id: sample.workspace_id, priority: sample.priority, due_date: week.end };
+    const repeat = {
+      workspace_id: sample.workspace_id,
+      priority: sample.priority,
+      due_date: week.end,
+    };
     const load = workload([sample], week.end, 'monday', [], [repeat]);
     expect(load.schedule[0].tasks).toEqual([repeat]);
     expect(load.open).toEqual([sample]);

@@ -31,7 +31,7 @@ function renderTagSettings(error = false) {
 
 it('shows an inline error without a retry button when tags fail to load', () => {
   renderTagSettings(true);
-  expect(screen.getByRole('alert')).toHaveTextContent('We couldn’t load tags.');
+  expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load tags.");
   expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
 });
 
@@ -79,10 +79,14 @@ it('cancels stale tag searches and loads only settled terms, pages and clears', 
   const search = (value: string) => fireEvent.change(input, { target: { value } });
   for (const term of ['r', 're', 'rea', 'read']) {
     search(term);
-    await act(async () => { vi.advanceTimersByTime(60); });
+    await act(async () => {
+      vi.advanceTimersByTime(60);
+    });
   }
   expect(requests.mock.calls[0][3].aborted).toBe(true);
-  await act(async () => { vi.advanceTimersByTime(250); });
+  await act(async () => {
+    vi.advanceTimersByTime(250);
+  });
   expect(requests.mock.calls.map(([, , term]) => term)).toEqual(['', 'read']);
   fireEvent.click(screen.getByLabelText('Next'));
   expect(requests.mock.lastCall?.slice(1, 3)).toEqual([2, 'read']);
@@ -90,6 +94,8 @@ it('cancels stale tag searches and loads only settled terms, pages and clears', 
   expect(requests.mock.lastCall?.slice(1, 3)).toEqual([1, '']);
   search('discard');
   fireEvent.click(screen.getByLabelText('Close dialog'));
-  await act(async () => { vi.advanceTimersByTime(250); });
+  await act(async () => {
+    vi.advanceTimersByTime(250);
+  });
   expect(requests).toHaveBeenCalledTimes(4);
 });

@@ -1,5 +1,3 @@
-"""Generate documentation and runnable examples from the public contract."""
-
 import json
 from pathlib import Path
 from textwrap import indent
@@ -52,11 +50,11 @@ UNAVAILABLE = (
     "Service unavailable. Retry reads with backoff. Check whether a write succeeded before repeating it.",
 )
 WORKSPACE_MISSING = (
-    "We couldn’t find your workspace.",
+    "We couldn't find your workspace.",
     "List workspaces with this token and choose an accessible workspace ID.",
 )
 TASK_MISSING = (
-    "We couldn’t find your task.",
+    "We couldn't find your task.",
     "Check the task ID and workspace scope.",
 )
 TASK_EDIT_MISSING = (
@@ -67,13 +65,13 @@ TASK_EDIT_MISSING = (
 REMINDER_ERRORS = [
     ("Choose a due date for this reminder.", "A reminder requires a due date."),
     (
-        "Choose a reminder that matches the task’s due time.",
+        "Choose a reminder that matches the task's due time.",
         "Use minutes for a timed task or `days_before` and `time` for an all-day task. "
         "Set `reminder` to `null` to clear it.",
     ),
 ]
 TAG_MISSING = (
-    "We couldn’t find this tag.",
+    "We couldn't find this tag.",
     "List tags with this token and check the tag ID.",
 )
 STALE_TASK = (
@@ -169,7 +167,7 @@ OPERATION_ERRORS = {
         404: [WORKSPACE_MISSING],
         409: [
             (
-                "You can’t delete your personal workspace.",
+                "You can't delete your personal workspace.",
                 "You cannot delete your Personal workspace. Choose another workspace.",
             )
         ],
@@ -360,18 +358,18 @@ def permission_matrix(paths):
 QUERY_DESCRIPTIONS = {
     "page": "Page number, starting at 1.",
     "query": "Search for a case-insensitive substring in the title or description.",
-    "workspace_id": "Restrict the lookup to the task’s current workspace.",
+    "workspace_id": "Restrict the lookup to the task's current workspace.",
     "expected_updated_at": (
         "URL-encode the latest `updated_at` value. On HTTP 409, fetch the task and review "
         "the changes before retrying."
     ),
     "task_type": "Select one-time tasks or recurring occurrences. Omit to include both.",
-    "priority": "Filter by the task’s current priority. Deleted tasks retain their last priority.",
+    "priority": "Filter by the task's current priority. Deleted tasks retain their last priority.",
     "status": "Filter by current completion status. Only `all` includes deleted tasks.",
-    "series_id": "Limit results to the series identified by this task’s `series_id`.",
+    "series_id": "Limit results to the series identified by this task's `series_id`.",
 }
 ACTIVITY_WORKSPACE = (
-    "Limit results to one workspace. History follows the task’s current workspace "
+    "Limit results to one workspace. History follows the task's current workspace "
     "or its last workspace if deleted. Omit for all accessible workspaces."
 )
 PARAMETER_DESCRIPTIONS = {
@@ -404,15 +402,15 @@ PARAMETER_DESCRIPTIONS = {
         "Sort newest first, earliest due first (undated last) or highest priority first."
     ),
     ("list_todos", "today"): (
-        "Override the account’s local date for views, date filters and counts. "
+        "Override the account's local date for views, date filters and counts. "
         "Timed deadlines still use the current clock."
     ),
     ("update_todo", "workspace_id"): (
-        "Check the task’s current workspace. To move the task, put the destination "
+        "Check the task's current workspace. To move the task, put the destination "
         "`workspace_id` in the request body."
     ),
     ("skip_occurrence", "scheduled_date"): (
-        "Use the active occurrence’s `scheduled_date`, even if its due date has changed."
+        "Use the active occurrence's `scheduled_date`, even if its due date has changed."
     ),
     ("delete_workspace", "destination_workspace_id"): (
         "Move tasks to a different workspace. Omit to move them to Personal."

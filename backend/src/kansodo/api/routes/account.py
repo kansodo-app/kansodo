@@ -328,7 +328,7 @@ def delete_account(
                 status_code=503,
                 content={
                     "reference": reference,
-                    "detail": "We couldn’t confirm whether deletion was authorized. Do not resubmit.",
+                    "detail": "We couldn't confirm whether deletion was authorized. Do not resubmit.",
                 },
             )
     return JSONResponse(status_code=202, content={"reference": reference})

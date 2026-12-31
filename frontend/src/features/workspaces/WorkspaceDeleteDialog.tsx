@@ -22,7 +22,7 @@ export default function WorkspaceDeleteDialog({
   );
   const { busy, modalProps, submitAction } = useModalAction(
     onClose,
-    'We couldn’t delete your workspace.',
+    "We couldn't delete your workspace.",
   );
 
   function submit() {

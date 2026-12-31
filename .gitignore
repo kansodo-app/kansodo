@@ -1,12 +1,15 @@
 # Python-generated files
 __pycache__/
-*.py[oc]
+*.py[cod]
 build/
 dist/
 wheels/
 *.egg-info
+
+# Keycloak provider build output
 *.class
 /keycloak/account-provider/classes/
+/keycloak/account-provider/test-classes/
 /keycloak/account-provider/*.jar
 
 # Virtual environments
@@ -15,11 +18,19 @@ wheels/
 # Local configuration
 .env
 .env.*
+*.env
 !.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
 /dev/certs/
 
 # Frontend and test output
 node_modules/
+.vite/
+.vite-temp/
 *.tsbuildinfo
 coverage/
 .pytest_cache/
@@ -29,6 +40,7 @@ coverage/
 .coverage.*
 htmlcov/
 .playwright/
+/frontend/playwright/.auth/
 test-results/
 playwright-report/
 blob-report/
@@ -40,5 +52,8 @@ blob-report/
 
 # Local logs and operating system metadata
 *.log
+*.swp
+*.swo
+*~
 .DS_Store
 Thumbs.db

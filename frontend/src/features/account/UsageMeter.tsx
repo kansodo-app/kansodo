@@ -17,7 +17,9 @@ export default function UsageMeter({
     <>
       <div className="limit-heading">
         <strong>{label}</strong>
-        <span><strong>{count}</strong> of {maximum}</span>
+        <span>
+          <strong>{count}</strong> of {maximum}
+        </span>
       </div>
       <div
         className="limit-track"

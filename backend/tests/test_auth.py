@@ -155,7 +155,7 @@ def test_identity_provider_failure_returns_service_unavailable(client, app, head
     response = client.get("/api/todos", headers=headers)
     assert response.status_code == 503
     assert response.json() == {
-        "detail": "We couldn’t connect to the sign-in service. Please try again."
+        "detail": "We couldn't connect to the sign-in service. Please try again."
     }
     assert response.headers["cache-control"] == "no-store"
     assert "www-authenticate" not in response.headers

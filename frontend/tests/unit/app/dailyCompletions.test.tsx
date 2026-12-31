@@ -27,7 +27,7 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
       ],
     });
   vi.mocked(api.task)
-    .mockRejectedValueOnce(new Error('We couldn’t find your task.'))
+    .mockRejectedValueOnce(new Error("We couldn't find your task."))
     .mockResolvedValue(done);
   render(<App />);
   const range = screen.getByLabelText('Date range');
@@ -67,7 +67,7 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
   fireEvent.click(screen.getByRole('button', { name: /Feb 29, 2024/ }));
   const failedDialog = within(screen.getByRole('dialog'));
   const loadError = await failedDialog.findByRole('alert');
-  expect(loadError).toHaveTextContent('We couldn’t load your completed tasks');
+  expect(loadError).toHaveTextContent("We couldn't load your completed tasks");
   expect(failedDialog.getByText('Feb 29, 2024 · UTC')).toAppearBefore(loadError);
   expect(failedDialog.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   fireEvent.click(failedDialog.getByRole('button', { name: 'Dismiss error' }));
@@ -80,7 +80,7 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
   fireEvent.click(dialog.getByLabelText('Next'));
   fireEvent.click(await dialog.findByText(done.title));
   const taskError = await dialog.findByRole('alert');
-  expect(taskError.textContent).toBe('We couldn’t find your task.');
+  expect(taskError.textContent).toBe("We couldn't find your task.");
   expect(dialog.getByText('26 completions')).toAppearBefore(taskError);
   expect(taskError).toAppearBefore(dialog.getByText(done.title));
   expect(dialog.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();

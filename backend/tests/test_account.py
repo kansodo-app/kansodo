@@ -109,7 +109,7 @@ def test_profile_patch_forwards_only_supplied_names(
         (400, {"detail": "Use at least 12 characters for your password."}, "at least 12"),
         (429, {"detail": "Too many attempts. Please wait."}, "Too many attempts"),
         (401, {"detail": "private token details"}, "session has expired"),
-        (403, {"detail": "private role details"}, "couldn’t update your account"),
+        (403, {"detail": "private role details"}, "couldn't update your account"),
         (409, {"detail": "That email address is already in use."}, "already in use"),
         (500, {"detail": "private upstream details"}, "temporarily unavailable"),
     ],
@@ -145,7 +145,7 @@ def test_unusable_identity_errors_preserve_only_safe_retry_guidance(
     with pytest.raises(HTTPException) as error:
         account.read("private-token")
     assert error.value.status_code == status
-    assert error.value.detail == "We couldn’t update your account."
+    assert error.value.detail == "We couldn't update your account."
     assert error.value.headers == ({"Retry-After": "60"} if status == 429 else None)
 
 
@@ -159,7 +159,7 @@ def test_identity_timeouts_are_safe_and_writes_are_not_retried(account, error, c
             "private-token", PasswordChange(current_password="old", new_password="new")
         )
     assert failure.value.status_code == 503
-    assert failure.value.detail == "We couldn’t reach your account. Please try again."
+    assert failure.value.detail == "We couldn't reach your account. Please try again."
     upstream.assert_called_once()
     assert upstream.call_args.args[0].method == "POST"
 
@@ -171,7 +171,7 @@ def test_identity_provider_outage_does_not_expose_request_details(
     with pytest.raises(HTTPException) as error:
         account.sign_out_sessions("private-token", "private-session")
     assert error.value.status_code == 503
-    assert error.value.detail == "We couldn’t reach your account. Please try again."
+    assert error.value.detail == "We couldn't reach your account. Please try again."
     assert "Account service failure on DELETE sessions (ConnectError)" in caplog.text
     assert "private" not in caplog.text
     assert "secret" not in caplog.text

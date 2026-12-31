@@ -170,7 +170,9 @@ export function FilterButton({
         ref={trigger}
         className="filter-trigger"
         aria-label="Filters"
-        aria-description={count ? `${count} active ${count === 1 ? 'filter' : 'filters'}` : undefined}
+        aria-description={
+          count ? `${count} active ${count === 1 ? 'filter' : 'filters'}` : undefined
+        }
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => {

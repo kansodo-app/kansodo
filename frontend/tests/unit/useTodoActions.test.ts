@@ -154,7 +154,7 @@ it.each(['toggle', 'duplicate'] as const)(
       await result.current[action](todo);
     });
     expect(onError).toHaveBeenLastCalledWith(
-      action === 'toggle' ? 'We couldn’t update your task.' : 'We couldn’t duplicate your task.',
+      action === 'toggle' ? "We couldn't update your task." : "We couldn't duplicate your task.",
     );
     expect(result.current.pending).toEqual([]);
   },

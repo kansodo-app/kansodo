@@ -132,7 +132,7 @@ export default function TaskEditor({
   const anchor = keepSchedule ? todo.anchor_day! : Number(due.slice(-2));
   const { busy, modalProps, resetFeedback, submitAction } = useModalAction(
     onClose,
-    'We couldn’t save your task.',
+    "We couldn't save your task.",
   );
 
   const draft = {
@@ -201,7 +201,7 @@ export default function TaskEditor({
                   ? todo.resume_on
                     ? 'Resumes on ' + formatDate(todo.resume_on, preferences.date_format)
                     : 'Paused until you resume.'
-                  : 'You can find this series in My tasks while it’s paused.'}
+                  : "You can find this series in My tasks while it's paused."}
               </div>
               {!todo.paused && (
                 <>

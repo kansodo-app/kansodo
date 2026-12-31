@@ -370,7 +370,7 @@ def test_failed_delivery_keeps_the_account_unchanged_and_spends_no_allowance(ema
     try:
         response = send(account)
         assert response.status_code == 503
-        assert "couldn’t send" in response.json()["detail"]
+        assert "couldn't send" in response.json()["detail"]
         assert state(account)["email"] == account.old_email
         assert not state(account).get("attributes")
     finally:

@@ -13,7 +13,10 @@ async function checkSchedule(page: Page, ...expected: string[]) {
   await preview.getByRole('button', { name: 'Edit schedule' }).click();
 }
 
-test('a monthly series keeps its anchor across completion, skip and stop', async ({ page, register }) => {
+test('a monthly series keeps its anchor across completion, skip and stop', async ({
+  page,
+  register,
+}) => {
   await register('repeat');
   await page.getByRole('button', { name: 'New task', exact: true }).click();
   await page.getByLabel('Task name').fill('Review budget');
@@ -91,9 +94,7 @@ test('advanced monthly schedules can be paused, resumed and edited', async ({ pa
   await page.reload();
   await button('Manage paused task Close books').click();
   await button('Resume now').click();
-  await expect(
-    page.getByRole('checkbox', { name: 'Mark Close books as completed' }),
-  ).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Mark Close books as completed' })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 720 });
   await button('Close books').click();
   await select('Repeat on').selectOption('dates');
@@ -151,7 +152,9 @@ test('working days and overdue defaults carry into new schedules with per-series
     const context = document.createElement('canvas').getContext('2d')!;
     context.font = style.font;
     const width = context.measureText((field as HTMLSelectElement).selectedOptions[0].text).width;
-    return width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) <= field.clientWidth;
+    return (
+      width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) <= field.clientWidth
+    );
   });
   expect(fits).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });

@@ -1,5 +1,3 @@
-"""Explicit v1 allowlist. The web app and v1 share handlers, never credentials."""
-
 from datetime import date
 from ipaddress import ip_address, ip_network
 from pathlib import Path

@@ -170,7 +170,7 @@ export default function SchedulePreview({
       },
       () => {
         if (!controller.signal.aborted)
-          setError('We couldn’t load this schedule. Check the repeat settings and try again.');
+          setError("We couldn't load this schedule. Check the repeat settings and try again.");
       },
     );
     return () => controller.abort();

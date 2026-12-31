@@ -165,7 +165,7 @@ it.each(['create', 'edit', 'edit-completed'] as const)(
 it('keeps the chosen workspace and task draft when saving fails', async () => {
   const user = userEvent.setup();
   vi.mocked(api.workspaces).mockResolvedValue([personalWorkspace, workWorkspace]);
-  vi.mocked(api.update).mockRejectedValueOnce(new Error('We couldn’t save your task.'));
+  vi.mocked(api.update).mockRejectedValueOnce(new Error("We couldn't save your task."));
   await renderTaskList();
   await user.click(screen.getByRole('button', { name: `Edit ${task.title}` }));
   const title = screen.getByLabelText('Task name');
@@ -173,7 +173,7 @@ it('keeps the chosen workspace and task draft when saving fails', async () => {
   await user.type(title, 'Draft report');
   await user.selectOptions(screen.getByRole('combobox', { name: 'Workspace' }), 'work');
   await user.click(screen.getByRole('button', { name: 'Save changes' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t save your task.');
+  expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save your task.");
   expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue('work');
   expect(screen.getByLabelText('Task name')).toHaveValue('Draft report');
   expect(api.update).toHaveBeenCalledExactlyOnceWith(

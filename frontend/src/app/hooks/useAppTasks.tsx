@@ -190,7 +190,7 @@ export function useAppTasks({
       // Undo can change multiple rows, including a recurring task's successor.
       clearResults();
     } catch (err) {
-      setError(actionError(err, 'We couldn’t undo this action.'));
+      setError(actionError(err, "We couldn't undo this action."));
     }
     refreshAccount();
     refreshTaskData();
@@ -260,7 +260,11 @@ export function useAppTasks({
     quickEdit,
     onQuickEdit: setQuickEdit,
     onClearReminder: (todo) =>
-      perform(todo, () => saveQuickEdit(todo, { reminder: null }), 'We couldn’t clear this reminder.'),
+      perform(
+        todo,
+        () => saveQuickEdit(todo, { reminder: null }),
+        "We couldn't clear this reminder.",
+      ),
     onDelete: setDeleting,
   };
   const taskDialogs = (

@@ -96,7 +96,7 @@ it('recovers on filter changes and keeps only matching data when a refresh fails
   const loadError = screen.getByRole('alert');
   const heading = screen.getByRole('heading', { name: 'Analytics' });
   expect(loadError.textContent).toBe(
-    'We couldn’t load your analytics. Check your connection and try again.',
+    "We couldn't load your analytics. Check your connection and try again.",
   );
   expect(loadError).toHaveClass('error-banner');
   expect(loadError).toAppearBefore(heading);
@@ -110,7 +110,7 @@ it('recovers on filter changes and keeps only matching data when a refresh fails
   vi.mocked(api.analytics).mockRejectedValueOnce(new Error(connectionError));
   await act(async () => fireEvent.focus(window));
   const refreshError = screen.getByRole('alert');
-  expect(refreshError).toHaveTextContent('You’re seeing the last successful report');
+  expect(refreshError).toHaveTextContent("You're seeing the last successful report");
   expect(refreshError).toHaveClass('warning-banner');
   expect(refreshError).toAppearBefore(heading);
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss warning' }));
@@ -121,7 +121,7 @@ it('recovers on filter changes and keeps only matching data when a refresh fails
     fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'high' } });
   });
   expect(screen.getByRole('alert').textContent).toBe(
-    'We couldn’t load your analytics. Check your connection and try again.',
+    "We couldn't load your analytics. Check your connection and try again.",
   );
   expect(screen.queryByRole('heading', { name: 'Task activity' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'completed' } });

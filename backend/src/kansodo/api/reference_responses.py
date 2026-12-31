@@ -1,5 +1,3 @@
-"""Public response shapes for handlers that build dictionaries dynamically."""
-
 from datetime import date, datetime
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
@@ -127,7 +125,7 @@ class Health(TypedDict):
     status: Literal["ok"]
 
 
-# Keep documentation independent of the handlers’ existing JSON serialization.
+# Keep documentation independent of the handlers' existing JSON serialization.
 RESPONSES = {
     "schedule": Schedule,
     "tagged_tasks": TaggedTasks,

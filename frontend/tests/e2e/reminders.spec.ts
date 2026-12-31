@@ -81,7 +81,10 @@ test('email reminders respect privacy and require confirmation to snooze or comp
       }),
     );
   const beforeClear = await positions();
-  await expect(button('Clear email reminder for Submit expense report')).toHaveAttribute('title', 'Clear email reminder');
+  await expect(button('Clear email reminder for Submit expense report')).toHaveAttribute(
+    'title',
+    'Clear email reminder',
+  );
   await button('Clear email reminder for Submit expense report').click();
   await expect(page.locator('.reminder-badge')).toHaveCount(0);
   await expect(button('Clear email reminder for Submit expense report')).toHaveCount(0);

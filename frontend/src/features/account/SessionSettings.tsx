@@ -29,7 +29,7 @@ export default function SessionSettings({
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setSessions('failed');
-        setError(loadErrorMessage(err, 'We couldn’t load your sessions.'));
+        setError(loadErrorMessage(err, "We couldn't load your sessions."));
       });
     return () => controller.abort();
   }, [version, setError]);
@@ -39,13 +39,15 @@ export default function SessionSettings({
       async () => {
         await api.signOutSessions(id);
         setSessions((items) =>
-          Array.isArray(items) ? items.filter((item) => (id ? item.id !== id : item.current)) : items,
+          Array.isArray(items)
+            ? items.filter((item) => (id ? item.id !== id : item.current))
+            : items,
         );
       },
       id ? 'Session signed out.' : 'Other sessions signed out.',
       id
-        ? 'We couldn’t sign you out of this session.'
-        : 'We couldn’t sign you out of your other sessions.',
+        ? "We couldn't sign you out of this session."
+        : "We couldn't sign you out of your other sessions.",
     );
   }
 

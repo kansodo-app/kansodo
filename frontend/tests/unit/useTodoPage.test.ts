@@ -83,33 +83,36 @@ const successor = {
 it.each([
   { action: 'refresh', initial: todo, stale: [], items: [] },
   { action: 'skip', initial: occurrence, stale: [occurrence.id], items: [successor] },
-])('retries a failed $action and replaces stale rows', async ({ action, initial, stale, items }) => {
-  const retry = deferred<TodoPage>();
-  vi.mocked(api.list)
-    .mockResolvedValueOnce({ ...emptyPage, items: [initial], total: 1 })
-    .mockRejectedValueOnce(new Error('Offline'))
-    .mockReturnValueOnce(retry.promise);
-  const { result } = mount();
-  await act(async () => {});
-  expect(result.current.todos).toEqual([initial]);
-  await act(async () => {
-    result.current.refresh(action === 'skip' ? initial.id : undefined);
-  });
-  expect(result.current.loadFailed).toBe(true);
-  expect(result.current.loading).toBe(false);
-  expect(result.current.todos).toEqual([initial]);
-  expect(result.current.staleIds).toEqual(stale);
+])(
+  'retries a failed $action and replaces stale rows',
+  async ({ action, initial, stale, items }) => {
+    const retry = deferred<TodoPage>();
+    vi.mocked(api.list)
+      .mockResolvedValueOnce({ ...emptyPage, items: [initial], total: 1 })
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockReturnValueOnce(retry.promise);
+    const { result } = mount();
+    await act(async () => {});
+    expect(result.current.todos).toEqual([initial]);
+    await act(async () => {
+      result.current.refresh(action === 'skip' ? initial.id : undefined);
+    });
+    expect(result.current.loadFailed).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.todos).toEqual([initial]);
+    expect(result.current.staleIds).toEqual(stale);
 
-  act(() => result.current.refresh());
-  expect(result.current.loading).toBe(true);
-  expect(result.current.loadFailed).toBe(false);
-  expect(result.current.staleIds).toEqual(stale);
-  await act(async () => retry.resolve({ ...emptyPage, items, total: items.length }));
-  expect(result.current.loading).toBe(false);
-  expect(result.current.todos).toEqual(items);
-  expect(result.current.staleIds).toEqual([]);
-  expect(result.current.loadFailed).toBe(false);
-});
+    act(() => result.current.refresh());
+    expect(result.current.loading).toBe(true);
+    expect(result.current.loadFailed).toBe(false);
+    expect(result.current.staleIds).toEqual(stale);
+    await act(async () => retry.resolve({ ...emptyPage, items, total: items.length }));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.todos).toEqual(items);
+    expect(result.current.staleIds).toEqual([]);
+    expect(result.current.loadFailed).toBe(false);
+  },
+);
 
 it('clears search immediately, cancels the pending search, and resets pagination', async () => {
   vi.mocked(api.list).mockResolvedValue({ ...emptyPage, total: 60 });
@@ -237,7 +240,12 @@ it('ignores a late refresh from another workspace, including its counts and dead
   const work = { ...todo, workspace_id: 'work', id: 'report' };
   const counts = { ...emptyPage.counts, active: 1, all: 1 };
   vi.mocked(api.list)
-    .mockResolvedValueOnce({ ...emptyPage, items: [todo], total: 1, counts: { ...counts, due_today: 1 } })
+    .mockResolvedValueOnce({
+      ...emptyPage,
+      items: [todo],
+      total: 1,
+      counts: { ...counts, due_today: 1 },
+    })
     .mockReturnValueOnce(refresh.promise)
     .mockResolvedValueOnce({ ...emptyPage, items: [work], total: 1, counts });
   const { result, rerender } = mount();

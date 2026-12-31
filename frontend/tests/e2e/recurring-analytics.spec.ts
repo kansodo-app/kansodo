@@ -10,7 +10,10 @@ test('daily completion targets stay large and reachable across mobile date range
   await page.goto('/analytics');
   const range = page.getByLabel('Date range');
   const days = page.locator('.heat-column button');
-  for (const [value, count] of [['month', 30], ['quarter', 90]] as const) {
+  for (const [value, count] of [
+    ['month', 30],
+    ['quarter', 90],
+  ] as const) {
     await range.selectOption(value);
     await expect(days).toHaveCount(count);
     const size = (await days.last().boundingBox())!;
@@ -103,9 +106,7 @@ test('analytics separates manual creation, recurrence outcomes and projected wor
     expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await expect(recurring).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    375,
-  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await button('Reset filters').click();
   await expect(created).toHaveText('2');
 });

@@ -225,7 +225,7 @@ it('keeps tasks accessible when the browser cannot use the saved timezone', asyn
   vi.mocked(api.preferences).mockResolvedValue({ ...defaultPreferences, timezone: 'Factory' });
   await renderTaskList();
   expect(screen.getByRole('alert').textContent).toBe(
-    'We couldn’t use your saved timezone, so we’re showing times in UTC. Choose another timezone in Preferences.',
+    "We couldn't use your saved timezone, so we're showing times in UTC. Choose another timezone in Preferences.",
   );
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss warning' }));
   expect(screen.queryByRole('alert')).toBeNull();

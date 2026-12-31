@@ -43,7 +43,9 @@ export default function TagSettings({ preferences, onNotice, onEditTask }: Props
         >
           New tag
         </button>
-        <span>{tags.length} of {tagQuota} tags</span>
+        <span>
+          {tags.length} of {tagQuota} tags
+        </span>
         <label className="search-box">
           <Search size={15} />
           <input
@@ -64,7 +66,7 @@ export default function TagSettings({ preferences, onNotice, onEditTask }: Props
       </div>
       {error ? (
         <p className="account-description" role="alert">
-          We couldn’t load tags.
+          We couldn't load tags.
         </p>
       ) : matches.length ? (
         <table aria-label="Tags">
@@ -147,7 +149,7 @@ export default function TagSettings({ preferences, onNotice, onEditTask }: Props
 type DialogProps = { tag: Tag; onClose: () => void };
 function DeleteTag({ tag, onNotice, onClose }: DialogProps & Pick<Props, 'onNotice'>) {
   const { removed } = useTags();
-  const { busy, error, submitAction } = useModalAction(onClose, 'We couldn’t delete this tag.');
+  const { busy, error, submitAction } = useModalAction(onClose, "We couldn't delete this tag.");
   return (
     <Modal
       title="Delete tag?"
@@ -254,7 +256,7 @@ function TaggedList({
   const { data, error, list, pagination } = useDialogPage(
     load,
     10,
-    'We couldn’t load tasks for this tag.',
+    "We couldn't load tasks for this tag.",
   );
   return (
     <div ref={list} className="editor-fields modal-results">

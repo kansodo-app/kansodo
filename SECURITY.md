@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-[Report a vulnerability privately on GitHub](https://github.com/smehlhoff/kansodo/security/advisories/new).
+[Report a vulnerability privately on GitHub](https://github.com/kansodo-app/kansodo/security/advisories/new).
 Sign in with your GitHub account to submit a report.
 
 Please keep vulnerability details out of public issues, discussions, and pull

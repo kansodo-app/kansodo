@@ -1,7 +1,10 @@
 import { expect } from '@playwright/test';
 import { test } from './helpers/email';
 
-test('an open page refreshes its first access token without user activity', async ({ page, register }) => {
+test('an open page refreshes its first access token without user activity', async ({
+  page,
+  register,
+}) => {
   await register('session-refresh');
   await page.waitForLoadState('networkidle');
   await page.clock.install();

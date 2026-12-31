@@ -122,7 +122,7 @@ export default function AccountSettings({
       })
       .catch((err) => {
         if (!controller.signal.aborted)
-          setLoadError(loadErrorMessage(err, 'We couldn’t load your profile.'));
+          setLoadError(loadErrorMessage(err, "We couldn't load your profile."));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -136,7 +136,8 @@ export default function AccountSettings({
     setConfirmPassword('');
   }
 
-  const waitingForPreferences = (tab === 'preferences' || tab === 'reminders') && preferencesLoading;
+  const waitingForPreferences =
+    (tab === 'preferences' || tab === 'reminders') && preferencesLoading;
   // Leave initial page focus on main. On selection, Tab should enter the new form.
   useLayoutEffect(() => {
     if (previousTab.current !== tab) {
@@ -201,7 +202,7 @@ export default function AccountSettings({
         afterSave?.();
       },
       'Profile updated.',
-      'We couldn’t save your profile.',
+      "We couldn't save your profile.",
     );
   }
 
@@ -214,7 +215,7 @@ export default function AccountSettings({
         keycloak.clearToken();
       },
       '',
-      'We couldn’t change your password.',
+      "We couldn't change your password.",
     );
   }
 
@@ -236,7 +237,7 @@ export default function AccountSettings({
         afterSave?.();
       },
       afterSave ? confirmationMessage(requestedEmail) : '',
-      'We couldn’t send the confirmation email.',
+      "We couldn't send the confirmation email.",
     );
   }
 
@@ -344,10 +345,7 @@ export default function AccountSettings({
                         onDiscard={() => setNames({})}
                       />
                     )}
-                    <SubmitButton
-                      className="button primary"
-                      disabled={busy || !nameChanged}
-                    >
+                    <SubmitButton className="button primary" disabled={busy || !nameChanged}>
                       {busy && profileAction === 'name' ? 'Saving…' : 'Save changes'}
                     </SubmitButton>
                   </div>
@@ -414,7 +412,7 @@ export default function AccountSettings({
                 <ValidatedInput
                   label="Confirm new password"
                   missing="Confirm your new password."
-                  error={newPassword !== confirmPassword ? 'Your new passwords don’t match.' : ''}
+                  error={newPassword !== confirmPassword ? "Your new passwords don't match." : ''}
                   type="password"
                   autoComplete="new-password"
                   maxLength={1024}

@@ -4,11 +4,11 @@ Thanks for helping improve Kansodo!
 
 ## Report a bug or suggest a feature
 
-Search [existing issues](https://github.com/smehlhoff/kansodo/issues) first.
+Search [existing issues](https://github.com/kansodo-app/kansodo/issues) first.
 For bugs, include steps to reproduce, what you expected, and what happened.
 For feature requests, describe the problem you want to solve.
 
-[Report security vulnerabilities privately](https://github.com/smehlhoff/kansodo/security/advisories/new).
+[Report security vulnerabilities privately](https://github.com/kansodo-app/kansodo/security/advisories/new).
 
 ## Submit a change
 

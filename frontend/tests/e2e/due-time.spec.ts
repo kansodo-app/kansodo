@@ -182,7 +182,10 @@ test('due times persist across formats, edits and duplication', async ({ page, r
   await expect(deadline).toHaveText('3:30 PM');
 });
 
-test('quick deadline edits reschedule the reminder and Undo restores both', async ({ page, register }) => {
+test('quick deadline edits reschedule the reminder and Undo restores both', async ({
+  page,
+  register,
+}) => {
   await register('deadline');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('New task').click();
@@ -216,7 +219,10 @@ test('quick deadline edits reschedule the reminder and Undo restores both', asyn
   await expect(reminder).toContainText('13:30');
 });
 
-test('a stale deadline edit cannot clear a reminder saved in another tab', async ({ page, register }) => {
+test('a stale deadline edit cannot clear a reminder saved in another tab', async ({
+  page,
+  register,
+}) => {
   await register('deadline-conflict');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const date = page.getByLabel('Due date', { exact: true });
@@ -257,19 +263,21 @@ test('tasks with and without a reminder keep their columns aligned', async ({ pa
     await expect(button('Edit ' + title)).toBeVisible();
   }
   const columns = () =>
-    page.locator('.task-row').evaluateAll((rows) =>
-      rows.map((row) =>
-        ['.priority-badge', '.due-date', '[title="Edit task"]'].map(
-          (selector) => row.querySelector(selector)!.getBoundingClientRect().left,
+    page
+      .locator('.task-row')
+      .evaluateAll((rows) =>
+        rows.map((row) =>
+          ['.priority-badge', '.due-date', '[title="Edit task"]'].map(
+            (selector) => row.querySelector(selector)!.getBoundingClientRect().left,
+          ),
         ),
-      ),
-    );
+      );
   await expect(button('Clear email reminder for Email')).toHaveCount(0);
   const reminder = button('Edit reminder for Call');
   await expect(reminder).toContainText('Jan 11, 2099 09:00');
-  const lines = await reminder.locator('.reminder-badge').evaluate((badge) =>
-    badge.clientHeight / parseFloat(getComputedStyle(badge).lineHeight),
-  );
+  const lines = await reminder
+    .locator('.reminder-badge')
+    .evaluate((badge) => badge.clientHeight / parseFloat(getComputedStyle(badge).lineHeight));
   expect(lines).toBeCloseTo(1, 1);
   const before = await columns();
   expect(before[0]).toEqual(before[1]);
@@ -278,9 +286,16 @@ test('tasks with and without a reminder keep their columns aligned', async ({ pa
   expect(await columns()).toEqual(before);
 
   await page.setViewportSize({ width: 1024, height: 900 });
-  const rightInset = await page.locator('.task-row').first().evaluate((row) => {
-    const actions = row.querySelector('.task-actions')!.getBoundingClientRect();
-    return row.getBoundingClientRect().right - actions.right - parseFloat(getComputedStyle(row).paddingRight);
-  });
+  const rightInset = await page
+    .locator('.task-row')
+    .first()
+    .evaluate((row) => {
+      const actions = row.querySelector('.task-actions')!.getBoundingClientRect();
+      return (
+        row.getBoundingClientRect().right -
+        actions.right -
+        parseFloat(getComputedStyle(row).paddingRight)
+      );
+    });
   expect(Math.abs(rightInset)).toBeLessThan(1);
 });

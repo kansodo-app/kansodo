@@ -54,7 +54,7 @@ export async function verifyTokenAction(draft: TokenDraft) {
     });
   } catch {
     clearTokenDraft();
-    throw new Error('We couldn’t start verification. Please try again.');
+    throw new Error("We couldn't start verification. Please try again.");
   }
 }
 

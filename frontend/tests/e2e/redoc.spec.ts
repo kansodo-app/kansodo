@@ -88,13 +88,16 @@ test('mobile guide links stay aligned after language samples are hidden', async 
     await expect(page.locator('.permission-badge')).toHaveCount(22);
     const heading = page.locator(`[data-section-id="section/Guides/${guide}"] h2`);
     const bottom = await page.locator('header').evaluate((el) => el.getBoundingClientRect().bottom);
-    await expect.poll(() => heading.evaluate((el) => el.getBoundingClientRect().top))
+    await expect
+      .poll(() => heading.evaluate((el) => el.getBoundingClientRect().top))
       .toBeGreaterThanOrEqual(bottom);
     await expect(heading).toBeInViewport();
   }
 });
 
-test('mobile navigation stays in the header and leaves linked headings visible', async ({ page }) => {
+test('mobile navigation stays in the header and leaves linked headings visible', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/api/v1/redoc#section/Getting-started/Permission-matrix');
   const toggle = page.getByRole('button', { name: 'Toggle API navigation' });
@@ -104,7 +107,9 @@ test('mobile navigation stays in the header and leaves linked headings visible',
   const top = (selector: string) =>
     page.locator(selector).evaluate((el) => el.getBoundingClientRect().top);
   const bottom = await header.evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(await toggle.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(bottom);
+  expect(await toggle.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    bottom,
+  );
   const heading = '[data-section-id$="/Permission-matrix"] h2';
   await expect(page.locator(heading)).toBeInViewport();
   expect(await top(heading)).toBeGreaterThanOrEqual(bottom);

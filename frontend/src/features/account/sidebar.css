@@ -95,7 +95,9 @@
   position: relative;
   z-index: 1;
   border-radius: 8px;
-  box-shadow: 0 9px 20px #223e2430, 0 0 0 1px var(--accent);
+  box-shadow:
+    0 9px 20px #223e2430,
+    0 0 0 1px var(--accent);
   background: light-dark(#f4f8ef, #2b3929);
 }
 .sidebar-dragging .sidebar-grip {

@@ -1,321 +1,696 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<title>API documentation · Kansodo</title>
-<link rel="preload" href="/api/v1/redoc/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/api/v1/redoc/fonts/dm-sans.css">
-<style>
-:root{color-scheme:light;--paper:#fafbf8;--ink:#30382f;--accent:#45633d;--line:#dfe6d9;--side:#f0f3eb}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px 'DM Sans',system-ui,sans-serif}
-header{padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.brand{display:flex;gap:10px;align-items:center;font-size:23px;font-weight:750;letter-spacing:-1px;margin-right:auto}
-header img{width:32px}
-header a{color:var(--accent);display:flex;align-items:center;min-height:44px;margin-block:-6px;text-underline-offset:3px}
-header a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#docs{overflow-wrap:anywhere}
-#docs pre, #docs pre code{overflow-wrap:normal;white-space:pre}
-#docs pre{max-width:100%;overflow-x:auto}
-#docs .guide-samples pre:focus-visible{outline:2px solid #b9e9b5;outline-offset:2px}
-#docs [data-section-id] :is(h1,h2){margin-block:0 8px;line-height:1.35}
-#docs :is([data-section-id="section/Getting-started"],[data-section-id="section/Guides"],[data-section-id^="tag/"]:not([data-section-id*="/operation/"])){padding-bottom:0}
-#docs :is([data-section-id="section/Getting-started"],[data-section-id="section/Guides"],[data-section-id^="tag/"]:not([data-section-id*="/operation/"])) h2{margin-bottom:0}
-#docs .guide-samples>:first-child{margin-top:0}
-#docs .guide-samples>:last-child{margin-bottom:0}
-#docs .guide-row>div>p:last-child{margin-bottom:0}
-#docs input{color:var(--ink)}
-#docs .menu-content label,#docs .menu-content .search-input{font:400 14px/20px 'DM Sans',system-ui,sans-serif}
-#docs .menu-content label{padding-block:12px;align-items:center}
-#docs .menu-content label:has(>svg)>span{font-weight:600}
-#docs .menu-content [data-item-id^="group/"]>label{
-  font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
-  padding-block:16px 4px
-}
-#docs .menu-content .operation-type{
-  font:700 9px/16px 'DM Sans',system-ui,sans-serif;
-  flex:0 0 38px;height:16px;margin:0 8px 0 0;text-align:center
-}
-#docs .menu-content .operation-type+span{flex:1;min-width:0}
-.permission-badge{display:inline-block;vertical-align:middle;margin:4px 0 4px 12px;font:600 13px/1.4 'DM Sans',system-ui,sans-serif;letter-spacing:0;padding:5px 11px;border-radius:20px;border:1px solid #b9d2b3;background:#eaf3e5;color:#3a643a}
-.permission-badge[data-level="write"]{background:#e9f1fa;color:#275780;border-color:#bed4ec}
-.permission-badge[data-level="full"]{background:#fff2dc;color:#884e13;border-color:#edd1a9}
-.permission-badge[data-level="public"]{background:#f1f3ee;color:#52604b;border-color:#d9dfd4}
-#docs [data-section-id^="section/"] > div:has(.guide-row){width:100%;padding:0}
-#docs [data-section-id^="section/"] h2{font-size:1.35rem;color:#385632}
-#docs :is([data-section-id="section/Getting-started"],[data-section-id="section/Guides"],[data-section-id^="tag/"]:not([data-section-id*="/operation/"])) h2{font-size:1.6rem;color:#385632}
-#docs :is(p,li,td,th) code:not(pre code){color:#385632;background:#edf1e8;border:0;padding:2px 5px}
-#docs [data-section-id^="section/"] a:has(code){text-decoration:underline;text-underline-offset:3px}
-#docs [data-section-id^="section/"] a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#docs .guide-row>div>p>strong:only-child,
-#docs [data-section-id$="/Recurrence-cookbook"] p>strong:first-child{font-size:1.125rem}
-#docs [data-section-id^="section/"] table{width:100%;display:table}
-#docs [data-section-id^="section/"] tr{background:none;border:0}
-#docs [data-section-id^="section/"] :is(td,th){padding:10px 8px;border:0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-#docs [data-section-id^="section/"] th{background:var(--side);font-weight:650}
-.snippet-tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font:600 13px 'DM Sans',system-ui,sans-serif;margin-top:12px}
-.snippet-tools button{font:inherit;color:inherit;background:transparent;padding:6px 9px;border:1px solid currentColor;border-radius:5px;cursor:pointer}
-.snippet-tools button:hover{ text-decoration:underline }
-.snippet-tools button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.snippet-tools button[aria-pressed=true]{color:#202e26;background:var(--paper)}
-.snippet-tools .copy{margin-left:auto}
-#docs .snippet-tools+pre{margin-top:6px}
-#docs .guide-samples pre[hidden]{display:none}
-.guide-row{display:grid;grid-template-columns:60% 40%;align-items:start}
-.guide-row>div{padding:0 24px;min-width:0}
-.guide-row>div>p:first-child{margin-top:0}
-#docs .guide-row blockquote{margin:20px 0;padding:12px 18px;background:#edf3e8;border-left:3px solid #56734b;color:var(--ink)}
-#docs .guide-samples{background:#202e26;color:#f4f8ef;padding:8px 20px;border-radius:8px}
-#docs .guide-samples pre{background:#152019;padding:16px;font:13px/1.5 monospace;border-radius:7px}
-#docs .guide-samples pre code{color:#e4f1e1;background:none;white-space:pre;overflow-wrap:normal}
-#docs .guide-samples .token{background:none;text-shadow:none;color:inherit}
-#docs .guide-samples .keyword{color:#bdd9ff}
-#docs .guide-samples .string{color:#b9e9b5}
-#docs .redoc-json .token.number{color:#79bde8}
-#docs .redoc-json .token.boolean{color:#ff8e85}
-/* Soft wraps keep long URLs and JSON readable without altering copied code. */
-#docs [role=tabpanel] pre,#docs .redoc-json code,#docs .redoc-json .hoverable{
-  white-space:pre-wrap;overflow-wrap:anywhere
-}
-@media(min-width:50.01rem){
-  #docs .guide-samples pre code{white-space:pre-wrap;overflow-wrap:anywhere}
-}
-@media(min-width:1101px) and (max-width:1360px){
-  #docs .guide-row>.guide-samples{padding-inline:10px}
-  #docs .guide-row pre{padding-inline:10px}
-}
-@media screen and (max-width:50rem){
-  header{position:sticky;top:0;z-index:30;background:var(--paper);padding:10px 60px 10px 12px;gap:8px}
-  .brand{font-size:20px;gap:6px}
-  header a{font-size:13px}
-  #docs .docs-toggle{
-    top:4px;right:8px;bottom:auto;width:44px;height:44px;justify-content:center;
-    padding:0;background:var(--side);border-radius:8px;box-shadow:none
-  }
-  #docs .docs-toggle svg{color:var(--accent)}
-  #docs .docs-toggle:focus-visible{outline:2px solid var(--accent)}
-}
-@media(max-width:620px){
-  #docs .guide-samples{padding:10px 12px}
-  #docs .guide-samples pre{padding:12px}
-  #docs [data-section-id$="/Error-reference"] th:first-child{width:20%}
-  #docs [data-section-id$="/Error-reference"] th:nth-child(2){width:32%}
-  #docs [data-section-id$="/Permission-matrix"] th:first-child{width:56%}
-  #docs [data-section-id^="section/"] :is(td,th){padding:8px 5px}
-  .permission-badge{display:table;margin:8px 0}
-  #docs [data-section-id^="section/"] table{table-layout:fixed;font-size:0.85rem}
-}
-@media(max-width:1100px){
-  .guide-row{display:block}
-  .guide-row>div{padding:0 20px}
-  #docs .guide-row>.guide-samples{margin:12px 20px;padding:14px}
-}
-</style>
-<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+CiAgPHRpdGxlPkthbnNvZG88L3RpdGxlPgogIDxyZWN0IHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgcng9IjExIiBmaWxsPSIjNGI2NTQ3IiAvPgogIDxzdmcgeD0iNi41IiB5PSI2LjUiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwQTcgNyAwIDAgMSA5LjggNi4xQzE1LjUgNSAxNyA0LjQ4IDE5IDJjMSAyIDIgNC4xOCAyIDggMCA1LjUtNC43OCAxMC0xMCAxMFoiIC8+CiAgICA8cGF0aCBkPSJNMiAyMWMwLTMgMS44NS01LjM2IDUuMDgtNkM5LjUgMTQuNTIgMTIgMTMgMTMgMTIiIC8+CiAgPC9zdmc+Cjwvc3ZnPgo=">
-</head>
-<body>
-<header><div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+CiAgPHRpdGxlPkthbnNvZG88L3RpdGxlPgogIDxyZWN0IHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgcng9IjExIiBmaWxsPSIjNGI2NTQ3IiAvPgogIDxzdmcgeD0iNi41IiB5PSI2LjUiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwQTcgNyAwIDAgMSA5LjggNi4xQzE1LjUgNSAxNyA0LjQ4IDE5IDJjMSAyIDIgNC4xOCAyIDggMCA1LjUtNC43OCAxMC0xMCAxMFoiIC8+CiAgICA8cGF0aCBkPSJNMiAyMWMwLTMgMS44NS01LjM2IDUuMDgtNkM5LjUgMTQuNTIgMTIgMTMgMTMgMTIiIC8+CiAgPC9zdmc+Cjwvc3ZnPgo=" alt="">kansodo</div>
-<a href="/api/v1/openapi.json">OpenAPI JSON</a></header>
-<main id="docs"><p role="status">Loading API reference…</p></main>
-<script src="https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js" integrity="sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5" crossorigin="anonymous"></script>
-<script>
-const color=name=>getComputedStyle(document.documentElement).getPropertyValue('--'+name).trim();
-const root=document.getElementById('docs');
-if (!window.Redoc) root.textContent='Unable to load ReDoc. Use the OpenAPI JSON link above.';
-else {
-  const font="'DM Sans',system-ui,sans-serif";
-  const header = document.querySelector('header');
-  const headerOffset = () => getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
-  const options = {
-    scrollYOffset:headerOffset,
-    hideDownloadButton:true,hideHostname:true,expandResponses:'200,201',nativeScrollbars:true,
-    theme:{
-      spacing:{sectionVertical:14,sectionHorizontal:24},
-      colors:{primary:{main:color('accent')},success:{main:'#23602f'},text:{primary:color('ink'),secondary:color('ink')},http:{get:'#417256',post:'#276285',patch:'#895e2e',delete:'#9d4137'}},
-      sidebar:{backgroundColor:color('side'),textColor:color('ink'),activeTextColor:color('accent'),width:'268px'},
-      rightPanel:{backgroundColor:'#202e26',textColor:'#f4f8ef'},
-      codeBlock:{backgroundColor:'#152019'},
-      schema:{nestedBackground:color('side'),linesColor:color('line')},
-      typography:{fontSize:'15px',lineHeight:'1.65',fontFamily:font,headings:{fontFamily:font,fontWeight:'650'},links:{color:color('accent')}}
-    }
-  };
-  function setupMobileMenu() {
-    // ReDoc places its mobile toggle between the navigation and the API content.
-    const toggle = root.querySelector('.menu-content + div:has(+ .api-content)');
-    if (!toggle) return;
-    // ReDoc sets the sidebar offset on render. Update it across breakpoint changes too.
-    const menu = toggle.previousElementSibling;
-    const content = toggle.nextElementSibling;
-    menu.id = 'api-navigation';
-    menu.tabIndex = -1;
-    function syncMenu() {
-      const open = !!toggle.offsetWidth && !!menu.offsetWidth;
-      const wasOpen = toggle.getAttribute('aria-expanded') === 'true';
-      toggle.setAttribute('aria-expanded', String(open));
-      content.inert = open;
-      if (open && !wasOpen) menu.focus({preventScroll:true});
-      if (!open && wasOpen && toggle.offsetWidth) toggle.focus({preventScroll:true});
-    }
-    // ReDoc also closes the menu when a navigation link is selected.
-    new MutationObserver(syncMenu).observe(menu, {attributes:true, attributeFilter:['class']});
-    new ResizeObserver(() => {
-      const offset = headerOffset();
-      menu.style.top = offset + 'px';
-      menu.style.height = 'calc(100vh - ' + offset + 'px)';
-      syncMenu();
-    }).observe(header);
-    toggle.classList.add('docs-toggle');
-    toggle.tabIndex = 0;
-    toggle.setAttribute('role', 'button');
-    toggle.setAttribute('aria-label', 'Toggle API navigation');
-    toggle.setAttribute('aria-controls', menu.id);
-    syncMenu();
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && content.inert) {
-        event.preventDefault();
-        toggle.click();
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>API documentation · Kansodo</title>
+    <link
+      rel="preload"
+      href="/api/v1/redoc/fonts/dm-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/api/v1/redoc/fonts/dm-sans.css" />
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #fafbf8;
+        --ink: #30382f;
+        --accent: #45633d;
+        --line: #dfe6d9;
+        --side: #f0f3eb;
       }
-    });
-    toggle.onkeydown = event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        toggle.click();
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          15px 'DM Sans',
+          system-ui,
+          sans-serif;
       }
-    };
-  }
-  function addGuideControls() {
-    const languageKey = 'kansodo.guideLanguage';
-    const selectors = [];
-    const grouped = new Set();
-    let preferred = 'python';
-    try {
-      if (localStorage.getItem(languageKey) === 'javascript') preferred = 'javascript';
-    } catch { /* Storage may be disabled. */ }
-    for (const block of root.querySelectorAll('[data-section-id^="section/"] pre')) {
-      if (grouped.has(block)) continue;
-      const code = block.querySelector('code');
-      if (!code) continue;
-      block.tabIndex = 0;
-      const tools = document.createElement('div');
-      tools.className = 'snippet-tools';
-      let active = code;
-      const copy = document.createElement('button');
-      const panel = block.closest('.guide-samples');
-      const examples = panel ? [...panel.querySelectorAll('pre:has(.language-python, .language-javascript)')] : [];
-      if (examples.length === 2 && examples.includes(block) &&
-          examples.every(example => example.previousElementSibling?.matches('p'))) {
-        const buttons = examples.map(example => {
-          grouped.add(example);
-          example.tabIndex = 0;
-          const button = document.createElement('button');
-          const label = example.previousElementSibling;
-          button.textContent = label.textContent.split(' · ')[0];
-          button.title = label.textContent;
-          label.remove();
-          tools.append(button);
-          return button;
-        });
-        function select(index) {
-          active = examples[index].querySelector('code');
-          examples.forEach((example, i) => {
-            example.hidden = i !== index;
-            buttons[i].setAttribute('aria-pressed', String(i === index));
+      header {
+        padding: 16px 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        font-size: 23px;
+        font-weight: 750;
+        letter-spacing: -1px;
+        margin-right: auto;
+      }
+      header img {
+        width: 32px;
+      }
+      header a {
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin-block: -6px;
+        text-underline-offset: 3px;
+      }
+      header a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      #docs {
+        overflow-wrap: anywhere;
+      }
+      #docs pre,
+      #docs pre code {
+        overflow-wrap: normal;
+        white-space: pre;
+      }
+      #docs pre {
+        max-width: 100%;
+        overflow-x: auto;
+      }
+      #docs .guide-samples pre:focus-visible {
+        outline: 2px solid #b9e9b5;
+        outline-offset: 2px;
+      }
+      #docs [data-section-id] :is(h1, h2) {
+        margin-block: 0 8px;
+        line-height: 1.35;
+      }
+      #docs
+        :is(
+          [data-section-id='section/Getting-started'],
+          [data-section-id='section/Guides'],
+          [data-section-id^='tag/']:not([data-section-id*='/operation/'])
+        ) {
+        padding-bottom: 0;
+      }
+      #docs
+        :is(
+          [data-section-id='section/Getting-started'],
+          [data-section-id='section/Guides'],
+          [data-section-id^='tag/']:not([data-section-id*='/operation/'])
+        )
+        h2 {
+        margin-bottom: 0;
+      }
+      #docs .guide-samples > :first-child {
+        margin-top: 0;
+      }
+      #docs .guide-samples > :last-child {
+        margin-bottom: 0;
+      }
+      #docs .guide-row > div > p:last-child {
+        margin-bottom: 0;
+      }
+      #docs input {
+        color: var(--ink);
+      }
+      #docs .menu-content label,
+      #docs .menu-content .search-input {
+        font:
+          400 14px/20px 'DM Sans',
+          system-ui,
+          sans-serif;
+      }
+      #docs .menu-content label {
+        padding-block: 12px;
+        align-items: center;
+      }
+      #docs .menu-content label:has(> svg) > span {
+        font-weight: 600;
+      }
+      #docs .menu-content [data-item-id^='group/'] > label {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        padding-block: 16px 4px;
+      }
+      #docs .menu-content .operation-type {
+        font:
+          700 9px/16px 'DM Sans',
+          system-ui,
+          sans-serif;
+        flex: 0 0 38px;
+        height: 16px;
+        margin: 0 8px 0 0;
+        text-align: center;
+      }
+      #docs .menu-content .operation-type + span {
+        flex: 1;
+        min-width: 0;
+      }
+      .permission-badge {
+        display: inline-block;
+        vertical-align: middle;
+        margin: 4px 0 4px 12px;
+        font:
+          600 13px/1.4 'DM Sans',
+          system-ui,
+          sans-serif;
+        letter-spacing: 0;
+        padding: 5px 11px;
+        border-radius: 20px;
+        border: 1px solid #b9d2b3;
+        background: #eaf3e5;
+        color: #3a643a;
+      }
+      .permission-badge[data-level='write'] {
+        background: #e9f1fa;
+        color: #275780;
+        border-color: #bed4ec;
+      }
+      .permission-badge[data-level='full'] {
+        background: #fff2dc;
+        color: #884e13;
+        border-color: #edd1a9;
+      }
+      .permission-badge[data-level='public'] {
+        background: #f1f3ee;
+        color: #52604b;
+        border-color: #d9dfd4;
+      }
+      #docs [data-section-id^='section/'] > div:has(.guide-row) {
+        width: 100%;
+        padding: 0;
+      }
+      #docs [data-section-id^='section/'] h2 {
+        font-size: 1.35rem;
+        color: #385632;
+      }
+      #docs
+        :is(
+          [data-section-id='section/Getting-started'],
+          [data-section-id='section/Guides'],
+          [data-section-id^='tag/']:not([data-section-id*='/operation/'])
+        )
+        h2 {
+        font-size: 1.6rem;
+        color: #385632;
+      }
+      #docs :is(p, li, td, th) code:not(pre code) {
+        color: #385632;
+        background: #edf1e8;
+        border: 0;
+        padding: 2px 5px;
+      }
+      #docs [data-section-id^='section/'] a:has(code) {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      #docs [data-section-id^='section/'] a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      #docs .guide-row > div > p > strong:only-child,
+      #docs [data-section-id$='/Recurrence-cookbook'] p > strong:first-child {
+        font-size: 1.125rem;
+      }
+      #docs [data-section-id^='section/'] table {
+        width: 100%;
+        display: table;
+      }
+      #docs [data-section-id^='section/'] tr {
+        background: none;
+        border: 0;
+      }
+      #docs [data-section-id^='section/'] :is(td, th) {
+        padding: 10px 8px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      #docs [data-section-id^='section/'] th {
+        background: var(--side);
+        font-weight: 650;
+      }
+      .snippet-tools {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        font:
+          600 13px 'DM Sans',
+          system-ui,
+          sans-serif;
+        margin-top: 12px;
+      }
+      .snippet-tools button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        padding: 6px 9px;
+        border: 1px solid currentColor;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .snippet-tools button:hover {
+        text-decoration: underline;
+      }
+      .snippet-tools button:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+      .snippet-tools button[aria-pressed='true'] {
+        color: #202e26;
+        background: var(--paper);
+      }
+      .snippet-tools .copy {
+        margin-left: auto;
+      }
+      #docs .snippet-tools + pre {
+        margin-top: 6px;
+      }
+      #docs .guide-samples pre[hidden] {
+        display: none;
+      }
+      .guide-row {
+        display: grid;
+        grid-template-columns: 60% 40%;
+        align-items: start;
+      }
+      .guide-row > div {
+        padding: 0 24px;
+        min-width: 0;
+      }
+      .guide-row > div > p:first-child {
+        margin-top: 0;
+      }
+      #docs .guide-row blockquote {
+        margin: 20px 0;
+        padding: 12px 18px;
+        background: #edf3e8;
+        border-left: 3px solid #56734b;
+        color: var(--ink);
+      }
+      #docs .guide-samples {
+        background: #202e26;
+        color: #f4f8ef;
+        padding: 8px 20px;
+        border-radius: 8px;
+      }
+      #docs .guide-samples pre {
+        background: #152019;
+        padding: 16px;
+        font: 13px/1.5 monospace;
+        border-radius: 7px;
+      }
+      #docs .guide-samples pre code {
+        color: #e4f1e1;
+        background: none;
+        white-space: pre;
+        overflow-wrap: normal;
+      }
+      #docs .guide-samples .token {
+        background: none;
+        text-shadow: none;
+        color: inherit;
+      }
+      #docs .guide-samples .keyword {
+        color: #bdd9ff;
+      }
+      #docs .guide-samples .string {
+        color: #b9e9b5;
+      }
+      #docs .redoc-json .token.number {
+        color: #79bde8;
+      }
+      #docs .redoc-json .token.boolean {
+        color: #ff8e85;
+      }
+      /* Soft wraps keep long URLs and JSON readable without altering copied code. */
+      #docs [role='tabpanel'] pre,
+      #docs .redoc-json code,
+      #docs .redoc-json .hoverable {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      @media (min-width: 50.01rem) {
+        #docs .guide-samples pre code {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+      }
+      @media (min-width: 1101px) and (max-width: 1360px) {
+        #docs .guide-row > .guide-samples {
+          padding-inline: 10px;
+        }
+        #docs .guide-row pre {
+          padding-inline: 10px;
+        }
+      }
+      @media screen and (max-width: 50rem) {
+        header {
+          position: sticky;
+          top: 0;
+          z-index: 30;
+          background: var(--paper);
+          padding: 10px 60px 10px 12px;
+          gap: 8px;
+        }
+        .brand {
+          font-size: 20px;
+          gap: 6px;
+        }
+        header a {
+          font-size: 13px;
+        }
+        #docs .docs-toggle {
+          top: 4px;
+          right: 8px;
+          bottom: auto;
+          width: 44px;
+          height: 44px;
+          justify-content: center;
+          padding: 0;
+          background: var(--side);
+          border-radius: 8px;
+          box-shadow: none;
+        }
+        #docs .docs-toggle svg {
+          color: var(--accent);
+        }
+        #docs .docs-toggle:focus-visible {
+          outline: 2px solid var(--accent);
+        }
+      }
+      @media (max-width: 620px) {
+        #docs .guide-samples {
+          padding: 10px 12px;
+        }
+        #docs .guide-samples pre {
+          padding: 12px;
+        }
+        #docs [data-section-id$='/Error-reference'] th:first-child {
+          width: 20%;
+        }
+        #docs [data-section-id$='/Error-reference'] th:nth-child(2) {
+          width: 32%;
+        }
+        #docs [data-section-id$='/Permission-matrix'] th:first-child {
+          width: 56%;
+        }
+        #docs [data-section-id^='section/'] :is(td, th) {
+          padding: 8px 5px;
+        }
+        .permission-badge {
+          display: table;
+          margin: 8px 0;
+        }
+        #docs [data-section-id^='section/'] table {
+          table-layout: fixed;
+          font-size: 0.85rem;
+        }
+      }
+      @media (max-width: 1100px) {
+        .guide-row {
+          display: block;
+        }
+        .guide-row > div {
+          padding: 0 20px;
+        }
+        #docs .guide-row > .guide-samples {
+          margin: 12px 20px;
+          padding: 14px;
+        }
+      }
+    </style>
+    <link
+      rel="icon"
+      href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+CiAgPHRpdGxlPkthbnNvZG88L3RpdGxlPgogIDxyZWN0IHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgcng9IjExIiBmaWxsPSIjNGI2NTQ3IiAvPgogIDxzdmcgeD0iNi41IiB5PSI2LjUiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwQTcgNyAwIDAgMSA5LjggNi4xQzE1LjUgNSAxNyA0LjQ4IDE5IDJjMSAyIDIgNC4xOCAyIDggMCA1LjUtNC43OCAxMC0xMCAxMFoiIC8+CiAgICA8cGF0aCBkPSJNMiAyMWMwLTMgMS44NS01LjM2IDUuMDgtNkM5LjUgMTQuNTIgMTIgMTMgMTMgMTIiIC8+CiAgPC9zdmc+Cjwvc3ZnPgo="
+    />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img
+          src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+CiAgPHRpdGxlPkthbnNvZG88L3RpdGxlPgogIDxyZWN0IHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgcng9IjExIiBmaWxsPSIjNGI2NTQ3IiAvPgogIDxzdmcgeD0iNi41IiB5PSI2LjUiIHdpZHRoPSIyMyIgaGVpZ2h0PSIyMyIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS43IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwQTcgNyAwIDAgMSA5LjggNi4xQzE1LjUgNSAxNyA0LjQ4IDE5IDJjMSAyIDIgNC4xOCAyIDggMCA1LjUtNC43OCAxMC0xMCAxMFoiIC8+CiAgICA8cGF0aCBkPSJNMiAyMWMwLTMgMS44NS01LjM2IDUuMDgtNkM5LjUgMTQuNTIgMTIgMTMgMTMgMTIiIC8+CiAgPC9zdmc+Cjwvc3ZnPgo="
+          alt=""
+        />kansodo
+      </div>
+      <a href="/api/v1/openapi.json">OpenAPI JSON</a>
+    </header>
+    <main id="docs"><p role="status">Loading API reference…</p></main>
+    <script
+      src="https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js"
+      integrity="sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5"
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      const color = (name) =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue('--' + name)
+          .trim();
+      const root = document.getElementById('docs');
+      if (!window.Redoc)
+        root.textContent = 'Unable to load ReDoc. Use the OpenAPI JSON link above.';
+      else {
+        const font = "'DM Sans',system-ui,sans-serif";
+        const header = document.querySelector('header');
+        const headerOffset = () =>
+          getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+        const options = {
+          scrollYOffset: headerOffset,
+          hideDownloadButton: true,
+          hideHostname: true,
+          expandResponses: '200,201',
+          nativeScrollbars: true,
+          theme: {
+            spacing: { sectionVertical: 14, sectionHorizontal: 24 },
+            colors: {
+              primary: { main: color('accent') },
+              success: { main: '#23602f' },
+              text: { primary: color('ink'), secondary: color('ink') },
+              http: { get: '#417256', post: '#276285', patch: '#895e2e', delete: '#9d4137' },
+            },
+            sidebar: {
+              backgroundColor: color('side'),
+              textColor: color('ink'),
+              activeTextColor: color('accent'),
+              width: '268px',
+            },
+            rightPanel: { backgroundColor: '#202e26', textColor: '#f4f8ef' },
+            codeBlock: { backgroundColor: '#152019' },
+            schema: { nestedBackground: color('side'), linesColor: color('line') },
+            typography: {
+              fontSize: '15px',
+              lineHeight: '1.65',
+              fontFamily: font,
+              headings: { fontFamily: font, fontWeight: '650' },
+              links: { color: color('accent') },
+            },
+          },
+        };
+        function setupMobileMenu() {
+          // ReDoc places its mobile toggle between the navigation and the API content.
+          const toggle = root.querySelector('.menu-content + div:has(+ .api-content)');
+          if (!toggle) return;
+          // ReDoc sets the sidebar offset on render. Update it across breakpoint changes too.
+          const menu = toggle.previousElementSibling;
+          const content = toggle.nextElementSibling;
+          menu.id = 'api-navigation';
+          menu.tabIndex = -1;
+          function syncMenu() {
+            const open = !!toggle.offsetWidth && !!menu.offsetWidth;
+            const wasOpen = toggle.getAttribute('aria-expanded') === 'true';
+            toggle.setAttribute('aria-expanded', String(open));
+            content.inert = open;
+            if (open && !wasOpen) menu.focus({ preventScroll: true });
+            if (!open && wasOpen && toggle.offsetWidth) toggle.focus({ preventScroll: true });
+          }
+          // ReDoc also closes the menu when a navigation link is selected.
+          new MutationObserver(syncMenu).observe(menu, {
+            attributes: true,
+            attributeFilter: ['class'],
           });
-          copy.textContent = 'Copy';
+          new ResizeObserver(() => {
+            const offset = headerOffset();
+            menu.style.top = offset + 'px';
+            menu.style.height = 'calc(100vh - ' + offset + 'px)';
+            syncMenu();
+          }).observe(header);
+          toggle.classList.add('docs-toggle');
+          toggle.tabIndex = 0;
+          toggle.setAttribute('role', 'button');
+          toggle.setAttribute('aria-label', 'Toggle API navigation');
+          toggle.setAttribute('aria-controls', menu.id);
+          syncMenu();
+          document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && content.inert) {
+              event.preventDefault();
+              toggle.click();
+            }
+          });
+          toggle.onkeydown = (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              toggle.click();
+            }
+          };
         }
-        selectors.push(select);
-        buttons.forEach((button, i) => button.onclick = () => {
-          const top = tools.getBoundingClientRect().top;
-          selectors.forEach(update => update(i));
-          // Keep the clicked control in place when earlier samples change height.
-          window.scrollBy(0, tools.getBoundingClientRect().top - top);
+        function addGuideControls() {
+          const languageKey = 'kansodo.guideLanguage';
+          const selectors = [];
+          const grouped = new Set();
+          let preferred = 'python';
           try {
-            localStorage.setItem(languageKey, i === 0 ? 'python' : 'javascript');
-          } catch { /* Keep the selection for this page only. */ }
+            if (localStorage.getItem(languageKey) === 'javascript') preferred = 'javascript';
+          } catch {
+            /* Storage may be disabled. */
+          }
+          for (const block of root.querySelectorAll('[data-section-id^="section/"] pre')) {
+            if (grouped.has(block)) continue;
+            const code = block.querySelector('code');
+            if (!code) continue;
+            block.tabIndex = 0;
+            const tools = document.createElement('div');
+            tools.className = 'snippet-tools';
+            let active = code;
+            const copy = document.createElement('button');
+            const panel = block.closest('.guide-samples');
+            const examples = panel
+              ? [...panel.querySelectorAll('pre:has(.language-python, .language-javascript)')]
+              : [];
+            if (
+              examples.length === 2 &&
+              examples.includes(block) &&
+              examples.every((example) => example.previousElementSibling?.matches('p'))
+            ) {
+              const buttons = examples.map((example) => {
+                grouped.add(example);
+                example.tabIndex = 0;
+                const button = document.createElement('button');
+                const label = example.previousElementSibling;
+                button.textContent = label.textContent.split(' · ')[0];
+                button.title = label.textContent;
+                label.remove();
+                tools.append(button);
+                return button;
+              });
+              function select(index) {
+                active = examples[index].querySelector('code');
+                examples.forEach((example, i) => {
+                  example.hidden = i !== index;
+                  buttons[i].setAttribute('aria-pressed', String(i === index));
+                });
+                copy.textContent = 'Copy';
+              }
+              selectors.push(select);
+              buttons.forEach(
+                (button, i) =>
+                  (button.onclick = () => {
+                    const top = tools.getBoundingClientRect().top;
+                    selectors.forEach((update) => update(i));
+                    // Keep the clicked control in place when earlier samples change height.
+                    window.scrollBy(0, tools.getBoundingClientRect().top - top);
+                    try {
+                      localStorage.setItem(languageKey, i === 0 ? 'python' : 'javascript');
+                    } catch {
+                      /* Keep the selection for this page only. */
+                    }
+                  }),
+              );
+              select(preferred === 'javascript' ? 1 : 0);
+            }
+            copy.className = 'copy';
+            copy.textContent = 'Copy';
+            copy.setAttribute('aria-live', 'polite');
+            let reset;
+            copy.onclick = async () => {
+              clearTimeout(reset);
+              try {
+                await navigator.clipboard.writeText(active.textContent);
+                copy.textContent = 'Copied';
+              } catch {
+                const range = document.createRange();
+                range.selectNodeContents(active);
+                window.getSelection().removeAllRanges();
+                window.getSelection().addRange(range);
+                copy.textContent = 'Selected for manual copy';
+              }
+              reset = setTimeout(() => (copy.textContent = 'Copy'), 2500);
+            };
+            if (!tools.childElementCount) {
+              const language = code.className.replace('language-', '');
+              tools.textContent =
+                {
+                  python: 'Python',
+                  javascript: 'JavaScript',
+                  bash: 'Bash',
+                  http: 'HTTP',
+                  json: 'JSON',
+                }[language] || language;
+            }
+            tools.append(copy);
+            block.before(tools);
+          }
+        }
+        // Resolve examples in this browser. The downloadable schema stays portable.
+        async function renderReference() {
+          const response = await fetch('/api/v1/openapi.json');
+          if (!response.ok) throw new Error('Could not load the API specification.');
+          const spec = await response.json();
+          const base = new URL(spec.servers[0].url, location.origin).href;
+          spec.servers[0].url = base;
+          spec.info.description = spec.info.description
+            .replace('Replace `https://kansodo.example` with your server address. ', '')
+            .replace('https://kansodo.example/api/v1', base);
+          for (const methods of Object.values(spec.paths)) {
+            for (const operation of Object.values(methods)) {
+              for (const sample of operation['x-codeSamples']) {
+                sample.source = sample.source
+                  .replace('$KANSODO_API', base)
+                  .replace('os.environ["KANSODO_API"]', JSON.stringify(base))
+                  .replace('process.env.KANSODO_API', JSON.stringify(base));
+              }
+            }
+          }
+          const initialHash = location.hash;
+          Redoc.init(spec, options, root, () => {
+            setupMobileMenu();
+            addGuideControls();
+            // Move the generated permission summary next to the operation title.
+            // Leave it in the description if the renderer changes its markup.
+            for (const methods of Object.values(spec.paths)) {
+              for (const operation of Object.values(methods)) {
+                const section = document.getElementById('operation/' + operation.operationId);
+                const heading = section?.querySelector('h2');
+                const summary = section?.querySelector('p');
+                if (!heading || !summary?.querySelector('strong')) continue;
+                const badge = document.createElement('span');
+                badge.className = 'permission-badge';
+                badge.dataset.level = operation['x-permission'];
+                badge.textContent = summary.textContent;
+                heading.append(badge);
+                summary.remove();
+              }
+            }
+            // ReDoc positions deep links before inactive language samples are hidden.
+            if (initialHash.startsWith('#section/')) {
+              document.fonts.ready.then(() =>
+                requestAnimationFrame(() => {
+                  if (location.hash !== initialHash) return;
+                  const section = document.getElementById(initialHash.slice(1));
+                  if (section)
+                    window.scrollBy(0, section.getBoundingClientRect().top - headerOffset());
+                }),
+              );
+            }
+          });
+        }
+        renderReference().catch(() => {
+          root.textContent =
+            'Unable to load the API reference. Reload the page or open OpenAPI JSON.';
         });
-        select(preferred === 'javascript' ? 1 : 0);
       }
-      copy.className = 'copy';
-      copy.textContent = 'Copy';
-      copy.setAttribute('aria-live', 'polite');
-      let reset;
-      copy.onclick = async () => {
-        clearTimeout(reset);
-        try {
-          await navigator.clipboard.writeText(active.textContent);
-          copy.textContent = 'Copied';
-        } catch {
-          const range = document.createRange();
-          range.selectNodeContents(active);
-          window.getSelection().removeAllRanges();
-          window.getSelection().addRange(range);
-          copy.textContent = 'Selected for manual copy';
-        }
-        reset = setTimeout(() => copy.textContent = 'Copy', 2500);
-      };
-      if (!tools.childElementCount) {
-        const language = code.className.replace('language-', '');
-        tools.textContent = {
-          python:'Python', javascript:'JavaScript', bash:'Bash', http:'HTTP', json:'JSON'
-        }[language] || language;
-      }
-      tools.append(copy);
-      block.before(tools);
-    }
-  }
-  // Resolve examples in this browser. The downloadable schema stays portable.
-  async function renderReference() {
-    const response = await fetch('/api/v1/openapi.json');
-    if (!response.ok) throw new Error('Could not load the API specification.');
-    const spec = await response.json();
-    const base = new URL(spec.servers[0].url, location.origin).href;
-    spec.servers[0].url = base;
-    spec.info.description = spec.info.description
-      .replace('Replace `https://kansodo.example` with your server address. ', '')
-      .replace('https://kansodo.example/api/v1', base);
-    for (const methods of Object.values(spec.paths)) {
-      for (const operation of Object.values(methods)) {
-        for (const sample of operation['x-codeSamples']) {
-          sample.source = sample.source
-            .replace('$KANSODO_API', base)
-            .replace('os.environ["KANSODO_API"]', JSON.stringify(base))
-            .replace('process.env.KANSODO_API', JSON.stringify(base));
-        }
-      }
-    }
-    const initialHash = location.hash;
-    Redoc.init(spec, options, root, () => {
-      setupMobileMenu();
-      addGuideControls();
-      // Move the generated permission summary next to the operation title.
-      // Leave it in the description if the renderer changes its markup.
-      for (const methods of Object.values(spec.paths)) {
-        for (const operation of Object.values(methods)) {
-          const section = document.getElementById('operation/' + operation.operationId);
-          const heading = section?.querySelector('h2');
-          const summary = section?.querySelector('p');
-          if (!heading || !summary?.querySelector('strong')) continue;
-          const badge = document.createElement('span');
-          badge.className = 'permission-badge';
-          badge.dataset.level = operation['x-permission'];
-          badge.textContent = summary.textContent;
-          heading.append(badge);
-          summary.remove();
-        }
-      }
-      // ReDoc positions deep links before inactive language samples are hidden.
-      if (initialHash.startsWith('#section/')) {
-        document.fonts.ready.then(() => requestAnimationFrame(() => {
-          if (location.hash !== initialHash) return;
-          const section = document.getElementById(initialHash.slice(1));
-          if (section) window.scrollBy(0, section.getBoundingClientRect().top - headerOffset());
-        }));
-      }
-    });
-  }
-  renderReference().catch(() => {
-    root.textContent = 'Unable to load the API reference. Reload the page or open OpenAPI JSON.';
-  });
-}
-</script></body></html>
+    </script>
+  </body>
+</html>

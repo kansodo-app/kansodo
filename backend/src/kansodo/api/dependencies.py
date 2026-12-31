@@ -92,7 +92,7 @@ def find_workspace(
         return workspace
     # Only unrestricted requests for the default workspace can create it.
     if workspace_id is not None or user.workspace_ids is not None:
-        raise HTTPException(404, "We couldn’t find your workspace.")
+        raise HTTPException(404, "We couldn't find your workspace.")
 
     # First visits can race with one another and with account deletion.
     lock_account(session, user)
@@ -130,7 +130,7 @@ def find_todo(
         )
     todo = session.scalar(query)
     if todo is None:
-        raise HTTPException(status_code=404, detail="We couldn’t find your task.")
+        raise HTTPException(status_code=404, detail="We couldn't find your task.")
     if expected_updated_at is None and not require_current:
         return todo
     # A skip reuses the row ID. After midnight the previous occurrence can

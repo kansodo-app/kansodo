@@ -49,10 +49,10 @@ it('uses the supplied fallback for non-Error failures', async () => {
         throw null;
       },
       '',
-      'We couldn’t save.',
+      "We couldn't save.",
     );
   });
-  expect(result.current.error).toBe('We couldn’t save.');
+  expect(result.current.error).toBe("We couldn't save.");
   expect(onNotice).not.toHaveBeenCalled();
   expect(result.current.busy).toBe(false);
 });

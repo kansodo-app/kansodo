@@ -178,7 +178,7 @@ export default function PreferencesSettings({
         afterSave?.();
       },
       reminders ? 'Reminders saved.' : 'Preferences saved.',
-      'We couldn’t save your preferences.',
+      "We couldn't save your preferences.",
     );
   }
 
@@ -372,7 +372,10 @@ function VisibilitySelect({
   return (
     <label>
       {label}
-      <FieldSelect value={visible ? 'show' : 'hide'} onChange={(e) => onChange(e.target.value === 'show')}>
+      <FieldSelect
+        value={visible ? 'show' : 'hide'}
+        onChange={(e) => onChange(e.target.value === 'show')}
+      >
         <option value="show">Show</option>
         <option value="hide">Hide</option>
       </FieldSelect>
@@ -432,7 +435,9 @@ function ReminderSettings({
       </fieldset>
       <fieldset className="preference-section" disabled={busy}>
         <legend>Email privacy</legend>
-        <p>Choose what to include in reminder emails. The task name and due date are always visible.</p>
+        <p>
+          Choose what to include in reminder emails. The task name and due date are always visible.
+        </p>
         <div className="editor-fields preference-grid">
           {emailDetails.map(([key, label]) => (
             <VisibilitySelect

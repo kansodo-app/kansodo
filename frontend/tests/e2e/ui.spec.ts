@@ -377,7 +377,7 @@ test('task and account workflows remain usable on mobile, tablet, and desktop', 
       .getByRole('button', { name: /^My tasks/ })
       .click();
     await expect(
-      page.getByText('Hello, there. Let’s make room for what matters.', { exact: true }),
+      page.getByText("Hello, there. Let's make room for what matters.", { exact: true }),
     ).toBeVisible();
     await account(page);
     await expect(page.getByLabel('First name', { exact: true })).toHaveValue('');
@@ -433,12 +433,12 @@ test('task and account workflows remain usable on mobile, tablet, and desktop', 
     await confirmationField.fill('short');
     await expect(confirmationField).toHaveJSProperty(
       'validationMessage',
-      'Your new passwords don’t match.',
+      "Your new passwords don't match.",
     );
     await confirmationField.fill('Nonmatching-password!');
     await confirmationField.blur();
     await expect(page.getByRole('button', { name: 'Change password', exact: true })).toBeDisabled();
-    await expect(page.getByRole('alert')).toHaveText('Your new passwords don’t match.');
+    await expect(page.getByRole('alert')).toHaveText("Your new passwords don't match.");
     await accessibility(page);
     const updatedPassword = `Updated-${randomUUID()}!`;
     await replacement.fill(updatedPassword);

@@ -1,5 +1,3 @@
-"""Run recovery and the independent administrative event/alert monitor as separate services."""
-
 import argparse
 import logging
 import time

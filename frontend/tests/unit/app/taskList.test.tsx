@@ -44,8 +44,9 @@ it('requests each deadline view for the displayed day and renders its results', 
     );
     expect(taskCheckboxes()).toHaveLength(1);
     if (view === 'Overdue') {
-      expect(screen.getByRole('button', { name: 'Edit due date for Past' }))
-        .toHaveAccessibleDescription('Overdue, Oct 31, 2026');
+      expect(
+        screen.getByRole('button', { name: 'Edit due date for Past' }),
+      ).toHaveAccessibleDescription('Overdue, Oct 31, 2026');
     }
   }
 });

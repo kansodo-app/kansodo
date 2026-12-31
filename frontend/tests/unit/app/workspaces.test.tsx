@@ -32,7 +32,7 @@ it('switches workspaces, resets filters, and remembers the selection', async () 
   await renderTaskList();
   expect(screen.getByText('task to make your own')).toBeVisible();
   expect(screen.getByText('small win, well earned')).toBeVisible();
-  expect(screen.getByText('Hello, Alex. Let’s make room for what matters.')).toBeInTheDocument();
+  expect(screen.getByText("Hello, Alex. Let's make room for what matters.")).toBeInTheDocument();
   await user.type(screen.getByRole('textbox', { name: 'Search tasks' }), 'reading');
   await user.click(screen.getByRole('button', { name: /^Switch workspace/ }));
   expect(workspaceOption(/^Personal/)).toHaveAccessibleName(/1 active task$/);
@@ -40,7 +40,7 @@ it('switches workspaces, resets filters, and remembers the selection', async () 
   expect(screen.queryByRole('button', { name: 'Delete workspace' })).not.toBeInTheDocument();
   await user.click(workspaceOption(/^Work/));
   await screen.findByRole('button', { name: workTask.title });
-  expect(screen.getByText('Hello, Alex. Let’s make room for what matters.')).toBeInTheDocument();
+  expect(screen.getByText("Hello, Alex. Let's make room for what matters.")).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: task.title })).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Search tasks' })).toHaveValue('');
   expect(api.list).toHaveBeenLastCalledWith(
@@ -313,7 +313,7 @@ it('moves tasks and the saved default when a workspace is deleted, and preserves
   const workTask = { ...task, workspace_id: 'work' };
   serveTasks([workTask]);
   vi.mocked(api.removeWorkspace)
-    .mockRejectedValueOnce(new Error('We couldn’t move your tasks.'))
+    .mockRejectedValueOnce(new Error("We couldn't move your tasks."))
     .mockResolvedValueOnce(undefined);
   await renderTaskList();
   async function openDeletion() {
@@ -334,7 +334,7 @@ it('moves tasks and the saved default when a workspace is deleted, and preserves
   await user.selectOptions(dialog.getByRole('combobox', { name: 'Move tasks to' }), 'planning');
   await user.click(dialog.getByRole('button', { name: 'Delete workspace' }));
   const banner = await dialog.findByRole('alert');
-  expect(banner).toHaveTextContent('We couldn’t move your tasks.');
+  expect(banner).toHaveTextContent("We couldn't move your tasks.");
   expect(dialog.getByText(/including completed tasks/)).toAppearBefore(banner);
   expect(banner).toAppearBefore(dialog.getByLabelText('Move tasks to'));
   expect(dialog.getByRole('combobox', { name: 'Move tasks to' })).toHaveValue('planning');

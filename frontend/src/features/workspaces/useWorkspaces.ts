@@ -71,13 +71,13 @@ export function useWorkspaces(
       .workspaces(controller.signal)
       .then((items) => {
         if (controller.signal.aborted) return;
-        if (!items.length) throw new Error('We couldn’t load your workspaces.');
+        if (!items.length) throw new Error("We couldn't load your workspaces.");
         loadedFor.current = storageKey;
         setWorkspaces(items);
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : 'We couldn’t load your workspaces.');
+          setError(err instanceof Error ? err.message : "We couldn't load your workspaces.");
         }
       })
       .finally(() => {

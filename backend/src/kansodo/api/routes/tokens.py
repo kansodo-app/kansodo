@@ -1,5 +1,3 @@
-"""Session-only personal token management. Only issuance returns the credential."""
-
 import hashlib
 import secrets
 from collections import Counter

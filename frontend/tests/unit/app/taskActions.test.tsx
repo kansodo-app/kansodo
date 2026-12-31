@@ -195,9 +195,9 @@ it('disables task actions while duplicating and allows retry after failure', asy
   expect(screen.getByRole('checkbox', { name: `Mark ${task.title} as completed` })).toBeDisabled();
   await user.click(duplicate);
   expect(api.create).toHaveBeenCalledOnce();
-  await act(async () => reject(new Error('We couldn’t duplicate your task.')));
+  await act(async () => reject(new Error("We couldn't duplicate your task.")));
   const banner = await screen.findByRole('alert');
-  expect(banner).toHaveTextContent('We couldn’t duplicate your task.');
+  expect(banner).toHaveTextContent("We couldn't duplicate your task.");
   expect(banner).toAppearBefore(screen.getByRole('heading', { level: 1 }));
   expect(duplicate).toBeEnabled();
   expect(screen.getAllByRole('button', { name: task.title })).toHaveLength(1);

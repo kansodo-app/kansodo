@@ -46,7 +46,7 @@ it('uses authentication time with clock skew, even after a token refresh', () =>
   expect(remainingVerificationMs()).toBe(0);
 });
 
-it('restores only the same user’s unexpired draft and distinguishes cancellation', async () => {
+it("restores only the same user's unexpired draft and distinguishes cancellation", async () => {
   await verifyTokenAction(draft);
   expect(keycloak.login).toHaveBeenCalledWith({
     prompt: 'login',
