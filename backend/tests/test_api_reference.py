@@ -153,9 +153,16 @@ def test_reference_documents_time_weekdays_and_authentication(spec):
     assert "personal access token" in scheme["description"]
     parameters = spec["paths"]["/task-history"]["get"]["parameters"]
     weekday = next(p for p in parameters if p["name"] == "weekday")
-    assert "Sunday = 0" in weekday["description"]
+    assert {"type": "integer", "minimum": 0, "maximum": 6} in weekday["schema"]["anyOf"]
     schemas = spec["components"]["schemas"]
-    assert "Monday = 0" in schemas["Recurrence"]["properties"]["weekdays"]["description"]
+    for field in [
+        weekday,
+        schemas["Recurrence"]["properties"]["weekdays"],
+        schemas["MonthlyWeekday"]["properties"]["weekday"],
+        schemas["MonthlyWeekday"]["properties"]["working_days"],
+    ]:
+        assert "Monday = 0 through Sunday = 6" in field["description"]
+    assert "weekday=0" in spec["info"]["description"]
     for name in ("TaskCreate", "TaskUpdate", "TaskRead", "TaskListItem"):
         due_time = schemas[name]["properties"]["due_time"]["anyOf"][0]
         assert "format" not in due_time

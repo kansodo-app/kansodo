@@ -498,7 +498,7 @@ For the underlying completion events, request `GET /task-history?kind=completed&
 
 Use `status` on `GET /analytics` and `GET /task-history` to filter by the task's **current** status, even for older events. Only `all` includes events for deleted tasks. For example, `GET /analytics?status=open` includes paused tasks in the snapshot. Check each task's `paused` flag to distinguish it from an active task. Forecasts exclude paused tasks.
 
-The `weekday` filter on `GET /task-history` counts from Sunday (0) to Saturday (6). For Monday, use `weekday=1`. Recurrence rules count from Monday (0) to Sunday (6).
+Task history and recurrence rules use Monday (0) through Sunday (6). To find Monday completions, request `GET /task-history?kind=completed&start=2030-01-01&end=2030-01-31&weekday=0`. The filter uses the event date in the account timezone. Changing the first day of the calendar week leaves these numbers unchanged.
 
 <div class="guide-samples">
 
@@ -622,7 +622,7 @@ curl -G "$KANSODO_API/tasks" \
 
 ## Recurrence cookbook
 
-Set the first `due_date` explicitly. Times are local `HH:MM` values in the account timezone. For each recipe below, use the JSON as the `recurrence` field of a task. Recurrence rules count from Monday (0) to Sunday (6). The `weekday` filter on `GET /task-history` starts on Sunday (0).
+Set the first `due_date` explicitly. Times are local `HH:MM` values in the account timezone. For each recipe below, use the JSON as the `recurrence` field of a task. Weekly schedules, monthly weekday patterns, working days and task history all use Monday (0) through Sunday (6).
 
 **Every weekday**
 

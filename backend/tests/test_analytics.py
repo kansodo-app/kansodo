@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import pytest
+from api_helpers import create_token
 from kansodo.db.models import TaskActivity
 from sqlalchemy import select, update
 
@@ -91,7 +92,7 @@ def test_filters_timezones_and_ownership(client, headers, token, app):
     assert "secret note" not in response.text
     assert response.headers["cache-control"] == "no-store"
     params = {"start": "2026-03-03", "end": "2026-03-03"}
-    for weekday, count in [(1, 0), (2, 1)]:
+    for weekday, count in [(1, 1), (2, 0)]:
         filtered = client.get(
             "/api/task-history", headers=headers, params={**params, "weekday": weekday}
         )
@@ -104,6 +105,30 @@ def test_filters_timezones_and_ownership(client, headers, token, app):
         ).status_code
         == 422
     )
+
+
+def test_history_weekdays_follow_local_dates_on_both_apis(client, headers, seed_tasks):
+    pat, _ = create_token(client, headers)
+    # Each UTC timestamp falls on the preceding local evening in Los Angeles.
+    # The local week starts on Monday March 2 and includes the spring clock change.
+    first = datetime(2026, 3, 3, 2, tzinfo=UTC)
+    ids = [seed_tasks(1, created_at=first + timedelta(days=i))[0] for i in range(7)]
+    window = {"start": "2026-03-02", "end": "2026-03-08", "kind": "created"}
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        path = prefix + "/task-history"
+        for start in ("sunday", "wednesday"):
+            client.patch(
+                "/api/account/preferences",
+                headers=headers,
+                json={"timezone": "America/Los_Angeles", "week_starts_on": start},
+            ).raise_for_status()
+            for weekday, task_id in enumerate(ids):
+                response = client.get(path, headers=auth, params={**window, "weekday": weekday})
+                assert response.status_code == 200
+                assert [row["id"] for row in response.json()["items"]] == [task_id]
+        for invalid in (-1, 7):
+            response = client.get(path, headers=auth, params={**window, "weekday": invalid})
+            assert response.status_code == 422
 
 
 def test_history_follows_current_workspace_priority_and_status(client, headers, create_workspace):

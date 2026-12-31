@@ -54,8 +54,13 @@ export function calendarWeekdays(firstDay: number) {
   return weekDays.map((_, index) => weekdayLabels[weekDays[(firstDay + index) % 7]]);
 }
 
+// JavaScript numbers Sunday as 0. Convert once at the calendar date boundary.
+export function weekdayNumber(day: string): number {
+  return (dateOnly(day).getUTCDay() + 6) % 7;
+}
+
 export function weekdayIndex(day: string, firstDay: number): number {
-  return (dateOnly(day).getUTCDay() - firstDay + 7) % 7;
+  return (weekdayNumber(day) - firstDay + 7) % 7;
 }
 
 export function isoDate(value: Date): string {

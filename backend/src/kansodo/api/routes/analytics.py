@@ -25,6 +25,7 @@ from kansodo.schemas import (
     PriorityFilter,
     Recurrence,
     TaskStatusFilter,
+    Weekday,
 )
 
 SERIES_EVENTS = (
@@ -348,14 +349,7 @@ def details(
     start: date,
     end: date,
     kind: Literal[HistoryEventKind, "on_time", "late", "all"] = "all",
-    weekday: Annotated[
-        int | None,
-        Query(
-            ge=0,
-            le=6,
-            description="History uses Sunday = 0 through Saturday = 6. Recurrence rules use Monday = 0.",
-        ),
-    ] = None,
+    weekday: Weekday | None = None,
     hour_index: Annotated[int | None, Query(ge=0, le=24)] = None,
     page: PageNumber = 1,
     page_size: PageSize = DEFAULT_PAGE_SIZE,
@@ -374,7 +368,8 @@ def details(
             TaskActivity.occurred_at < instant + timedelta(hours=1),
         )
     if weekday is not None:
-        activity = activity.where(extract("dow", day) == weekday)
+        # PostgreSQL ISO weekdays start at 1. The API numbers Monday as 0.
+        activity = activity.where(extract("isodow", day) == weekday + 1)
     if kind in ("on_time", "late"):
         punctual = on_time(day, zone)
         activity = activity.where(
