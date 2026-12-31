@@ -8,7 +8,14 @@ import { useTaskActions } from '../../features/tasks/useTaskActions';
 import { useTaskPage } from '../../features/tasks/useTaskPage';
 import type { useWorkspaces } from '../../features/workspaces/useWorkspaces';
 import { api, changedFields } from '../../shared/api';
-import type { TaskFilters, Task, TaskCounts, TaskInput, Workspace } from '../../shared/contracts';
+import type {
+  TaskFilters,
+  Task,
+  TaskCounts,
+  TaskDraft,
+  TaskUpdate,
+  Workspace,
+} from '../../shared/contracts';
 import { actionError } from '../../shared/errors';
 import type { useAppNavigation } from './useAppNavigation';
 import type { useAppPreferences } from './useAppPreferences';
@@ -144,7 +151,7 @@ export function useAppTasks({
     showNotice,
   );
 
-  async function saveQuickEdit(task: Task, changes: Partial<TaskInput>) {
+  async function saveQuickEdit(task: Task, changes: TaskUpdate) {
     const undoId = crypto.randomUUID();
     await api.update(task, changes, undoId);
     refreshTaskData(task.id);
@@ -196,11 +203,11 @@ export function useAppTasks({
     refreshTaskData();
   }
 
-  async function saveTask(task: Task | null, data: TaskInput & { workspace_id: string }) {
+  async function saveTask(task: Task | null, data: TaskDraft) {
     const moved = task?.workspace_id !== data.workspace_id;
     let undoId: string | undefined;
     if (task) {
-      const changes = changedFields(task, data);
+      const changes = changedFields<TaskUpdate>(task, data);
       if (Object.keys(changes).some((key) => key !== 'scope')) undoId = crypto.randomUUID();
       await api.update(task, changes, undoId);
       if (moved && taskPage && !task.completed) adjustOpenCount(task.workspace_id, -1);

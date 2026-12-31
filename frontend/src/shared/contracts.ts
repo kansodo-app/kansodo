@@ -26,58 +26,88 @@ export interface Recurrence {
   remaining: number | null;
 }
 
-export interface TagInput {
+export interface TagCreate {
   name: string;
   color: WorkspaceColor;
 }
-export interface Tag extends TagInput {
+export type TagUpdate = TagCreate;
+export interface TagRead extends TagCreate {
   id: string;
   task_count: number;
 }
+export type Tag = TagRead;
 export type TaggedTask = Pick<
-  Task,
+  TaskRead,
   'id' | 'title' | 'description' | 'completed' | 'paused' | 'due_date' | 'due_time'
 > & { workspace: string };
 
 export type AllDayReminder = { days_before: number; time: string };
 export type Reminder = number | AllDayReminder | null;
 
-export interface Task {
-  reminder?: Reminder;
-  reminder_at?: string;
-  snoozed_until?: string;
-  snooze_available?: boolean;
-  tag_ids?: string[];
-  paused?: boolean;
-  resume_on?: string | null;
-  recurrence?: Recurrence | null;
-  scheduled_date?: string | null;
-  final_occurrence?: boolean;
-  series_time?: string;
-  overdue?: boolean;
-  due_time?: string | null;
-  anchor_day?: number | null;
+export interface TaskRead {
   id: string;
   workspace_id: string;
   title: string;
   description: string;
   completed: boolean;
+  completed_at: string | null;
   priority: Priority;
+  tag_ids: string[];
   due_date: string | null;
+  due_time: string | null;
+  reminder?: Exclude<Reminder, null>;
+  paused: boolean;
+  resume_on: string | null;
+  recurrence: Recurrence | null;
+  series_id: string | null;
+  scheduled_date: string | null;
+  anchor_day: number | null;
+  series_time?: string;
   created_at: string;
   updated_at: string;
 }
-export type TaskInput = Pick<
-  Task,
-  | 'title'
-  | 'description'
-  | 'priority'
-  | 'due_date'
-  | 'due_time'
-  | 'recurrence'
-  | 'tag_ids'
-  | 'reminder'
-> & { scope?: 'one' | 'future' };
+
+export interface TaskDetail extends TaskRead {
+  snooze_available?: boolean;
+  snoozed_until?: string;
+}
+
+export interface TaskListItem extends TaskRead {
+  reminder_at?: string;
+  snoozed_until?: string;
+  final_occurrence?: boolean;
+  overdue?: boolean;
+}
+
+export type Task = TaskDetail & TaskListItem;
+
+export type RecurrenceInput = Pick<Recurrence, 'frequency'> & Partial<Recurrence>;
+
+export interface TaskCreate {
+  title: string;
+  workspace_id?: string | null;
+  description?: string;
+  priority?: Priority;
+  tag_ids?: string[];
+  due_date?: string | null;
+  due_time?: string | null;
+  recurrence?: RecurrenceInput | null;
+  reminder?: Reminder;
+}
+
+export interface TaskUpdate extends Partial<Omit<TaskCreate, 'workspace_id'>> {
+  workspace_id?: string;
+  completed?: boolean;
+  scope?: 'one' | 'future';
+}
+
+export type TaskDraft = TaskCreate & { workspace_id: string; scope?: TaskUpdate['scope'] };
+
+export interface Schedule {
+  dates: string[];
+  final: string | null;
+  remaining: number | null;
+}
 
 export interface TaskCounts {
   all: number;
@@ -95,12 +125,20 @@ export interface TaskSummary {
   refresh_after?: number;
 }
 
-export interface TaskPage extends TaskSummary {
-  items: Task[];
+export const DEFAULT_PAGE_SIZE = 25;
+export const MAX_PAGE_SIZE = 100;
+export const MAX_PAGE = 1_000_000;
+export const TAGGED_PAGE_SIZE = 10;
+
+export interface Page<T> {
+  items: T[];
   total: number;
   page: number;
   page_size: number;
 }
+
+export interface TaskPage extends Page<TaskListItem>, TaskSummary {}
+export type TaggedTasks = Page<TaggedTask>;
 
 export interface TaskFilters {
   tag_ids?: string[];
@@ -116,7 +154,7 @@ export interface TaskFilters {
 
 export type TaskStatusFilter = 'all' | 'open' | 'active' | 'paused' | 'completed';
 
-export interface TaskListOptions extends TaskFilters {
+export interface TaskListQuery extends TaskFilters {
   workspace_id?: string;
   page?: number;
   page_size?: number;
@@ -221,19 +259,19 @@ export interface AccountSession {
   current: boolean;
 }
 
-export interface TaskExport {
-  tags: Omit<Tag, 'task_count'>[];
-  version: number;
+export interface TaskExport extends TaskRead {
+  future_values?: Pick<
+    TaskUpdate,
+    'workspace_id' | 'priority' | 'title' | 'description' | 'tag_ids' | 'due_time' | 'reminder'
+  >;
+}
+
+export interface AccountExport {
+  version: 2;
   exported_at: string;
-  tasks: (Task & {
-    future_values?: Partial<
-      Pick<
-        Task,
-        'workspace_id' | 'priority' | 'title' | 'description' | 'tag_ids' | 'due_time' | 'reminder'
-      >
-    >;
-  })[];
-  workspaces: Omit<Workspace, 'open_count'>[];
+  tasks: TaskExport[];
+  tags: Omit<TagRead, 'task_count'>[];
+  workspaces: Omit<WorkspaceRead, 'open_count'>[];
 }
 
 export const workspaceColors = [
@@ -269,7 +307,7 @@ export type WorkspaceIconName =
   | 'nature'
   | 'shopping'
   | 'art';
-export interface Workspace {
+export interface WorkspaceRead {
   id: string;
   name: string;
   color: WorkspaceColor;
@@ -277,19 +315,18 @@ export interface Workspace {
   is_default: boolean;
   open_count: number;
 }
-export type WorkspaceInput = Pick<Workspace, 'name' | 'color' | 'icon'>;
+export type Workspace = WorkspaceRead;
+export type WorkspaceCreate = Pick<WorkspaceRead, 'name'> &
+  Partial<Pick<WorkspaceRead, 'color' | 'icon'>>;
+export type WorkspaceUpdate = Partial<WorkspaceCreate>;
 
-export const historyPageSize = 25;
-
-export interface CompletionPage {
-  total: number;
-  items: {
-    id: string | null;
-    title: string | null;
-    occurred_at: string;
-    workspace_id: string | null;
-  }[];
+export interface Completion {
+  id: string | null;
+  title: string | null;
+  occurred_at: string;
+  workspace_id: string | null;
 }
+export type CompletionPage = Page<Completion>;
 
 export type Snapshot = Pick<Task, 'priority' | 'due_date' | 'workspace_id' | 'completed'> & {
   created: string;
@@ -299,17 +336,29 @@ export type Snapshot = Pick<Task, 'priority' | 'due_date' | 'workspace_id' | 'co
 export const analyticsCounters = ['created', 'completed', 'dated', 'on_time', 'seconds'] as const;
 export type Counts = Record<(typeof analyticsCounters)[number], number>;
 export type Daily = Counts & { day: string };
-export interface SeriesHistoryPage {
-  total: number;
-  items: {
-    kind: string;
-    occurred_at: string;
-    due_date: string | null;
-    previous_due: string | null;
-    due_time?: string | null;
-    previous_due_time?: string | null;
-  }[];
+export type HistoryEventKind =
+  | 'created'
+  | 'completed'
+  | 'reopened'
+  | 'deleted'
+  | 'rescheduled'
+  | 'generated'
+  | 'skipped'
+  | 'missed'
+  | 'paused'
+  | 'resumed'
+  | 'schedule_changed'
+  | 'stopped';
+
+export interface HistoryEvent extends Completion {
+  series_id: string | null;
+  kind: HistoryEventKind;
+  due_date: string | null;
+  previous_due: string | null;
+  due_time: string | null;
+  previous_due_time: string | null;
 }
+export type TaskHistory = Page<HistoryEvent>;
 
 export interface SeriesPerformance {
   id: string;

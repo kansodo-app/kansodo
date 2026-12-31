@@ -57,19 +57,19 @@ def test_public_api_examples_perform_the_documented_operations(client, headers, 
     # Keep the examples' January 2030 schedule in the future.
     monkeypatch.setattr("kansodo.api.routes.tasks.local_today", lambda *_: date(2030, 1, 1))
     monkeypatch.setattr("kansodo.api.dependencies.local_today", lambda *_: date(2030, 1, 1))
-    preview = call("POST", "tasks/preview", "preview")
+    preview = call("POST", "tasks/preview", "preview_recurrence")
     assert preview == ["2030-01-09", "2030-01-11", "2030-01-14"]
-    schedule = call("POST", "tasks/schedule", "schedule")
+    schedule = call("POST", "tasks/schedule", "preview_schedule")
     assert schedule["dates"] == ["2030-01-07", preview[0]]
     assert schedule["remaining"] == 2 and schedule["final"] == preview[0]
     assert call("GET", "analytics")["tasks"] == []
-    assert call("GET", "task-history" + QUERIES["details"])["total"] == 0
+    assert call("GET", "task-history" + QUERIES["list_task_history"])["total"] == 0
     workspace = call("POST", "workspaces", "create_workspace")
     ws = "workspaces/" + workspace["id"]
     assert call("PATCH", ws, "update_workspace")["name"] == BODIES["update_workspace"]["name"]
     tag = "tags/" + call("POST", "tags", "create_tag")["id"]
     assert call("PATCH", tag, "update_tag")["color"] == BODIES["update_tag"]["color"]
-    assert call("GET", tag + "/tasks") == {"total": 0, "items": []}
+    assert call("GET", tag + "/tasks") == {"total": 0, "items": [], "page": 1, "page_size": 25}
     call("DELETE", tag)
     created = call("POST", "tasks", "create_task", workspace_id=workspace["id"])
     assert created["workspace_id"] == workspace["id"]
@@ -139,8 +139,8 @@ def test_reference_explains_query_parameters(spec):
                     queries[key] = param["description"]
     assert "request body" in queries["update_task", "workspace_id"]
     assert "409" in queries["update_task", "expected_updated_at"]
-    assert "inclusive" in queries["report", "series_start"]
-    assert "same date" in queries["details", "hour_index"]
+    assert "inclusive" in queries["get_activity_report", "series_start"]
+    assert "same date" in queries["list_task_history", "hour_index"]
 
 
 def test_reference_documents_time_weekdays_and_authentication(spec):
@@ -317,15 +317,21 @@ def test_patch_schemas_distinguish_omission_from_null(spec):
 
 
 def test_reference_response_shapes(client, headers, create_workspace, spec):
+    from kansodo.api import responses
     from kansodo.api.reference import BODIES
-    from kansodo.api.reference_responses import RESPONSES
     from pydantic import TypeAdapter
 
     pat, _ = create_token(client, headers, "full")
 
     def check(method, path, *, tag_id=None, **kwargs):
         op = spec["paths"][path][method]
-        model = RESPONSES[op["operationId"]]
+        model = {
+            "get_health": responses.Health,
+            "preview_schedule": responses.Schedule,
+            "get_activity_report": responses.ActivityReport,
+            "list_task_history": responses.TaskHistory,
+            "list_tagged_tasks": responses.TaggedTasks,
+        }[op["operationId"]]
         media = op["responses"]["200"]["content"]["application/json"]
         assert media["schema"] == {"$ref": f"#/components/schemas/{model.__name__}"}
         assert spec["components"]["schemas"][model.__name__]["properties"]
@@ -339,7 +345,7 @@ def test_reference_response_shapes(client, headers, create_workspace, spec):
         return response.json()
 
     check("get", "/health")
-    check("post", "/tasks/schedule", json=BODIES["schedule"])
+    check("post", "/tasks/schedule", json=BODIES["preview_schedule"])
     tag = client.post("/api/v1/tags", headers=pat, json=BODIES["create_tag"]).json()
     payload = {
         **BODIES["create_task"],
@@ -416,3 +422,75 @@ def test_status_contract_is_consistent(spec):
     schemas = spec["components"]["schemas"]
     assert {"open", "active", "paused"} <= schemas["TaskCounts"]["properties"].keys()
     assert "open_count" in schemas["WorkspaceRead"]["properties"]
+
+
+def test_stable_operation_ids_and_pagination(spec):
+    operations = {op["operationId"] for path in spec["paths"].values() for op in path.values()}
+    assert operations == {
+        "list_tasks",
+        "create_task",
+        "get_task",
+        "update_task",
+        "delete_task",
+        "preview_recurrence",
+        "preview_schedule",
+        "pause_series",
+        "resume_series",
+        "skip_occurrence",
+        "list_workspaces",
+        "create_workspace",
+        "update_workspace",
+        "delete_workspace",
+        "list_tags",
+        "create_tag",
+        "update_tag",
+        "delete_tag",
+        "list_tagged_tasks",
+        "get_activity_report",
+        "list_task_history",
+        "get_health",
+    }
+    assert len(operations) == sum(len(methods) for methods in spec["paths"].values())
+    for anchor in re.findall(r"\(#operation/([a-z_]+)\)", spec["info"]["description"]):
+        assert anchor in operations
+    for path in ("/tasks", "/tags/{tag_id}/tasks", "/task-history"):
+        op = spec["paths"][path]["get"]
+        params = {p["name"]: p["schema"] for p in op["parameters"]}
+        for name, default, maximum in [("page", 1, 1_000_000), ("page_size", 25, 100)]:
+            assert params[name]["default"] == default
+            assert params[name]["minimum"] == 1
+            assert params[name]["maximum"] == maximum
+        response = op["responses"]["200"]["content"]["application/json"]
+        model = response["schema"]["$ref"].split("/")[-1]
+        required = spec["components"]["schemas"][model]["required"]
+        assert {"items", "total", "page", "page_size"} <= set(required)
+        assert set(required) <= response["example"].keys()
+
+
+def test_pagination_on_all_task_collections(client, headers, create_tag, today):
+    tag = create_tag("Review")
+    for title in ("First", "Second", "Third"):
+        client.post(
+            "/api/tasks", headers=headers, json={"title": title, "tag_ids": [tag]}
+        ).raise_for_status()
+    pat, _ = create_token(client, headers)
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        for path, filters in [
+            ("/tasks", {}),
+            (f"/tags/{tag}/tasks", {}),
+            ("/task-history", {"start": today, "end": today, "kind": "created"}),
+        ]:
+            url = prefix + path
+            first = client.get(url, headers=auth, params=filters).json()
+            assert (first["page"], first["page_size"], first["total"]) == (1, 25, 3)
+            for page, size in [(1, 2), (2, 2), (3, 2), (1_000_000, 100), (1, 1)]:
+                params = {**filters, "page": page, "page_size": size}
+                response = client.get(url, headers=auth, params=params)
+                assert response.status_code == 200
+                data = response.json()
+                assert (data["page"], data["page_size"], data["total"]) == (page, size, 3)
+                assert data["items"] == first["items"][(page - 1) * size : page * size]
+            for invalid in [{"page": 0}, {"page": 1_000_001}, {"page_size": 0}, {"page_size": 101}]:
+                assert (
+                    client.get(url, headers=auth, params={**filters, **invalid}).status_code == 422
+                )

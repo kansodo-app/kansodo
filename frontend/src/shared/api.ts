@@ -1,25 +1,39 @@
 import type {
+  AccountExport,
   AccountLimits,
   AccountProfile,
   AccountSession,
   CompletionPage,
-  SeriesHistoryPage,
+  Page,
   Preferences,
-  Report,
   Recurrence,
-  Tag,
-  TagInput,
-  TaggedTask,
-  TaskExport,
+  Report,
+  Schedule,
+  TagCreate,
+  TagRead,
+  TagUpdate,
+  TaggedTasks,
   Task,
-  TaskInput,
-  TaskListOptions,
+  TaskCreate,
+  TaskDetail,
+  TaskHistory,
+  TaskListQuery,
   TaskPage,
+  TaskRead,
   TaskSummary,
-  Workspace,
-  WorkspaceInput,
+  TaskUpdate,
+  WorkspaceCreate,
+  WorkspaceRead,
+  WorkspaceUpdate,
 } from './contracts';
-import { defaultPreferences, sortLabels, taskViews } from './contracts';
+import {
+  MAX_PAGE,
+  MAX_PAGE_SIZE,
+  TAGGED_PAGE_SIZE,
+  defaultPreferences,
+  sortLabels,
+  taskViews,
+} from './contracts';
 import { keycloak } from './auth';
 import { sameSelection } from './sameSelection';
 import {
@@ -157,7 +171,7 @@ function requestEmpty(path: string, init: RequestInit) {
 }
 
 // A proxy can return a 200 JSON object even when no task was returned.
-function hasTaskData(task: Task) {
+function hasTaskData(task: TaskRead) {
   return (
     typeof task?.id === 'string' &&
     typeof task.workspace_id === 'string' &&
@@ -169,18 +183,27 @@ function hasTaskData(task: Task) {
   );
 }
 
-async function requestTask(path: string, init: RequestInit) {
-  const task = await request<Task>(path, init);
+async function requestTask<T extends TaskRead = TaskRead>(path: string, init: RequestInit) {
+  const task = await request<T>(path, init);
   if (!hasTaskData(task)) throw new Error(requestError);
   return task;
 }
 
-async function requestPage<T extends { items: unknown[]; total: number }>(
-  path: string,
-  signal?: AbortSignal,
-) {
+async function requestPage<T extends Page<unknown>>(path: string, signal?: AbortSignal) {
   const page = await request<T>(path, { signal });
-  if (!Array.isArray(page.items) || !Number.isInteger(page.total)) throw new Error(requestError);
+  if (
+    !Array.isArray(page.items) ||
+    !Number.isSafeInteger(page.total) ||
+    page.total < 0 ||
+    !Number.isInteger(page.page) ||
+    page.page < 1 ||
+    page.page > MAX_PAGE ||
+    !Number.isInteger(page.page_size) ||
+    page.page_size < 1 ||
+    page.page_size > MAX_PAGE_SIZE ||
+    page.items.length > page.page_size
+  )
+    throw new Error(requestError);
   return page;
 }
 
@@ -372,13 +395,14 @@ export const api = {
   regenerateToken: (id: string, expires_at: string | null) =>
     issueToken('/account/tokens/' + id + '/regenerate', { expires_at }),
   revokeToken: (id: string) => requestEmpty('/account/tokens/' + id, { method: 'DELETE' }),
-  tags: (signal: AbortSignal) => requestCatalog<Tag>('/tags', signal),
-  createTag: (data: TagInput) => requestNamed<Tag>('/tags', json('POST', data)),
-  updateTag: (id: string, data: TagInput) => requestNamed<Tag>('/tags/' + id, json('PATCH', data)),
+  tags: (signal: AbortSignal) => requestCatalog<TagRead>('/tags', signal),
+  createTag: (data: TagCreate) => requestNamed<TagRead>('/tags', json('POST', data)),
+  updateTag: (id: string, data: TagUpdate) =>
+    requestNamed<TagRead>('/tags/' + id, json('PATCH', data)),
   deleteTag: (id: string) => requestEmpty('/tags/' + id, { method: 'DELETE' }),
   taggedTasks: (id: string, page: number, query: string, signal: AbortSignal) =>
-    requestPage<{ items: TaggedTask[]; total: number }>(
-      `/tags/${id}/tasks?page=${page}&query=${encodeURIComponent(query)}`,
+    requestPage<TaggedTasks>(
+      `/tags/${id}/tasks?page=${page}&page_size=${TAGGED_PAGE_SIZE}&query=${encodeURIComponent(query)}`,
       signal,
     ),
   analytics: async (query: string, signal?: AbortSignal) => {
@@ -400,10 +424,7 @@ export const api = {
     page: number,
     signal: AbortSignal,
   ) =>
-    requestPage<SeriesHistoryPage>(
-      historyPath(query, { series_id: seriesId, start, end, page }),
-      signal,
-    ),
+    requestPage<TaskHistory>(historyPath(query, { series_id: seriesId, start, end, page }), signal),
   completions: (query: string, day: string, page: number, signal: AbortSignal) =>
     requestPage<CompletionPage>(
       historyPath(query, { compact: 'true', kind: 'completed', start: day, end: day, page }),
@@ -423,13 +444,13 @@ export const api = {
   },
   task: (id: string, signal?: AbortSignal, receipt?: string | null) => {
     const query = receipt ? '?snooze_receipt=' + encodeURIComponent(receipt) : '';
-    return requestTask(`/tasks/${encodeURIComponent(id)}${query}`, { signal });
+    return requestTask<TaskDetail>(`/tasks/${encodeURIComponent(id)}${query}`, { signal });
   },
-  workspaces: (signal?: AbortSignal) => requestCatalog<Workspace>('/workspaces', signal),
-  createWorkspace: (workspace: WorkspaceInput) =>
-    requestNamed<Workspace>('/workspaces', json('POST', workspace)),
-  updateWorkspace: (id: string, workspace: Partial<WorkspaceInput>) =>
-    requestNamed<Workspace>(`/workspaces/${encodeURIComponent(id)}`, json('PATCH', workspace)),
+  workspaces: (signal?: AbortSignal) => requestCatalog<WorkspaceRead>('/workspaces', signal),
+  createWorkspace: (workspace: WorkspaceCreate) =>
+    requestNamed<WorkspaceRead>('/workspaces', json('POST', workspace)),
+  updateWorkspace: (id: string, workspace: WorkspaceUpdate) =>
+    requestNamed<WorkspaceRead>(`/workspaces/${encodeURIComponent(id)}`, json('PATCH', workspace)),
   removeWorkspace: (id: string, destinationId: string) =>
     requestEmpty(
       `/workspaces/${encodeURIComponent(id)}?destination_workspace_id=${encodeURIComponent(destinationId)}`,
@@ -462,10 +483,10 @@ export const api = {
     requestEmpty(`/account/sessions${id ? '/' + encodeURIComponent(id) : ''}`, {
       method: 'DELETE',
     }),
-  exportTasks: async () => {
-    const data = await request<TaskExport>('/account/export');
+  exportAccount: async () => {
+    const data = await request<AccountExport>('/account/export');
     if (
-      !Number.isInteger(data.version) ||
+      data.version !== 2 ||
       typeof data.exported_at !== 'string' ||
       !Array.isArray(data.workspaces) ||
       !Array.isArray(data.tags) ||
@@ -494,7 +515,7 @@ export const api = {
     if (!validSummary(summary)) throw new Error(requestError);
     return summary;
   },
-  list: async (signal?: AbortSignal, options: TaskListOptions = {}) => {
+  list: async (signal?: AbortSignal, options: TaskListQuery = {}) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(options)) {
       if (Array.isArray(value)) value.forEach((entry) => params.append(key, entry));
@@ -511,11 +532,7 @@ export const api = {
     anchor_day: number,
     signal: AbortSignal,
   ) => {
-    const schedule = await request<{
-      dates: string[];
-      final: string | null;
-      remaining: number | null;
-    }>('/tasks/schedule', {
+    const schedule = await request<Schedule>('/tasks/schedule', {
       ...json('POST', { recurrence, scheduled_date, due_date, anchor_day }),
       signal,
     });
@@ -531,13 +548,9 @@ export const api = {
     requestTask(seriesPath(task, 'resume', undoId), { method: 'POST' }),
   skip: (task: Task, undoId: string) =>
     requestEmpty(seriesPath(task, 'skip', undoId), { method: 'POST' }),
-  create: (task: TaskInput & { workspace_id?: string }, undoId?: string) =>
+  create: (task: TaskCreate, undoId?: string) =>
     requestTask(undoId ? `/tasks?undo_id=${undoId}` : '/tasks', json('POST', task)),
-  update: (
-    task: Task,
-    changes: Partial<TaskInput> & { completed?: boolean; workspace_id?: string },
-    undoId?: string,
-  ) => {
+  update: (task: Task, changes: TaskUpdate, undoId?: string) => {
     // Clearing or moving a deadline can also remove or reschedule a reminder
     // that another tab added after this editor opened.
     const checkVersion =

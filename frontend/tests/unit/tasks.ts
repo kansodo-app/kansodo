@@ -1,6 +1,15 @@
-import type { Task, TaskListOptions, TaskPage } from '../../src/shared/contracts';
+import type { Task, TaskListQuery, TaskPage } from '../../src/shared/contracts';
 
 export const task: Task = {
+  completed_at: null,
+  series_id: null,
+  tag_ids: [],
+  due_time: null,
+  paused: false,
+  resume_on: null,
+  recurrence: null,
+  scheduled_date: null,
+  anchor_day: null,
   id: 'task',
   workspace_id: 'personal',
   title: 'Read a book',
@@ -45,7 +54,7 @@ export const emptyPage: TaskPage = {
 };
 
 type TaskSelection = Required<
-  Pick<TaskListOptions, 'view' | 'status' | 'priority' | 'query' | 'today'>
+  Pick<TaskListQuery, 'view' | 'status' | 'priority' | 'query' | 'today'>
 >;
 
 // Fixtures supply the server's display order. The API tests check sort parameters.

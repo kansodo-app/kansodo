@@ -263,6 +263,8 @@ it('refreshes due counts after editing a tagged task in settings', async () => {
   const user = userEvent.setup();
   vi.mocked(api.tags).mockResolvedValue([{ id: 't', name: 'Book', color: 'sage', task_count: 1 }]);
   vi.mocked(api.taggedTasks).mockResolvedValue({
+    page: 1,
+    page_size: 10,
     total: 1,
     items: [{ ...task, workspace: 'Personal', paused: false }],
   });

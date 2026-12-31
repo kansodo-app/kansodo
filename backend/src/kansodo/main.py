@@ -15,6 +15,7 @@ from kansodo.api.auth import TokenVerifier
 from kansodo.api.dependencies import SessionDep
 from kansodo.api.middleware import NoStoreMiddleware, RequestBodyLimitMiddleware
 from kansodo.api.rate_limits import configure_rate_limits
+from kansodo.api.responses import Health
 from kansodo.api.routes import account, analytics, tags, tasks, tokens, workspaces
 from kansodo.config import Settings
 from kansodo.db.engine import make_engine
@@ -97,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ],
     )
 
-    @app.get("/api/health", tags=["health"])
+    @app.get("/api/health", tags=["health"], response_model=Health)
     def health(session: SessionDep):
         try:
             session.execute(text("SELECT 1"))

@@ -52,8 +52,7 @@ If you move just one occurrence, a token with access to its current workspace ca
 | Tasks                    | 10,000 per account across all workspaces, including completed tasks |
 | Task text                | Title 1–200 characters, description up to 5,000, search up to 200   |
 | Tags                     | 100 per account, 10 per task, names up to 30 characters             |
-| Task pages               | 25 by default, 1–100 per page                                       |
-| Tagged tasks and history | 10 tasks per tag page and 25 events per history page                |
+| Paginated results        | 25 by default, 1–100 items per page. Page numbers 1–1,000,000        |
 | Recurrence               | Interval 1–999, remaining occurrences 1–9,999                       |
 | Previews                 | Up to 3 following dates or 10 schedule dates                        |
 
@@ -582,7 +581,9 @@ Use `series_status=final` for the last occurrence of a series. This includes a s
 
 For a custom period, try `GET /tasks?due=custom&due_from=2030-01-01&due_to=2030-01-31&sort=due`. For paused weekly schedules use `GET /tasks?series_status=paused&frequency=week`.
 
-For `GET /tasks`, `page` starts at 1 and `page_size` defaults to 25 (1–100). For example, `GET /tasks?page=2&page_size=50` requests results 51–100. Use `total` for the filtered result count. The `counts` object describes the whole workspace before search and filters. For a cross-workspace tag lookup, use `GET /tags/{tag_id}/tasks`.
+[Tasks](#operation/list_tasks), [tagged tasks](#operation/list_tagged_tasks) and [task history](#operation/list_task_history) accept the same pagination parameters. `page` starts at 1 and can be at most 1,000,000. `page_size` defaults to 25 and accepts 1–100. For example, `GET /tasks?page=2&page_size=50` requests results 51–100.
+
+Each response includes `items`, `total`, `page` and `page_size`. The `total` counts all matching results before pagination. Stop when `page * page_size >= total`. A page past the last result returns an empty `items` array with the requested page and page size. On `GET /tasks`, the `counts` object describes the whole workspace before search and filters.
 
 </div>
 

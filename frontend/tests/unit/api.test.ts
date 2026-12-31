@@ -240,7 +240,7 @@ it('does not treat a malformed success response as saved data or a rejected sess
 });
 
 it('keeps history filters but limits the request to the selected day and hour', async () => {
-  fetch.mockResolvedValue(Response.json({ total: 0, items: [] }));
+  fetch.mockResolvedValue(Response.json({ total: 0, items: [], page: 2, page_size: 25 }));
   const query =
     'workspace_id=work&priority=high&status=completed&hour_index=2' +
     '&start=2026-10-01&end=2026-11-30&page=1&kind=all';
@@ -495,7 +495,7 @@ it.each([
   ['task update', () => api.update(task, { completed: true })],
   ['preferences response', () => api.preferences()],
   ['analytics report', () => api.analytics('status=all')],
-  ['task export', () => api.exportTasks()],
+  ['task export', () => api.exportAccount()],
 ] as const)('rejects a generic 200 object for %s without replaying it', async (_, call) => {
   fetch.mockResolvedValueOnce(Response.json({ pending: true }));
   await expect(call()).rejects.toThrow("We couldn't complete your request.");
@@ -575,4 +575,32 @@ it('forbids redirects when sending the deletion password', async () => {
     expect.stringMatching(/\/api\/account$/),
     expect.objectContaining({ method: 'DELETE', redirect: 'error' }),
   );
+});
+
+it('requests the smaller page size used by the tag dialog', async () => {
+  const page = { items: [], total: 0, page: 2, page_size: 10 };
+  fetch.mockResolvedValue(Response.json(page));
+  await expect(api.taggedTasks('books', 2, 'A & B', new AbortController().signal)).resolves.toEqual(
+    page,
+  );
+  const url = new URL(fetch.mock.calls[0][0], 'https://app.example.test');
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    page: '2',
+    page_size: '10',
+    query: 'A & B',
+  });
+});
+
+it.each([
+  { page: undefined },
+  { page: 0 },
+  { page: 1_000_001 },
+  { page_size: undefined },
+  { page_size: 101 },
+  { page_size: 0 },
+  { total: -1 },
+  { page_size: 1, total: 2, items: [task, task] },
+])('rejects invalid response pagination %o', async (invalid) => {
+  fetch.mockResolvedValue(Response.json({ ...emptyPage, ...invalid }));
+  await expect(api.list()).rejects.toThrow("We couldn't complete your request.");
 });

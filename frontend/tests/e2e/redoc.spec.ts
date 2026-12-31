@@ -21,6 +21,11 @@ test('API guides remember the selected language across guides and reloads', asyn
   await expect(filters).toContainText('status=open');
   await expect(filters).toContainText('open_count');
   await expect(filters).toContainText('including paused tasks');
+  await expect(filters).toContainText('page_size defaults to 25');
+  for (const id of ['list_tasks', 'list_tagged_tasks', 'list_task_history']) {
+    await expect(filters.locator(`a[href="#operation/${id}"]`)).toHaveCount(1);
+    await expect(page.locator(`[id="operation/${id}"]`)).toHaveCount(1);
+  }
 
   await guides.nth(1).getByRole('button', { name: 'JavaScript' }).click();
   await expect(guides.locator('pre:visible .language-javascript')).toHaveCount(5);

@@ -12,10 +12,14 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
   vi.mocked(api.completions)
     .mockRejectedValueOnce(new Error(connectionError))
     .mockResolvedValueOnce({
+      page: 1,
+      page_size: 25,
       total: 26,
       items: [{ id: null, title: null, workspace_id: null, occurred_at: '2024-02-29T07:00:00Z' }],
     })
     .mockResolvedValue({
+      page: 2,
+      page_size: 25,
       total: 26,
       items: [
         {

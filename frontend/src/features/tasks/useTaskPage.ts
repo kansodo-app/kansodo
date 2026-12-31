@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api } from '../../shared/api';
-import { DEFAULT_PAGE_SIZE as PAGE_SIZE, pageCount } from '../../shared/ui/Pagination';
+import { DEFAULT_PAGE_SIZE } from '../../shared/contracts';
+import { pageCount } from '../../shared/ui/Pagination';
 import type {
   TaskFilters,
   TaskCounts,
-  TaskListOptions,
+  TaskListQuery,
   TaskPage,
   TaskSummary,
 } from '../../shared/contracts';
@@ -20,7 +21,7 @@ const emptyCounts: TaskCounts = {
   due_today: 0,
 };
 
-type Selection = Required<Omit<TaskListOptions, 'page' | 'page_size' | keyof TaskFilters>> & {
+type Selection = Required<Omit<TaskListQuery, 'page' | 'page_size' | keyof TaskFilters>> & {
   taskFilters: TaskFilters;
 };
 
@@ -89,7 +90,7 @@ export function useTaskPage(
         const data = await api.list(signal, {
           workspace_id,
           page,
-          page_size: PAGE_SIZE,
+          page_size: DEFAULT_PAGE_SIZE,
           view,
           status,
           query,
@@ -103,7 +104,7 @@ export function useTaskPage(
         setResult(data);
         updateBadges(data);
         setStaleIds([]);
-        const lastPage = pageCount(data.total, PAGE_SIZE);
+        const lastPage = pageCount(data.total, data.page_size);
         if (page > lastPage) setPage(lastPage);
       } catch {
         if (signal.aborted || countsOnly) return;
@@ -160,7 +161,7 @@ export function useTaskPage(
     loadFailed: !countsOnly && loadStatus === 'failed',
     page,
     total: result?.total ?? 0,
-    pageCount: pageCount(result?.total ?? 0, PAGE_SIZE),
+    pageCount: result ? pageCount(result.total, result.page_size) : 1,
     clearResults,
     resetPage,
     setPage,

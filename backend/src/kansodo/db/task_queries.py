@@ -24,10 +24,11 @@ def task_count(session: Session, statement: Select) -> int:
 
 def task_page(session: Session, statement: Select, total: int, page: int, page_size: int):
     offset = (page - 1) * page_size
-    if offset >= total:
-        return {"total": total, "items": []}
-    rows = statement.limit(page_size).offset(offset)
-    return {"total": total, "items": [dict(row) for row in session.execute(rows).mappings()]}
+    items = []
+    if offset < total:
+        rows = statement.limit(page_size).offset(offset)
+        items = [dict(row) for row in session.execute(rows).mappings()]
+    return {"total": total, "items": items, "page": page, "page_size": page_size}
 
 
 def deadline(model, zone: str):

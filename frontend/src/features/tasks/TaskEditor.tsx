@@ -10,7 +10,7 @@ import type {
   Recurrence,
   Reminder,
   Task,
-  TaskInput,
+  TaskDraft,
   Workspace,
 } from '../../shared/contracts';
 import { TagPicker } from '../tags/TagPicker';
@@ -65,7 +65,7 @@ export default function TaskEditor({
   onPause: (task: Task, date: string | null) => Promise<void>;
   onResume: (task: Task) => Promise<void>;
   onSkip: (task: Task) => Promise<void>;
-  onSave: (data: TaskInput & { workspace_id: string }) => Promise<void>;
+  onSave: (data: TaskDraft) => Promise<void>;
 }) {
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(task?.workspace_id || workspaceId);
   const [tagIds, setTagIds] = useState(task?.tag_ids ?? []);

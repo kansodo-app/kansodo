@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Preferences, Reminder, Task, TaskInput } from '../../shared/contracts';
+import type { Preferences, Reminder, Task, TaskUpdate } from '../../shared/contracts';
 import { dueLabel, formatTime } from '../../shared/dates';
 import Modal from '../../shared/ui/Modal';
 import { SubmitButton, ValidatedForm } from '../../shared/ui/ValidatedForm';
@@ -22,7 +22,7 @@ export default function QuickTaskEditor({
   preferences: Preferences;
   today: string;
   onClose: () => void;
-  onSave: (changes: Partial<TaskInput>) => Promise<void>;
+  onSave: (changes: TaskUpdate) => Promise<void>;
 }) {
   const editingDate = field === 'date';
   const editingPriority = field === 'priority';
@@ -44,7 +44,7 @@ export default function QuickTaskEditor({
     `We couldn't update this ${fieldLabels[field]}.`,
   );
 
-  const changes: Partial<TaskInput> = {};
+  const changes: TaskUpdate = {};
   if (editingPriority) {
     if (priority !== task.priority) changes.priority = priority;
   } else {

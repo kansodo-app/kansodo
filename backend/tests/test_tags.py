@@ -149,7 +149,7 @@ def test_tag_usage_includes_completed_and_moved_tasks(
         client.post(
             "/api/tasks", headers=headers, json={"title": f"Active {i}", "tag_ids": tags}
         ).raise_for_status()
-    results = client.get(path, headers=headers, params={"page": 2}).json()
+    results = client.get(path, headers=headers, params={"page": 2, "page_size": 10}).json()
     assert results["total"] == 11
     assert len(results["items"]) == 1
     assert results["items"][0]["workspace"] == "Work"
