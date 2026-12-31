@@ -307,6 +307,13 @@ def test_deleted_open_task_history_is_private_and_excluded_from_current_statuses
     assert history["total"] == 2
     assert [row["kind"] for row in history["items"]] == ["deleted", "created"]
     assert all(row["id"] is None and row["title"] is None for row in history["items"])
+    for values, count in [(["medium", "low"], 2), (["high", "low"], 0)]:
+        params = {**window, "priority": values}
+        assert (
+            client.get("/api/task-history", headers=headers, params=params).json()["total"] == count
+        )
+        days = client.get("/api/analytics", headers=headers, params=params).json()["days"]
+        assert sum(day["deleted_open"] for day in days) == count // 2
     for status in ("open", "active", "paused", "completed"):
         params = {**window, "status": status}
         assert client.get("/api/task-history", headers=headers, params=params).json() == {

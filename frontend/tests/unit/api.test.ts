@@ -242,14 +242,15 @@ it('does not treat a malformed success response as saved data or a rejected sess
 it('keeps history filters but limits the request to the selected day and hour', async () => {
   fetch.mockResolvedValue(Response.json({ total: 0, items: [], page: 2, page_size: 25 }));
   const query =
-    'workspace_id=work&priority=high&status=completed&hour_index=2' +
+    'workspace_id=work&priority=high&priority=medium&status=completed&hour_index=2' +
     '&start=2026-10-01&end=2026-11-30&page=1&kind=all';
   await api.completions(query, '2026-11-01', 2, new AbortController().signal);
   const url = new URL(fetch.mock.calls[0][0], 'https://app.example.test');
   expect(url.pathname).toMatch(/\/api\/task-history$/);
+  expect(url.searchParams.getAll('priority')).toEqual(['high', 'medium']);
+  url.searchParams.delete('priority');
   const expected = {
     workspace_id: 'work',
-    priority: 'high',
     status: 'completed',
     hour_index: '2',
     start: '2026-11-01',

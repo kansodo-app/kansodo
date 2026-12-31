@@ -44,8 +44,8 @@ router = APIRouter(prefix="/api", tags=["analytics"])
 def scope(
     session: SessionDep,
     user: UserDep,
+    priority: Annotated[PriorityFilter, Query(default_factory=list)],
     workspace_id: UUID | None = None,
-    priority: PriorityFilter = "all",
     status: TaskStatusFilter = "all",
     task_type: Literal["all", "one_time", "recurring"] = "all",
     series_id: UUID | None = None,
@@ -102,10 +102,10 @@ def scope(
         current.append(Task.workspace_id == workspace_id)
         projected = projected.where(future_workspace == workspace_id)
         events.append(event_workspace == workspace_id)
-    if priority != "all":
-        current.append(Task.priority == priority)
-        projected = projected.where(future_priority == priority)
-        events.append(func.coalesce(Task.priority, TaskActivity.priority) == priority)
+    if priority:
+        current.append(Task.priority.in_(priority))
+        projected = projected.where(future_priority.in_(priority))
+        events.append(func.coalesce(Task.priority, TaskActivity.priority).in_(priority))
 
     activity = (
         select()

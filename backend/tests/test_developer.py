@@ -340,7 +340,7 @@ def test_activity_records_resource_ids_without_raw_input(
     path = TASKS + "/" + task["id"]
     tag = "/api/v1/tags/" + create_tag("Review") + "/tasks"
     workspace = "/api/v1/workspaces/" + create_workspace()["id"]
-    assert client.get(path, headers=pat, params={"query": "private"}).status_code == 200
+    assert client.get(path, headers=pat, params={"query": "private"}).status_code == 422
     assert client.post(path + "/pause", headers=pat, json={}).status_code == 422
     assert client.get(tag, headers=pat).status_code == 200
     assert client.patch(workspace, headers=pat, json={"name": "Edited"}).status_code == 200

@@ -83,7 +83,8 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
         headers=headers,
         json={"title": "Work task", "workspace_id": work["id"], "due_date": "2030-01-01"},
     ).json()
-    params = {"workspace_id": work["id"], "today": "2030-01-01"}
+    workspace = {"workspace_id": work["id"]}
+    params = {**workspace, "today": "2030-01-01"}
     page = client.get("/api/tasks", headers=headers, params=params).json()
     assert page["items"] == [task]
     assert page["counts"] == {
@@ -108,6 +109,11 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
     path = f"/api/tasks/{task['id']}"
     for method in ["GET", "PATCH", "DELETE"]:
         kwargs = {"json": {"completed": True}} if method == "PATCH" else {}
+        # The today override is only valid on the list and counts endpoints.
+        assert (
+            client.request(method, path, headers=headers, params=params, **kwargs).status_code
+            == 422
+        )
         assert (
             client.request(
                 method,
@@ -119,7 +125,7 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
             == 404
         )
     assert (
-        client.patch(path, headers=headers, params=params, json={"completed": True}).status_code
+        client.patch(path, headers=headers, params=workspace, json={"completed": True}).status_code
         == 200
     )
     assert (
@@ -151,7 +157,7 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
             ).status_code
             == 404
         )
-    assert client.delete(path, headers=headers, params=params).status_code == 204
+    assert client.delete(path, headers=headers, params=workspace).status_code == 204
     assert client.get("/api/tasks", headers=headers).json()["items"] == [personal]
 
 

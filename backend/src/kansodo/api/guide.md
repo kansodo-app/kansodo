@@ -188,7 +188,7 @@ Read the HTTP status first. Most API errors include a `detail` string. For examp
 | 405       | Unsupported HTTP method               | Check the verb and path in the reference.                                                                                                                    |
 | 409       | Stale edit, duplicate name or quota   | Fetch the current state, resolve the conflict or free capacity.                                                                                              |
 | 413       | Request too large                     | Reduce the encoded JSON body to 64 KiB or less. A gateway may return plain text without a content type. Check the status before parsing JSON.                |
-| 422       | Invalid fields or conflicting filters | Check required fields, ID formats, date combinations and [reminder settings](#section/Guides/Email-reminders).                                               |
+| 422       | Invalid fields or conflicting filters | Check query names, required fields, ID formats, dates and [reminder settings](#section/Guides/Email-reminders).                                               |
 | 429       | Request window exhausted              | Wait for `Retry-After` and coordinate retries across integrations.                                                                                           |
 | 500 / 503 | Internal or temporary service failure | Check health and retry reads with backoff. Verify writes before retrying.                                                                                    |
 
@@ -549,7 +549,13 @@ console.log(timezone, total);
 
 <div>
 
-Use `GET /tasks` within one workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. If all selected workspaces have been deleted, select a new workspace in Developer settings. Filters narrow the results together. Unknown query keys on `GET /tasks` return HTTP 422. A named view overrides `status`. Today, upcoming and overdue only include active tasks.
+Unknown query parameters return HTTP 422 on all API operations. Check the parameter names for the operation you are calling.
+
+Task lists, tagged tasks, analytics and task history all accept repeated `priority` parameters. For example, `GET /analytics?priority=high&priority=medium` includes tasks with either priority. Pass up to three values. Omit `priority` or send `priority=all` by itself to include all priorities. Combining `all` with a specific priority returns HTTP 422.
+
+History follows each task's current priority. If the task was deleted, history uses its last priority. Forecasts use the priority scheduled for future occurrences.
+
+Use `GET /tasks` within one workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. If all selected workspaces have been deleted, select a new workspace in Developer settings. Filters narrow the results together. A named view overrides `status`. Today, upcoming and overdue only include active tasks.
 
 The `counts` object covers the whole workspace before filtering or pagination. The `open` count matches the workspace's `open_count`.
 

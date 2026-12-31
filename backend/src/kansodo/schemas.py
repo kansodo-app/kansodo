@@ -44,7 +44,20 @@ HistoryEventKind = Literal[
     "schedule_changed",
     "stopped",
 ]
-PriorityFilter = Literal["all", Priority]
+
+
+def _priority_filter(values: list[Literal["all", Priority]]) -> list[Priority]:
+    if "all" in values:
+        if len(values) != 1:
+            raise ValueError("Use all by itself or select specific priorities.")
+        return []
+    return values
+
+
+PriorityFilter = Annotated[
+    list[Literal["all", Priority]], Field(max_length=3), AfterValidator(_priority_filter)
+]
+
 WORKSPACE_QUOTA = 10
 WorkspaceName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=DB_TEXT)
@@ -373,7 +386,7 @@ class TaskListQuery(BaseModel):
     page_size: PageSize = DEFAULT_PAGE_SIZE
     view: TaskView = "all"
     status: TaskStatusFilter = "all"
-    priority: list[Priority] = Field(default_factory=list, max_length=3)
+    priority: PriorityFilter = Field(default_factory=list)
     due: Literal["today", "tomorrow", "week", "month", "none", "custom"] | None = None
     due_from: date | None = None
     due_to: date | None = None

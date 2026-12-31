@@ -52,13 +52,15 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
   fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2024-03-01' } });
   fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2024-02-28' } });
   fireEvent.change(screen.getByLabelText('Workspace'), { target: { value: 'personal' } });
-  fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'low' } });
+  await userEvent.selectOptions(screen.getByLabelText('Priority'), 'High or low');
   fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'completed' } });
   await screen.findByRole('heading', { name: 'Daily completions' });
   const [query, signal] = vi.mocked(api.analytics).mock.lastCall!;
   expect(signal).toBeInstanceOf(AbortSignal);
-  expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
-    priority: 'low',
+  const reportParams = new URLSearchParams(query);
+  expect(reportParams.getAll('priority')).toEqual(['high', 'low']);
+  reportParams.delete('priority');
+  expect(Object.fromEntries(reportParams)).toEqual({
     status: 'completed',
     workspace_id: 'personal',
     start: '2024-02-25',
@@ -92,8 +94,10 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
   expect(dialog.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   fireEvent.click(dialog.getByText(done.title));
   const [filters, day, page, detailSignal] = vi.mocked(api.completions).mock.lastCall!;
-  expect(Object.fromEntries(new URLSearchParams(filters))).toEqual({
-    priority: 'low',
+  const historyParams = new URLSearchParams(filters);
+  expect(historyParams.getAll('priority')).toEqual(['high', 'low']);
+  historyParams.delete('priority');
+  expect(Object.fromEntries(historyParams)).toEqual({
     status: 'completed',
     workspace_id: 'personal',
   });

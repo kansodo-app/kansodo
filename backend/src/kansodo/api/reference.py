@@ -41,8 +41,8 @@ BODIES = {
 }
 QUERIES = {
     "list_tasks": f"?workspace_id={WORKSPACE_ID}&status=open&priority=high&sort=due&page_size=10",
-    "get_activity_report": "?start=2030-01-01&end=2030-01-31",
-    "list_task_history": "?start=2030-01-01&end=2030-01-31&page_size=25",
+    "get_activity_report": "?start=2030-01-01&end=2030-01-31&priority=high&priority=medium",
+    "list_task_history": "?start=2030-01-01&end=2030-01-31&priority=high&priority=medium&page_size=25",
     "list_tagged_tasks": "?page_size=10",
     "skip_occurrence": "?scheduled_date=2030-01-07",
 }
@@ -215,8 +215,14 @@ OPERATION_ERRORS = {
 
 def _errors(op):
     level = op["x-permission"]
+    invalid = [
+        (
+            INVALID,
+            "Check field names, ID formats and query parameters. Unknown query parameters return HTTP 422.",
+        )
+    ]
     if level == "public":
-        return {503: [UNAVAILABLE]}
+        return {422: invalid, 503: [UNAVAILABLE]}
     forbidden = [
         (
             "This token does not allow requests from this IP address.",
@@ -261,9 +267,10 @@ def _errors(op):
                 "text without a Content-Type header. Check the status before parsing JSON.",
             )
         ]
-    if "422" in op["responses"]:
-        errors[422] = [(INVALID, "Check required fields, ID formats and parameter values.")]
     errors.update(OPERATION_ERRORS[op["operationId"]])
+    cases = errors.get(422, [])
+    if not any(detail == INVALID for detail, _ in cases):
+        errors[422] = [*invalid, *cases]
     return errors
 
 
@@ -366,10 +373,14 @@ QUERY_DESCRIPTIONS = {
         "the changes before retrying."
     ),
     "task_type": "Select one-time tasks or recurring occurrences. Omit to include both.",
-    "priority": "Filter by the task's current priority. Deleted tasks retain their last priority.",
+    "priority": "Repeat to match any selected priority. Omit or send `all` alone for every priority.",
     "status": "Filter by current task status. `open` includes active and paused tasks. Only `all` includes events for deleted tasks.",
     "series_id": "Limit results to the series identified by this task's `series_id`.",
 }
+ACTIVITY_PRIORITY = (
+    QUERY_DESCRIPTIONS["priority"]
+    + " History uses the task's current priority or its last priority if deleted."
+)
 ACTIVITY_WORKSPACE = (
     "Limit results to one workspace. History follows the task's current workspace "
     "or its last workspace if deleted. Omit for all accessible workspaces."
@@ -390,7 +401,8 @@ PARAMETER_DESCRIPTIONS = {
         "With `view=all`, choose `open` for all incomplete tasks, `active` for unpaused open tasks, "
         "`paused` for paused occurrences or `completed` for finished tasks. Defaults to `all`."
     ),
-    ("list_tasks", "priority"): "Repeat this parameter to match any of several priorities.",
+    ("get_activity_report", "priority"): ACTIVITY_PRIORITY,
+    ("list_task_history", "priority"): ACTIVITY_PRIORITY,
     ("list_tasks", "due"): (
         "Week and month cover 7 and 30 days including today. Use `none` for undated tasks "
         "or `custom` with both date bounds."
