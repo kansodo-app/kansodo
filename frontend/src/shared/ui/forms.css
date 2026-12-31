@@ -1,0 +1,357 @@
+.working-days-label,
+.editor-fields label,
+.editor-fields legend.field-label,
+.modal-results .field-label {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--muted);
+  flex: 1;
+  min-width: 0;
+}
+.editor-fields .field-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.5em;
+}
+.editor-fields input,
+.editor-fields textarea,
+.editor-fields select,
+.editor-fields .field-value,
+.editor-fields .field-control {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--field);
+  margin-top: 8px;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--control-text);
+  min-height: 44px;
+  min-width: 0;
+}
+.editor-fields textarea {
+  resize: vertical;
+}
+.editor-fields select {
+  appearance: none;
+}
+.field-select,
+.search-select-input:has(.field-value) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.search-select-input:has(.field-value) {
+  margin-top: 8px;
+}
+.editor-fields .search-select-input:has(.field-value) :is(input, .field-value) {
+  margin-top: 0;
+}
+.field-select select,
+.search-select-input:has(.field-value) input,
+.editor-fields .field-value {
+  grid-area: 1 / 1;
+  padding-inline: var(--select-start, 11px) var(--select-end, 44px);
+}
+.editor-fields .field-value {
+  pointer-events: none;
+  position: relative;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
+.field-value::before {
+  content: attr(data-value);
+}
+.editor-fields .field-select select,
+.editor-fields .search-select-input:has(.field-value) input {
+  color: transparent;
+}
+.field-select option {
+  color: var(--text);
+}
+@media (forced-colors: active) {
+  .editor-fields .field-value {
+    display: none;
+  }
+}
+.search-select,
+.search-select-input,
+.date-picker-input {
+  position: relative;
+}
+.search-select-input input,
+.date-picker-input input {
+  padding-right: 44px;
+}
+.search-select-toggle,
+.date-picker-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.editor-fields select,
+.select-control select,
+.search-select-toggle {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2375836b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 13.5px center;
+  background-size: 17px;
+}
+.search-select-input input:focus,
+.search-select-dropdown {
+  background: light-dark(#fff, var(--field));
+}
+.search-select-dropdown {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  margin-top: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px #24331a1a;
+}
+.search-select-dropdown ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: min(240px, 40dvh);
+  overflow-y: auto;
+}
+.search-select-dropdown li {
+  padding: 11px;
+  min-height: 44px;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.search-select-dropdown li.highlighted,
+.search-select-dropdown li:hover {
+  background: light-dark(#eaf0e4, #303c2e);
+}
+.search-select-dropdown li.highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.search-select-dropdown li[aria-selected='true'] {
+  font-weight: 600;
+}
+.search-select-dropdown p {
+  padding: 11px;
+  margin: 0;
+  color: var(--muted);
+}
+.date-picker {
+  position: relative;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.date-calendar {
+  container-type: inline-size;
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--field);
+}
+.calendar-heading,
+.calendar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.calendar-actions {
+  flex-wrap: wrap;
+}
+.date-picker .calendar-heading {
+  position: sticky;
+  top: 0;
+  background: var(--field);
+}
+.date-picker .calendar-week button {
+  /* Include space for the scroll container's inset and the focus outline. */
+  scroll-margin-top: calc(var(--calendar-heading-height, 44px) + 10px);
+}
+.calendar-heading strong,
+.date-calendar h4 {
+  text-align: center;
+  font-size: min(0.875rem, 9cqi);
+  overflow-wrap: anywhere;
+}
+.date-calendar button,
+.date-calendar time {
+  min-height: 36px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--control-text);
+  padding: 4px;
+}
+.calendar-heading button,
+.calendar-actions button {
+  min-height: 44px;
+  min-width: 36px;
+}
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+.calendar-week [role='columnheader'],
+.calendar-week .schedule-weekday {
+  padding: 8px 0;
+  font-size: min(0.75rem, 8cqi);
+  color: var(--muted);
+}
+.calendar-week button,
+.calendar-week time {
+  width: 100%;
+  padding-inline: 0;
+  font-size: min(0.8125rem, 9.5cqi);
+  font-variant-numeric: tabular-nums;
+}
+.date-calendar button:hover,
+.date-calendar button:focus-visible {
+  background: light-dark(#eaf0e4, #303c2e);
+}
+.calendar-week button:focus-visible {
+  outline-offset: -3px;
+  outline-color: currentColor;
+}
+.calendar-week button {
+  color: var(--text);
+  font-weight: 600;
+}
+.date-calendar button.other-month {
+  font-weight: 400;
+  color: var(--muted);
+}
+.date-calendar button[aria-current='date'] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.date-calendar button.chosen {
+  background: var(--accent);
+  color: var(--surface);
+}
+.editor-fields input::placeholder,
+.editor-fields textarea::placeholder {
+  color: var(--muted);
+}
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.form-row > label {
+  flex-basis: 10rem;
+}
+.editor-fields :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: light-dark(#b35948, #ef9e8e);
+}
+.editor-fields :is(input, select, textarea)[aria-invalid='true']:focus {
+  outline-color: var(--error);
+}
+.date-picker-input input[aria-invalid='true'] + button {
+  color: var(--error);
+}
+.validation-popover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 11px;
+  padding: 10px 13px;
+  width: max-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 1px solid light-dark(#e6b8ac, #90584c);
+  border-radius: 8px;
+  box-shadow: 0 3px 9px light-dark(#542c2110, #0002);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: light-dark(#903f31, #ffb4a5);
+}
+.validation-popover::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 21px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: inherit;
+  border: inherit;
+  border-right: none;
+  border-bottom: none;
+  border-top-left-radius: 2px;
+}
+.validation-popover svg {
+  flex-shrink: 0;
+  color: light-dark(#ae503e, #ffb4a5);
+}
+.modal-editor-form .form-row {
+  container-type: inline-size;
+}
+/* A lone date error can use the full row. Leave room for a second error. */
+.due-fields:not(:has(.time-picker .validation-popover)) .date-picker .validation-popover {
+  max-width: 100cqi;
+}
+.modal-actions,
+.account-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.modal-actions {
+  margin-top: 20px;
+}
+.task-editor > .modal-actions {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.account-actions {
+  margin-top: 28px;
+}
+.modal .editor-fields {
+  gap: 14px;
+}
+.form-error {
+  margin: 18px 0 0;
+}
+.unsaved-changes {
+  position: relative;
+  padding-left: 1em;
+  align-self: center;
+  margin-right: auto;
+  color: var(--error);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.unsaved-changes::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: calc(50% - 0.25em);
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+}

@@ -1,0 +1,83 @@
+.account-card:has(.preference-actions) {
+  padding-bottom: 0;
+}
+.preference-actions {
+  container-type: inline-size;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-block: 16px max(16px, env(safe-area-inset-bottom));
+}
+@container (width < 32rem) {
+  .preference-actions > .unsaved-changes {
+    flex-basis: 100%;
+  }
+}
+/* The actions can grow when labels wrap or the unsaved status appears. */
+.preference-section :is(input, select, button, [role='option']) {
+  scroll-margin-bottom: calc(var(--preference-footer-height, 0px) + 8px);
+}
+.app-shell:has(.preference-actions) > .toast {
+  bottom: calc(11rem + env(safe-area-inset-bottom));
+}
+@container (width < 25rem) {
+  .preference-actions {
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .preference-actions > .button {
+    flex: 1 1 7rem;
+    padding-inline: 6px;
+  }
+}
+.preference-section {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.preference-section + .preference-section {
+  margin-top: 25px;
+  padding-top: 25px;
+  border-top: 1px solid var(--border);
+}
+.preference-section legend {
+  float: left;
+  padding: 0;
+  font: 650 1.125rem var(--display-font);
+}
+.preference-section .editor-fields {
+  clear: both;
+  padding-top: 17px;
+}
+.preference-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px 20px;
+}
+@container (width < 33.25rem) {
+  .preference-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.reminder-settings {
+  margin-top: 24px;
+}
+.reminder-settings p {
+  clear: both;
+  padding-top: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.reminder-settings .editor-fields:not(.preference-grid) {
+  padding-top: 8px;
+}
+.reminder-default {
+  display: grid;
+  gap: 12px;
+}

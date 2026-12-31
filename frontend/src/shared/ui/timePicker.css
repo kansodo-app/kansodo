@@ -1,0 +1,145 @@
+.modal-editor-form :is(.due-fields, .reminder-row) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.reminder-row > :only-child {
+  grid-column: 1 / -1;
+}
+.due-fields .date-picker,
+.time-picker {
+  min-width: 0;
+}
+.due-fields .time-picker {
+  /* Avoid covering the calendar when it spans both columns. */
+  align-self: start;
+}
+.time-picker {
+  position: relative;
+}
+.time-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(252px, 100cqi);
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow:
+    0 8px 28px #24301b24,
+    0 1px 4px #24301b10;
+}
+.time-wheels {
+  display: flex;
+  font-variant-numeric: tabular-nums;
+}
+.time-wheel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  flex: 1;
+}
+.time-wheel button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 6px;
+}
+.time-wheel button:last-of-type {
+  order: 1;
+  flex-direction: column-reverse;
+}
+.time-wheel button:hover {
+  background: var(--tint);
+}
+.time-wheel strong {
+  position: relative;
+  padding: 5px;
+  color: var(--accent);
+  background: light-dark(#eaf2e6, #303c2e);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.time-wheel:first-child strong {
+  border-radius: 6px 0 0 6px;
+}
+.time-wheel:first-child strong::after {
+  content: ':';
+  position: absolute;
+  right: 0;
+}
+.time-wheel:last-child strong {
+  border-radius: 0 6px 6px 0;
+}
+.time-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+  margin-top: 6px;
+}
+.time-actions .button {
+  margin-inline-start: auto;
+  font-size: 0.875rem;
+  padding: 6px 18px;
+  min-height: 44px;
+}
+@container (max-width: 19rem) {
+  .due-fields > * {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 20rem) {
+  .reminder-row > * {
+    grid-column: 1 / -1;
+  }
+}
+@container (20rem < width < 23rem) {
+  .reminder-row .field-select {
+    --select-start: 6px;
+    --select-end: 26px;
+  }
+  .editor-fields .reminder-row select {
+    background-position: right 5px center;
+  }
+}
+@container (19rem < width < 21rem) {
+  :is(.due-fields, .reminder-row) .date-picker-input input {
+    padding-inline: 6px 36px;
+  }
+}
+@container (max-width: 30rem) {
+  .due-fields .date-calendar {
+    width: 100cqi;
+  }
+}
+@container (width < 15.5rem) {
+  .time-actions button {
+    flex: 1 0 auto;
+  }
+}
+/* At large text sizes, leave the full input width for the formatted date. */
+@container (width < 10rem) {
+  :is(.due-fields, .reminder-row) .field-label {
+    min-height: 44px;
+    padding-right: 44px;
+  }
+  :is(.due-fields, .reminder-row) .date-picker-input input {
+    padding-right: 11px;
+  }
+  :is(.due-fields, .reminder-row) .date-picker-toggle {
+    top: auto;
+    bottom: calc(100% + 8px);
+    height: 44px;
+  }
+}

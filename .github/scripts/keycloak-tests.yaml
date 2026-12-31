@@ -1,0 +1,20 @@
+# Overlay for dev/compose.yaml. Publish ephemeral loopback ports, even for local CI runs.
+services:
+  backend-db:
+    ports: !override ["127.0.0.1::5432"]
+  mailpit:
+    ports: !override ["127.0.0.1::8025"]
+  keycloak:
+    build: !reset null
+    image: kansodo-keycloak:ci
+    pull_policy: never
+    command: ${KANSODO_TEST_KEYCLOAK_COMMAND:-start --optimized --import-realm}
+    environment:
+      KC_HOSTNAME: "127.0.0.1"
+      KC_HTTP_MANAGEMENT_SCHEME: http
+      KC_HTTPS_CERTIFICATE_FILE: /tmp/ci.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /tmp/ci.key
+    volumes:
+      - ${KANSODO_TEST_TLS_DIR:?}/ci.crt:/tmp/ci.crt:ro
+      - ${KANSODO_TEST_TLS_DIR:?}/ci.key:/tmp/ci.key:ro
+    ports: !override ["127.0.0.1:${KANSODO_TEST_PORTS:?}"]

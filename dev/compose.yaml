@@ -1,0 +1,367 @@
+name: kansodo
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-app-database: &app-database
+  KANSODO_DB_HOST: backend-db
+  KANSODO_DB_PASSWORD: ${KANSODO_DB_PASSWORD:?Set KANSODO_DB_PASSWORD in your development env file}
+
+services:
+  backend-db:
+    <<: *service
+    image: postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: postgres
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: kansodo
+      POSTGRES_USER: kansodo
+      POSTGRES_PASSWORD: ${KANSODO_DB_PASSWORD:?Set KANSODO_DB_PASSWORD in your development env file}
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks: [app-data]
+    volumes:
+      - backend-data:/var/lib/postgresql
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=16m,uid=70,gid=70,mode=3777
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kansodo -d kansodo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  keycloak-db:
+    <<: *service
+    image: postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: postgres
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in your development env file}
+    networks: [identity-data]
+    volumes:
+      - keycloak-data:/var/lib/postgresql
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/postgresql:size=16m,uid=70,gid=70,mode=3777
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    <<: *service
+    profiles: [mail]
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    user: "1000:1000"
+    cpus: 0.5
+    mem_limit: 128m
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_SMTP_DISABLE_RDNS: "true"
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [http]
+    tmpfs:
+      - /tmp:size=64m,uid=1000,gid=1000,mode=1777
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: dev/keycloak/Dockerfile
+    command: ["start", "--optimized", "--import-realm"]
+    cpus: 2.0
+    mem_limit: 1536m
+    pids_limit: 512
+    environment:
+      KANSODO_REMINDER_CLIENT_SECRET: ${KANSODO_REMINDER_CLIENT_SECRET:?Set KANSODO_REMINDER_CLIENT_SECRET in your development env file}
+      KANSODO_DELETION_API_SECRET: ${KANSODO_DELETION_API_SECRET:?Set KANSODO_DELETION_API_SECRET in your development env file}
+      KANSODO_DELETION_WORKER_SECRET: ${KANSODO_DELETION_WORKER_SECRET:?Set KANSODO_DELETION_WORKER_SECRET in your development env file}
+      KANSODO_DELETION_MONITOR_SECRET: ${KANSODO_DELETION_MONITOR_SECRET:?Set KANSODO_DELETION_MONITOR_SECRET in your development env file}
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in your development env file}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in your development env file}
+      KC_HOSTNAME: ${KANSODO_AUTH_URL:-https://${KANSODO_HOST:-localhost}:8080}
+      KC_HTTP_HOST: 0.0.0.0
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_MAX_QUEUED_REQUESTS: ${KEYCLOAK_HTTP_MAX_QUEUED_REQUESTS:-50}
+      KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: update_credential
+      KC_PROXY_HEADERS: xforwarded
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=60 -XX:InitialRAMPercentage=25"
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-kansodo-api}
+      KANSODO_WEB_CLIENT_ID: ${KANSODO_WEB_CLIENT_ID:-kansodo-web}
+      KANSODO_APP_URL: ${KANSODO_APP_URL:-https://${KANSODO_HOST:-localhost}:5173}
+    networks: [http, identity-data]
+    volumes:
+      - ./keycloak/kansodo-realm.json:/opt/keycloak/data/import/kansodo-realm.json:ro
+    tmpfs:
+      - /tmp:size=64m,uid=1000,gid=0,mode=1777
+      - /opt/keycloak/data:size=128m,uid=1000,gid=0,mode=0750
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf "GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3;
+          grep -q "HTTP/1.[01] 200" <&3'
+      start_period: 40s
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  keycloak-config:
+    <<: *service
+    restart: "no"
+    image: python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+    user: "1000"
+    command: ["python", "/app/configure.py"]
+    cpus: 0.5
+    mem_limit: 128m
+    networks: [http]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      KANSODO_APP_URL: ${KANSODO_APP_URL:-https://${KANSODO_HOST:-localhost}:5173}
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-kansodo-api}
+      KANSODO_WEB_CLIENT_ID: ${KANSODO_WEB_CLIENT_ID:-kansodo-web}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in your development env file}
+    volumes:
+      - ./keycloak/configure.py:/app/configure.py:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  migrate:
+    <<: *service
+    restart: "no"
+    image: kansodo-backend:local
+    build:
+      context: ..
+      dockerfile: dev/backend/Dockerfile
+    command: [".venv/bin/alembic", "upgrade", "head"]
+    cpus: 0.5
+    mem_limit: 256m
+    networks: [app-data]
+    environment: *app-database
+    depends_on:
+      backend-db:
+        condition: service_healthy
+
+  backend:
+    <<: *service
+    image: kansodo-backend:local
+    build:
+      context: ..
+      dockerfile: dev/backend/Dockerfile
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      <<: *app-database
+      KANSODO_DELETION_API_SECRET: ${KANSODO_DELETION_API_SECRET:?Set KANSODO_DELETION_API_SECRET in your development env file}
+      KANSODO_KEYCLOAK_ISSUER: ${KANSODO_AUTH_URL:-https://${KANSODO_HOST:-localhost}:8080}/realms/kansodo
+      KANSODO_KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/kansodo/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-kansodo-api}
+      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KANSODO_CORS_ORIGINS: '["${KANSODO_APP_URL:-https://${KANSODO_HOST:-localhost}:5173}"]'
+      # Only Traefik and the API belong on this trusted network.
+      FORWARDED_ALLOW_IPS: &proxy_subnet "${KANSODO_PROXY_SUBNET:-172.30.254.0/29}"
+    ports:
+      - "127.0.0.1:18000:8000"
+    networks:
+      http:
+      app-data:
+      api-proxy:
+        aliases: [proxied-backend]
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      backend-db:
+        condition: service_healthy
+      keycloak-config:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  deletions: &deletions
+    <<: *service
+    image: kansodo-backend:local
+    pull_policy: never
+    command: [".venv/bin/python", "-m", "kansodo.deletion_worker"]
+    cpus: 0.5
+    mem_limit: 256m
+    networks: [http, app-data]
+    environment:
+      <<: *app-database
+      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KANSODO_DELETION_WORKER_SECRET: ${KANSODO_DELETION_WORKER_SECRET:?Set KANSODO_DELETION_WORKER_SECRET in your development env file}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      keycloak-config:
+        condition: service_completed_successfully
+
+  deletion-monitor:
+    <<: *deletions
+    command: [".venv/bin/python", "-m", "kansodo.deletion_worker", "--monitor"]
+    environment:
+      <<: *app-database
+      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KANSODO_DELETION_MONITOR_SECRET: ${KANSODO_DELETION_MONITOR_SECRET:?Set KANSODO_DELETION_MONITOR_SECRET in your development env file}
+
+  reminders:
+    <<: *service
+    profiles: [mail]
+    image: kansodo-backend:local
+    pull_policy: never
+    command: [".venv/bin/python", "-m", "kansodo.reminder_worker"]
+    cpus: 0.5
+    mem_limit: 256m
+    networks: [http, app-data]
+    environment:
+      KANSODO_REMINDER_CLIENT_SECRET: ${KANSODO_REMINDER_CLIENT_SECRET:?Set KANSODO_REMINDER_CLIENT_SECRET in your development env file}
+      <<: *app-database
+      KANSODO_APP_URL: ${KANSODO_APP_URL:-https://${KANSODO_HOST:-localhost}:5173}
+      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KANSODO_SMTP_HOST: mailpit
+      KANSODO_SMTP_PORT: 1025
+      KANSODO_SMTP_STARTTLS: "false"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      keycloak-config:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
+
+  frontend:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: dev/frontend/Dockerfile
+      args:
+        KANSODO_API_URL: ${KANSODO_API_URL:-/}
+        KANSODO_AUTH_URL: ${KANSODO_AUTH_URL:-https://${KANSODO_HOST:-localhost}:8080}
+        KANSODO_WEB_CLIENT_ID: ${KANSODO_WEB_CLIENT_ID:-kansodo-web}
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 64
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    networks: [http]
+    tmpfs:
+      - /tmp:size=32m,uid=101,gid=101,mode=1777
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  tls-init:
+    <<: *service
+    restart: "no"
+    build:
+      context: ..
+      dockerfile: dev/gateway/Dockerfile
+    # Existing CA and server keys are root-owned, mode 0600.
+    user: "0"
+    cpus: 0.5
+    mem_limit: 128m
+    network_mode: none
+    environment:
+      KANSODO_HOST: ${KANSODO_HOST:-localhost}
+    volumes:
+      - gateway-ca:/ca
+      - gateway-certs:/certs
+
+  traefik:
+    <<: *service
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    # Read the root-owned TLS key without granting any capabilities.
+    user: "0"
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    cpus: 0.5
+    mem_limit: 256m
+    # Traefik creates a temporary file even for a body exactly at its limit.
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    networks:
+      http:
+      api-proxy:
+    environment:
+      # Recreate the proxy when the certificate's host changes.
+      KANSODO_HOST: ${KANSODO_HOST:-localhost}
+    ports:
+      - "${KANSODO_BIND_ADDRESS:-127.0.0.1}:5173:5173"
+      - "${KANSODO_BIND_ADDRESS:-127.0.0.1}:8000:8000"
+      - "${KANSODO_BIND_ADDRESS:-127.0.0.1}:8080:8080"
+    volumes:
+      - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./gateway/routes.yml:/etc/traefik/routes.yml:ro
+      - gateway-certs:/certs:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      tls-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--configFile=/etc/traefik/traefik.yml"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  api-proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: *proxy_subnet
+  http:
+  # A regular bridge preserves the published localhost PostgreSQL port.
+  app-data:
+  identity-data:
+    internal: true
+
+volumes:
+  backend-data:
+  keycloak-data:
+  gateway-ca:
+  gateway-certs:

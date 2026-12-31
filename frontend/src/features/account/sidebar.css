@@ -1,0 +1,151 @@
+.sidebar-settings {
+  position: relative;
+}
+.sidebar-drop-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  transform: translateY(-50%);
+  background: var(--accent);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+.sidebar-drop-line::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: inherit;
+}
+.sidebar-settings table {
+  clear: both;
+  padding-top: 17px;
+}
+.settings-table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.9375rem;
+}
+.settings-table th,
+.settings-table td {
+  padding: 8px 4px;
+  text-align: center;
+}
+.settings-table th:first-child {
+  text-align: left;
+  width: 48%;
+  padding-left: 10px;
+}
+.settings-table thead th {
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.sidebar-settings td {
+  padding: 0;
+}
+.sidebar-settings td label {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  cursor: pointer;
+}
+.sidebar-settings td label:has(:disabled) {
+  cursor: default;
+}
+.sidebar-settings tbody span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sidebar-settings tbody svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.settings-table tbody tr + tr > * {
+  border-top: 1px solid var(--border);
+}
+.sidebar-grip {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin-left: -12px;
+  outline-offset: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sidebar-grip:hover,
+.sidebar-grip:focus-visible,
+.sidebar-dragging .sidebar-grip {
+  background: light-dark(#e4ebdd, #3b5037);
+}
+.sidebar-dragging {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  box-shadow: 0 9px 20px #223e2430, 0 0 0 1px var(--accent);
+  background: light-dark(#f4f8ef, #2b3929);
+}
+.sidebar-dragging .sidebar-grip {
+  cursor: grabbing;
+}
+.sidebar-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@container (width < 28rem) {
+  .sidebar-settings tbody span {
+    gap: 6px;
+  }
+  .sidebar-settings tbody span > svg {
+    display: none;
+  }
+}
+.sidebar-settings input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.sidebar-settings input:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+@container (width < 18rem) {
+  .settings-table th:first-child {
+    padding-left: 0;
+  }
+  .settings-table thead th span {
+    display: none;
+  }
+  .settings-table thead th {
+    text-transform: capitalize;
+    padding-inline: 2px;
+  }
+}
+@container (width < 15rem) {
+  .sidebar-settings tbody span {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .sidebar-grip {
+    margin-left: 0;
+  }
+}

@@ -1,0 +1,195 @@
+:root {
+  --body-font: 'DM Sans', sans-serif;
+  --display-font: Manrope, sans-serif;
+  font-family: var(--body-font);
+  color: var(--text);
+  background: light-dark(#fafbf8, #161c16);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-weight: 400;
+  font-size: 100%;
+  line-height: 1.5;
+  --text: light-dark(#30382f, #e5ebdf);
+  --surface: light-dark(#fff, #212920);
+  --green: #4b6547;
+  --accent: light-dark(var(--green), #bbdcae);
+  --primary-fill: light-dark(var(--green), #456741);
+  --hover: light-dark(#eef2e8, #303c2e);
+  --green-dark: #344d31;
+  --control-text: light-dark(#4e5c43, #e5ebdf);
+  --muted: light-dark(#606f56, #bbc8b4);
+  --control-border: light-dark(#75836b, #85947e);
+  --tint: light-dark(#f3f4ee, #1b221b);
+  --field: light-dark(#fcfdf9, #1b231c);
+  --error: light-dark(#954b3c, #ffb4a5);
+  --danger-fill: #a94840;
+  color-scheme: light;
+  --border: light-dark(#e8eae2, #3b4638);
+  --serif: Georgia, 'Times New Roman', serif;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+:root[data-theme='system'] {
+  color-scheme: light dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 40;
+  padding: 12px 18px;
+  border-radius: 7px;
+  background: var(--green-dark);
+  color: #fff;
+  transform: translateY(-150%);
+}
+.skip-link:focus {
+  transform: none;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  outline-offset: 4px;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+.filter-panel:focus-visible,
+.account-section-title:focus-visible {
+  outline: 2px solid var(--accent);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+a {
+  color: inherit;
+}
+/* Keep the summary as the click target so WebKit can Tab into the open menu. */
+summary svg {
+  pointer-events: none;
+}
+button svg,
+.profile-dropdown a svg {
+  flex-shrink: 0;
+}
+::selection {
+  background: light-dark(#dce7d3, #344930);
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 11px 17px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  font-size: 1rem;
+  font-weight: 550;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.primary {
+  background: var(--primary-fill);
+  color: #fff;
+  box-shadow: 0 2px 2px #243c2410;
+}
+.primary:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+.secondary {
+  border-color: light-dark(#dde2d5, #455640);
+  background: var(--surface);
+  color: light-dark(#4b6146, #e5ebdf);
+}
+.secondary:hover:not(:disabled) {
+  background: light-dark(#f0f4ea, #303c2e);
+}
+.clear-button {
+  padding: 5px 0;
+  font-size: 0.875rem;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  font-weight: 600;
+}
+.clear-button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .clear-button {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+}
+.text-button {
+  background: transparent;
+  padding: 8px;
+}
+.text-button:hover:not(:disabled) {
+  background: light-dark(#eaf0e3, #303c2e);
+}
+.danger {
+  color: white;
+  background: var(--danger-fill);
+}
+.danger:hover:not(:disabled) {
+  background: #8c3932;
+}
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 5px;
+}
+.icon-button:hover:not(:disabled) {
+  color: light-dark(#3e5538, #e5ebdf);
+  background: var(--hover);
+}
+.small-label {
+  font-size: 0.8125rem;
+  letter-spacing: 1.8px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+}

@@ -1,0 +1,29 @@
+# Repository-root build context: include only this image's inputs.
+**
+!dev/
+dev/*
+!dev/gateway/
+dev/gateway/*
+!dev/gateway/requirements.txt
+!dev/gateway/generate.py
+
+# Exclude local files even inside included source directories.
+**/.git
+**/.env
+**/.env.*
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+**/*.class
+**/*.jar
+**/*.tsbuildinfo
+**/.pytest_cache
+**/.ruff_cache
+**/coverage
+**/test-results
+**/playwright-report
+**/blob-report
+/screenshots
+**/*.log
+**/.DS_Store

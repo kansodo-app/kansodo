@@ -1,0 +1,74 @@
+{
+  "realm": "kansodo",
+  "displayName": "Kansodo",
+  "loginTheme": "kansodo",
+  "accountTheme": "kansodo",
+  "emailTheme": "kansodo",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "verifyEmail": true,
+  "eventsListeners": ["jboss-logging", "email"],
+  "editUsernameAllowed": false,
+  "passwordPolicy": "length(12)",
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "clients": [
+    {
+      "clientId": "${KANSODO_WEB_CLIENT_ID}",
+      "name": "Kansodo Web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "fullScopeAllowed": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${KANSODO_APP_URL}",
+      "baseUrl": "${KANSODO_APP_URL}/",
+      "redirectUris": ["${KANSODO_APP_URL}/", "${KANSODO_APP_URL}/account", "${KANSODO_APP_URL}/analytics"],
+      "webOrigins": ["${KANSODO_APP_URL}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${KANSODO_APP_URL}/"
+      },
+      "defaultClientScopes": ["basic", "web-origins", "profile", "email", "roles"],
+      "protocolMappers": [
+        {
+          "name": "kansodo-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "kansodo-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "kansodo-api",
+      "name": "Kansodo API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true
+    }
+  ],
+  "clientScopeMappings": {
+    "account": [
+      {
+        "client": "${KANSODO_WEB_CLIENT_ID}",
+        "roles": ["manage-account", "view-profile"]
+      }
+    ]
+  }
+}

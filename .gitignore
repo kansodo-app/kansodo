@@ -1,0 +1,44 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+*.class
+/keycloak/account-provider/classes/
+/keycloak/account-provider/*.jar
+
+# Virtual environments
+.venv
+
+# Local configuration
+.env
+.env.*
+!.env.example
+/dev/certs/
+
+# Frontend and test output
+node_modules/
+*.tsbuildinfo
+coverage/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.playwright/
+test-results/
+playwright-report/
+blob-report/
+/screenshots
+
+# Local documentation and codebase analysis
+/docs/
+/graphify-out/
+
+# Local logs and operating system metadata
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,60 @@
+http:
+  routers:
+    app:
+      entryPoints: [app]
+      rule: PathPrefix(`/`)
+      service: frontend
+      tls: {}
+    app-api:
+      entryPoints: [app]
+      rule: Path(`/api`) || PathPrefix(`/api/`)
+      priority: 100
+      service: backend
+      middlewares: [api-body-limit]
+      tls: {}
+    api:
+      entryPoints: [api]
+      rule: PathPrefix(`/`)
+      service: backend
+      middlewares: [api-body-limit]
+      tls: {}
+    keycloak:
+      entryPoints: [keycloak]
+      rule: PathPrefix(`/`) && !PathPrefix(`/realms/kansodo/kansodo-account`)
+      service: keycloak
+      tls: {}
+
+  middlewares:
+    api-body-limit:
+      buffering:
+        maxRequestBodyBytes: 65536
+        memRequestBodyBytes: 65536
+        # Only buffer incoming bodies; allow responses and exports to stream.
+        disableResponseBuffer: true
+
+  services:
+    frontend:
+      loadBalancer:
+        servers:
+          - url: http://frontend:80
+    backend:
+      loadBalancer:
+        servers:
+          - url: http://proxied-backend:8000
+    keycloak:
+      loadBalancer:
+        servers:
+          - url: http://keycloak:8080
+
+tls:
+  certificates:
+    - certFile: /certs/server.crt
+      keyFile: /certs/server.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/server.crt
+        keyFile: /certs/server.key
+  options:
+    default:
+      minVersion: VersionTLS12

@@ -1,0 +1,66 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  margin-bottom: 24px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.error-banner {
+  background: light-dark(#fff3ef, #472f27);
+  color: var(--error);
+  border-color: light-dark(#e6b8ac, #77483d);
+}
+.warning-banner {
+  background: light-dark(#fff7e5, #3f321e);
+  color: light-dark(#81530b, #ffda91);
+  border-color: light-dark(#e8c781, #84652d);
+}
+.success-banner {
+  background: light-dark(#eef4e8, #303c2e);
+  color: light-dark(#405b37, #c3e1b7);
+  border-color: light-dark(#cbdcbd, #43513e);
+}
+.toast {
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  position: fixed;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  right: max(26px, env(safe-area-inset-right));
+  background: #3d5537;
+  color: #f5f8ef;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 19px;
+  border-radius: 8px;
+  box-shadow: 0 6px 25px #24301b20;
+  /* Keep the open filter panel above transient notices and their Undo action. */
+  z-index: 15;
+  font-size: 1rem;
+  max-width: calc(100% - 52px);
+}
+.toast button {
+  flex-shrink: 0;
+  pointer-events: auto;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #f5f8ef94;
+  border-radius: 5px;
+  margin: -2px 0 -2px 6px;
+  padding: 2px 11px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.toast button:hover {
+  background: #ffffff18;
+}
+.toast button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

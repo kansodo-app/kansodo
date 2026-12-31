@@ -1,0 +1,471 @@
+.task-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.task-list:has(.due-date time) {
+  --date-width: 11rem;
+}
+.task-list:has([data-reminder-slot]) {
+  --date-width: 12rem;
+}
+.task-row {
+  display: grid;
+  --action-size: 32px;
+  grid-template-columns: auto minmax(0, 1fr) auto var(--date-width, 8rem) auto;
+  --toolbar-clearance: 100px;
+  gap: 13px;
+  align-items: center;
+  min-height: 87px;
+  padding: 22px 26px;
+  border-bottom: 1px solid light-dark(#f0f1eb, #43513e);
+  transition: background 0.15s;
+}
+.task-row,
+.task-row button {
+  scroll-margin-top: var(--toolbar-clearance);
+}
+.task-row:hover {
+  background: light-dark(#fbfcf8, #303c2e);
+}
+.task-row:last-child {
+  border-bottom: 0;
+}
+.task-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  flex-shrink: 0;
+  padding: 0;
+  color: var(--accent);
+}
+.task-checkbox::before {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.task-checkbox svg {
+  position: relative;
+  opacity: 0;
+}
+.task-checkbox[aria-checked='true'] svg {
+  opacity: 1;
+}
+.task-checkbox[aria-checked='false']:is(:hover, :focus-visible):not(:disabled)::before {
+  border-color: var(--accent);
+  background: light-dark(#eef3e6, #303c2e);
+}
+.task-checkbox[aria-checked='true'] {
+  color: white;
+}
+.task-checkbox[aria-checked='true']::before {
+  background: var(--primary-fill);
+  border-color: var(--accent);
+}
+.task-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.task-title {
+  font-size: 1rem;
+  font-weight: 450;
+  color: light-dark(#46533e, #e5ebdf);
+  line-height: 1.5;
+  text-align: left;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.task-title:hover:not(:disabled) {
+  color: var(--accent);
+  text-decoration-line: underline;
+  text-underline-offset: 3px;
+}
+.task-completed .task-title:hover:not(:disabled) {
+  text-decoration-line: underline line-through;
+}
+.task-text > p {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-top: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 600px;
+}
+.task-list-compact .task-row {
+  min-height: 60px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.task-list-compact .task-text > p {
+  margin-top: 2px;
+}
+.task-completed .task-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.task-badge-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  outline-offset: 1px;
+}
+.task-badge-button:hover .badge {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.task-meta {
+  display: contents;
+}
+@container (width > 39rem) {
+  .task-meta .task-priority {
+    /* Mirror the inset of the first 15px action icon inside its button. */
+    margin-inline-end: calc((var(--action-size) - 15px) / 2);
+  }
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.badge > svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.priority-badge > span,
+.tag-badge > i {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+.priority-badge {
+  text-transform: capitalize;
+  min-width: 5rem;
+}
+.priority-badge > span {
+  background: currentColor;
+}
+.high,
+.repeat-label.ending-badge.final,
+.token-badge[data-tone='danger'],
+.token-badge[data-tone='revoked'] {
+  background: light-dark(#f9efe7, #472f27);
+  color: light-dark(#91603e, #ffb4a5);
+}
+.medium {
+  background: light-dark(#f8f5e5, #413822);
+  color: light-dark(#7a691f, #f3d596);
+}
+.low,
+.token-badge[data-tone='success'] {
+  background: light-dark(#edf2e8, #303c2e);
+  color: light-dark(#526f3f, #c3e1b7);
+}
+.due-date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--muted);
+  min-width: 75px;
+}
+button.due-date {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0;
+  min-height: 24px;
+}
+.due-date time {
+  white-space: nowrap;
+}
+.due-date.overdue {
+  color: var(--error);
+}
+.task-actions {
+  display: flex;
+  gap: 1px;
+  justify-content: center;
+}
+/* Keep the action column aligned, including after clearing the last reminder. */
+.task-list:has([data-reminder-slot]) .task-actions:not(:has(.clear-reminder))::before {
+  content: '';
+  width: var(--action-size);
+}
+.task-actions .icon-button {
+  min-width: var(--action-size);
+  padding: 6px;
+  color: var(--muted);
+}
+.delete-button:hover:not(:disabled) {
+  background: light-dark(#faeeea, #472f27);
+  color: var(--error);
+}
+.pagination {
+  container: pagination / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.pagination button {
+  min-width: 36px;
+  min-height: 38px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-weight: 550;
+  display: grid;
+  place-items: center;
+}
+.pagination button:hover:not(:disabled, [aria-current]) {
+  background: var(--hover);
+}
+.pagination button[aria-current='page'] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.page-summary {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+
+.list-footer {
+  border-top: 1px solid var(--border);
+  padding: 15px 26px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  background: light-dark(#fdfefb, #1b231c);
+}
+.loading-state {
+  padding: 18px 24px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.skeleton-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-height: 92px;
+  border-bottom: 1px solid var(--border);
+  animation: pulse 1.4s ease-in-out infinite alternate;
+}
+.skeleton-row span {
+  height: 13px;
+  border-radius: 6px;
+  background: var(--border);
+}
+.skeleton-row span:first-child {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.skeleton-row span:nth-child(2) {
+  width: 48%;
+  margin-bottom: 20px;
+  box-shadow: 0 22px var(--border);
+}
+.skeleton-row:nth-child(even) span:nth-child(2) {
+  width: 36%;
+}
+.skeleton-row span:last-child {
+  margin-left: auto;
+  width: 18%;
+  height: 24px;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+.completing .task-checkbox {
+  animation: complete 250ms ease-out;
+  opacity: 1;
+}
+@keyframes complete {
+  0% {
+    transform: scale(0.7);
+  }
+  55% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.task-text > p.description-expanded {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.description-toggle {
+  background: transparent;
+  padding: 4px 0;
+  border: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.description-toggle:hover {
+  text-decoration: underline;
+}
+.empty-state {
+  text-align: center;
+  padding: 65px 25px 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 340px;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  color: light-dark(#9baa88, #c3e1b7);
+  background: light-dark(#f0f4e8, #303c2e);
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  margin-bottom: 23px;
+  box-shadow: 0 0 0 8px light-dark(#f9fbf6, var(--tint));
+}
+.empty-state h2 {
+  font-family: var(--serif);
+  font-size: 1.75rem;
+  font-weight: 400;
+  letter-spacing: -0.5px;
+  color: light-dark(#5d7051, #e5ebdf);
+}
+.empty-state p {
+  font-size: 0.9375rem;
+  color: var(--muted);
+  margin: 12px 0 24px;
+  line-height: 1.8;
+}
+
+.task-schedule {
+  font-size: 0.8125rem;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.reminder-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.reminder-badge:has(.lucide-bell-off) {
+  color: var(--muted);
+}
+.reminder-badge svg {
+  flex-shrink: 0;
+}
+.reminder-badge.snoozed {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: light-dark(#fff2d8, #493a20);
+  color: light-dark(#80521a, #ffd99a);
+}
+.snooze-options legend {
+  padding: 0 0 8px;
+}
+.snooze-durations {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 460px) {
+  .snooze-durations {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+.snooze-options .modal-description {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.snooze-options svg {
+  flex: none;
+}
+.quick-trigger:hover:not(:disabled),
+.quick-trigger[aria-expanded='true'] {
+  background: var(--tint);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.quick-trigger[aria-expanded='true'] {
+  anchor-name: --quick-trigger;
+}
+.modal:has(.quick-editor) {
+  width: 410px;
+}
+.modal:has(.quick-editor)::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.modal-content:has(.quick-editor) {
+  padding: 16px;
+}
+.modal-content:has(.quick-editor) h2 {
+  font-size: 1.25rem;
+}
+.modal-content:has(.quick-editor) .modal-description {
+  margin: 4px 0 0;
+}
+.modal-editor-form.quick-editor,
+.quick-editor .modal-actions {
+  margin-top: 16px;
+}
+/* Open beside the trigger, moving above it or centering if a picker needs more room. */
+@supports (position-try-fallbacks: flip-block) {
+  .modal:has(.quick-editor) {
+    position-anchor: --quick-trigger;
+    inset: calc(anchor(bottom) + 8px) auto auto clamp(16px, anchor(center) - 205px, 100vw - 426px);
+    margin: 0;
+    position-try-fallbacks: flip-block, --quick-center;
+  }
+  @position-try --quick-center {
+    inset-block: 0;
+    margin-block: auto;
+  }
+}
+.quick-editor .time-options {
+  position: static;
+  margin-top: 8px;
+  margin-left: min(0px, 100% - min(252px, 100cqi));
+}

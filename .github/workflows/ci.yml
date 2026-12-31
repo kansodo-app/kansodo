@@ -1,0 +1,283 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "15 5 * * 1" # Monday, 05:15 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  # A merge must not cancel full CI for an earlier push to main.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Determine affected components
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.select.outputs.python }}
+      python_audit: ${{ steps.select.outputs.python_audit }}
+      frontend: ${{ steps.select.outputs.frontend }}
+      frontend_audit: ${{ steps.select.outputs.frontend_audit }}
+      images: ${{ steps.select.outputs.images }}
+    steps:
+      - name: Check out pull request history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test check selection
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Select checks from the complete pull request diff
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_changes.py "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+  # Confirmed merges already passed PR checks. Only Gitleaks runs again.
+  push-type:
+    name: Detect merged pull request
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.check.outputs.merged }}
+    steps:
+      - name: Confirm a merged pull request for this exact commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Commit messages can be edited. Default to full checks on any uncertainty.
+          if ! pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls"); then
+            echo "::warning::Could not identify the push. Running full CI."
+          elif jq -e 'any(.[]; .merged_at != null and .merge_commit_sha == env.GITHUB_SHA
+              and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY)' <<< "$pulls" >/dev/null; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  python-audit:
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && needs.push-type.outputs.merged != 'true' &&
+      needs.changes.outputs.python_audit != 'false'
+    name: Python dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PIP_AUDIT_VERSION: "2.10.1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-python
+        name: Set up Python and uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.15.3"
+      - name: Export locked backend dependencies, including development tools
+        run: >-
+          uv export --project backend --locked --all-groups --no-emit-project
+          --output-file "$RUNNER_TEMP/backend-audit.txt"
+      - name: Audit backend dependencies
+        run: >-
+          uvx --from "pip-audit==$PIP_AUDIT_VERSION" pip-audit
+          --strict --require-hashes --disable-pip --progress-spinner off
+          --requirement "$RUNNER_TEMP/backend-audit.txt"
+      - name: Audit gateway dependencies
+        run: >-
+          uvx --from "pip-audit==$PIP_AUDIT_VERSION" pip-audit
+          --strict --require-hashes --disable-pip --progress-spinner off
+          --requirement dev/gateway/requirements.txt
+
+  python:
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && github.event_name != 'schedule' && needs.push-type.outputs.merged != 'true' &&
+      needs.changes.outputs.python != 'false'
+    name: Python checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_USER: kansodo
+          POSTGRES_PASSWORD: kansodo-test
+          POSTGRES_DB: kansodo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kansodo -d kansodo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://kansodo:kansodo-test@localhost:5432/kansodo
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-python
+      - name: Install just
+        run: |
+          uv tool install rust-just==1.60.0
+          uv tool dir --bin >> "$GITHUB_PATH"
+      - name: Install locked dependencies
+        run: uv sync --locked --project backend
+      - name: Check lint and formatting
+        run: just lint
+      - name: Test backend, Keycloak, and gateway
+        run: just test-backend
+      - name: Build Python package
+        run: uv build --project backend --out-dir dist/backend
+
+  frontend:
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && needs.push-type.outputs.merged != 'true' &&
+      needs.changes.outputs.frontend != 'false'
+    name: Frontend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        if: github.event_name != 'schedule'
+        run: npm ci --no-audit
+      - name: Audit frontend dependencies, including development tools
+        if: needs.changes.outputs.frontend_audit != 'false'
+        run: npm audit --include=dev --audit-level=high
+      - name: Run frontend tests
+        if: github.event_name != 'schedule'
+        run: npm test
+      - name: Check types and build frontend
+        if: github.event_name != 'schedule'
+        run: npm run build
+
+  # Keep individual check names stable even when only one image needs a build.
+  docker-backend:
+    name: Docker build (backend)
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && github.event_name != 'schedule' && needs.push-type.outputs.merged != 'true' &&
+      (!needs.changes.outputs.images || contains(needs.changes.outputs.images, 'backend'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SERVICE: backend
+    steps: &docker-steps
+      - &docker-checkout
+        name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &docker-buildx
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - &docker-build
+        name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: dev/${{ env.SERVICE }}/Dockerfile
+          tags: kansodo-${{ env.SERVICE }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=kansodo-${{ env.SERVICE }}
+          cache-to: type=gha,scope=kansodo-${{ env.SERVICE }},mode=max,ignore-error=true
+
+  docker-frontend:
+    name: Docker build (frontend)
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && github.event_name != 'schedule' && needs.push-type.outputs.merged != 'true' &&
+      (!needs.changes.outputs.images || contains(needs.changes.outputs.images, 'frontend'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SERVICE: frontend
+    steps: *docker-steps
+
+  docker-keycloak:
+    name: Docker build (keycloak)
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && github.event_name != 'schedule' && needs.push-type.outputs.merged != 'true' &&
+      (!needs.changes.outputs.images || contains(needs.changes.outputs.images, 'keycloak'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SERVICE: keycloak
+    steps:
+      - *docker-checkout
+      - *docker-buildx
+      - *docker-build
+      - *setup-python
+      - name: Test live session revocation, email confirmation and verification limits
+        timeout-minutes: 15
+        run: uv run --locked --project backend python .github/scripts/keycloak_tests.py
+
+  docker-gateway:
+    name: Docker build (gateway)
+    needs: [push-type, changes]
+    if: >-
+      !cancelled() && github.event_name != 'schedule' && needs.push-type.outputs.merged != 'true' &&
+      (!needs.changes.outputs.images || contains(needs.changes.outputs.images, 'gateway'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SERVICE: gateway
+    steps: *docker-steps
+
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install and run Gitleaks
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          tool_dir="$RUNNER_TEMP/gitleaks"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            --output "$archive"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check
+          mkdir -p "$tool_dir"
+          tar -xzf "$archive" -C "$tool_dir" gitleaks
+          "$tool_dir/gitleaks" git --config .gitleaks.toml --redact --no-banner --exit-code 1 .

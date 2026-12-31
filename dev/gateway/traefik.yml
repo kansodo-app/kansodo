@@ -1,0 +1,28 @@
+entryPoints:
+  app:
+    address: ":5173"
+    http:
+      aliasHeadersStrategy: delete
+  api:
+    address: ":8000"
+    http:
+      aliasHeadersStrategy: delete
+  keycloak:
+    address: ":8080"
+    http:
+      aliasHeadersStrategy: delete
+  health:
+    address: ":8082"
+    http:
+      aliasHeadersStrategy: delete
+
+providers:
+  file:
+    filename: /etc/traefik/routes.yml
+    watch: true
+
+ping:
+  entryPoint: health
+
+log:
+  level: INFO

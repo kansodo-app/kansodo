@@ -1,0 +1,91 @@
+version: 2
+
+# Group routine library updates by ecosystem. Major library updates stay separate.
+# Plan runtime and database upgrades manually, keeping patches and digest refreshes.
+updates:
+  - package-ecosystem: "uv"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    groups:
+      backend-libraries:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    groups:
+      frontend-libraries:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "pip"
+    directory: "/dev/gateway"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 2
+    groups:
+      gateway-libraries:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 2
+    groups:
+      ci-actions:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/dev/backend"
+      - "/dev/frontend"
+      - "/dev/gateway"
+      - "/dev/keycloak"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    ignore:
+      # Coordinate Python feature releases with Compose and the CI interpreter.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Review the Keycloak provider and supported JDK together.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "keycloak/keycloak"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "docker-compose"
+    directory: "/dev"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 2
+    ignore:
+      # Both persistent databases require a planned migration before PostgreSQL 19.
+      - dependency-name: "postgres"
+        versions: [">= 19"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Built locally by Compose, with no corresponding registry release.
+      - dependency-name: "kansodo-backend"

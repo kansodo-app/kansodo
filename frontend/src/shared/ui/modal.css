@@ -1,0 +1,149 @@
+/* The editor and its results dialog can close together after a save. */
+html:has(dialog.modal[open]) {
+  overflow: hidden;
+}
+.modal {
+  padding: 0;
+  width: 600px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 20px 80px #1d2b1740;
+  color: inherit;
+}
+.modal::backdrop {
+  background: light-dark(#29342145, #09100899);
+  backdrop-filter: blur(3px);
+}
+.modal-content {
+  padding: 20px 28px;
+}
+.modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.modal-heading h2 {
+  outline: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.modal-heading .icon-button {
+  flex-shrink: 0;
+}
+.modal-description {
+  margin: 10px 0 24px;
+  overflow-wrap: anywhere;
+}
+.modal .editor-fields.modal-results {
+  margin-top: 24px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.modal-summary {
+  display: flex;
+  gap: 8px;
+  font-weight: 500;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.modal .modal-results .field-control {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  margin-top: 0;
+}
+.modal-results > button:hover {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.modal-results strong {
+  font-weight: 550;
+}
+.modal-results small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.modal-results .list-footer {
+  padding-inline: 0;
+  background: var(--surface);
+}
+.modal-results > button svg {
+  color: var(--muted);
+}
+.modal-editor-form {
+  margin-top: 20px;
+}
+/* Scroll the task fields independently so the heading and actions stay visible. */
+.modal[open]:has(> .modal-content > .task-editor),
+.modal-content:has(> .task-editor) {
+  display: flex;
+  flex-direction: column;
+}
+.modal-content:has(> .task-editor) {
+  container-type: inline-size;
+}
+.modal-content:has(> .task-editor),
+.task-editor {
+  min-height: 0;
+}
+.task-editor {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  min-width: 0;
+}
+/* Leave enough space for a focused field between the heading and actions. */
+@media (max-height: 420px) {
+  .modal[open]:has(> .modal-content > .task-editor) {
+    max-height: calc(100dvh - 16px);
+  }
+  .modal-content:has(> .task-editor) {
+    padding-block: 8px;
+  }
+  .modal-editor-form.task-editor {
+    margin-top: 8px;
+  }
+}
+.task-editor > .editor-fields {
+  overflow-y: auto;
+  scroll-padding-block: 6px;
+  /* Leave room for focus outlines inside the scroll area. */
+  padding: 6px;
+  margin: -6px;
+}
+/* If the buttons stack in a very short window, use the dialog's own scrollbar. */
+@media (max-height: 300px), (max-height: 420px) and (max-width: 520px) {
+  .modal[open]:has(> .modal-content > .task-editor),
+  .modal-content:has(> .task-editor),
+  .task-editor {
+    display: block;
+  }
+  .task-editor > .editor-fields {
+    overflow: visible;
+  }
+}
+/* At large text sizes the heading and stacked actions can crowd out the fields. */
+@container (width < 12rem) {
+  .task-editor {
+    display: block;
+    flex: none;
+  }
+  .task-editor > .editor-fields {
+    overflow: visible;
+  }
+}

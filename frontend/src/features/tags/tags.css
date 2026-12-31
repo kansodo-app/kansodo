@@ -1,0 +1,223 @@
+.task-tags,
+.tag-input,
+.tag-input-values,
+.tag-toolbar,
+.tag-options button,
+.tag-input button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.task-tags {
+  margin-top: 5px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.tag-input button,
+.tag-options button,
+.tag-count,
+.tag-retry {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  max-width: 100%;
+}
+.tag-badge i {
+  background: var(--workspace-fill);
+}
+.tag-overflow {
+  color: var(--accent);
+  background: var(--tint);
+}
+.tag-name > span,
+.tag-picker > label span {
+  float: right;
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.tag-editor .workspace-preview {
+  margin-top: 8px;
+}
+.editor-fields .tag-input.field-control {
+  display: flex;
+  gap: 6px;
+}
+.tag-input-values {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 10px 6px;
+}
+.tag-input:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.editor-fields .tag-input input {
+  flex: 1 1 88px;
+  min-height: 0;
+  border: 0;
+  outline: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  width: 0;
+}
+/* Leave space for the caret without forcing a blank search row. */
+.editor-fields .tag-input input[value=''] {
+  flex-basis: 24px;
+}
+.tag-input button {
+  position: relative;
+  min-height: 24px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.tag-input button[aria-expanded] {
+  flex: none;
+  align-self: flex-start;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  /* Use the field padding for the hit area without changing the input height. */
+  margin: -10px -10px -10px 0;
+  border-radius: 6px;
+  outline-offset: -4px;
+}
+.tag-input button[aria-expanded]:hover {
+  background: var(--tint);
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .editor-fields .tag-input.field-control {
+    padding-block: 1px;
+  }
+  .tag-options {
+    --option-height: 44px;
+  }
+  .tag-input-values {
+    row-gap: 2px;
+  }
+  .tag-input button {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+    outline-offset: -3px;
+  }
+  .tag-input button[aria-expanded] {
+    margin-block: 0;
+  }
+}
+.tag-options {
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px #24301b16;
+  background: var(--surface);
+  padding: 5px;
+  border-radius: 7px;
+  margin-top: 7px;
+}
+.tag-options-list {
+  max-height: calc(4 * var(--option-height, 42px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tag-options button {
+  width: 100%;
+  justify-content: space-between;
+  min-height: var(--option-height, 42px);
+  border-radius: 5px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+}
+.tag-options button:is(:hover, :focus-visible) {
+  background: var(--tint);
+  outline-offset: -2px;
+}
+.tag-options .tag-create {
+  border-top: 1px solid var(--border);
+  justify-content: flex-start;
+  font-weight: 550;
+  border-radius: 0;
+  margin-top: 4px;
+}
+.tag-options small,
+.tag-retry {
+  display: block;
+  padding: 9px;
+  color: var(--muted);
+}
+.tag-toolbar {
+  flex-wrap: wrap;
+  margin: 22px 0 18px;
+  gap: 10px;
+}
+.tag-toolbar > span {
+  margin-right: auto;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.tag-toolbar .search-box {
+  flex: 0 1 200px;
+}
+.tag-settings {
+  container-type: inline-size;
+}
+.tag-settings table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 0.875rem;
+}
+.tag-settings th {
+  padding: 0;
+}
+.tag-settings td {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+.tag-settings :is(td, th):last-child {
+  text-align: right;
+  width: 100px;
+}
+.tag-settings :is(td, th):nth-child(2) {
+  text-align: center;
+  width: 24%;
+}
+.tag-settings td .tag-badge {
+  font-size: 0.875rem;
+  padding: 5px 9px;
+}
+.tag-settings .tag-count {
+  min-width: 40px;
+  min-height: 38px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tag-settings .tag-count:hover {
+  background: var(--tint);
+  border-radius: 6px;
+}
+@container (max-width:32rem) {
+  .tag-toolbar .search-box {
+    flex: 1 0 100%;
+  }
+  .tag-toolbar .select-control {
+    width: 100%;
+  }
+  .tag-settings :is(td, th):last-child {
+    width: 88px;
+  }
+}
+@container (max-width:18rem) {
+  .tag-settings :is(td, th):last-child {
+    width: 44px;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .tag-settings .tag-count {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
