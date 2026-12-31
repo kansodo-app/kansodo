@@ -18,7 +18,7 @@ export default function WorkspaceDeleteDialog({
 }) {
   const destinations = workspaces.filter((item) => item.id !== workspace.id);
   const [destinationId, setDestinationId] = useState(
-    (destinations.find((item) => item.is_default) || destinations[0])?.id || '',
+    (destinations.find((item) => item.is_primary) || destinations[0])?.id || '',
   );
   const { busy, modalProps, submitAction } = useModalAction(
     onClose,

@@ -131,7 +131,7 @@ class WorkspaceExport(BaseModel):
     name: str
     color: WorkspaceColor
     icon: WorkspaceIcon
-    is_default: bool
+    is_primary: bool
 
 
 class WorkspaceRead(WorkspaceExport):
@@ -556,7 +556,7 @@ class Preferences(BaseModel):
     email_description: bool = Field(default=False, strict=True)
     default_timed_reminder: TimedReminder | None = None
     default_all_day_reminder: AllDayReminder | None = None
-    default_workspace_id: UUID | None = None
+    preferred_workspace_id: UUID | None = None
     theme: Literal["light", "dark", "system"] = "light"
     default_view: TaskView = "all"
     default_sort: TaskSort = "newest"

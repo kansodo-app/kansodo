@@ -124,7 +124,7 @@ test('client fields and pagination agree with OpenAPI', async ({ request }) => {
     name: 'required',
     color: 'required',
     icon: 'required',
-    is_default: 'required',
+    is_primary: 'required',
     open_count: 'required',
   } satisfies Fields<WorkspaceRead>);
   for (const path of ['/tasks', '/tags/{tag_id}/tasks', '/task-history']) {

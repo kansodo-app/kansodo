@@ -90,10 +90,10 @@ def test_repeated_migration_upgrade_preserves_data(client, headers):
     response = client.patch(
         "/api/account/preferences",
         headers=headers,
-        json={"default_workspace_id": workspace["id"]},
+        json={"preferred_workspace_id": workspace["id"]},
     )
     assert response.status_code == 200
-    preferences = {**preferences, "default_workspace_id": workspace["id"]}
+    preferences = {**preferences, "preferred_workspace_id": workspace["id"]}
     assert response.json() == preferences
     for _ in range(2):
         command.upgrade(config, "head")

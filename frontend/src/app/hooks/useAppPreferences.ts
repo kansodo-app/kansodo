@@ -68,11 +68,11 @@ export function useAppPreferences(
     }
   }
 
-  function replaceDefaultWorkspace(sourceId: string, destinationId: string) {
+  function replacePreferredWorkspace(sourceId: string, destinationId: string) {
     preferencesVersion.current += 1;
     setPreferences((saved) =>
-      saved.default_workspace_id === sourceId
-        ? { ...saved, default_workspace_id: destinationId }
+      saved.preferred_workspace_id === sourceId
+        ? { ...saved, preferred_workspace_id: destinationId }
         : saved,
     );
   }
@@ -94,7 +94,7 @@ export function useAppPreferences(
     dismissPreferencesError: () => setPreferencesFailure('inline'),
     preferencesCurrent: settledPreferencesVersion === refreshVersion,
     preferencesSaved,
-    replaceDefaultWorkspace,
+    replacePreferredWorkspace,
     view,
     chooseView,
     resetView: () => setView(preferences.default_view),

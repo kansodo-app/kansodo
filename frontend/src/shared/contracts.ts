@@ -194,7 +194,7 @@ export interface Preferences {
   email_description: boolean;
   default_timed_reminder: number | null;
   default_all_day_reminder: AllDayReminder | null;
-  default_workspace_id: string | null;
+  preferred_workspace_id: string | null;
   theme: 'light' | 'dark' | 'system';
   default_view: TaskView;
   default_sort: keyof typeof sortLabels;
@@ -226,7 +226,7 @@ export const defaultPreferences: Preferences = {
   email_description: false,
   default_timed_reminder: null,
   default_all_day_reminder: null,
-  default_workspace_id: null,
+  preferred_workspace_id: null,
   theme: 'light',
   default_view: 'all',
   default_sort: 'newest',
@@ -313,7 +313,7 @@ export interface WorkspaceRead {
   name: string;
   color: WorkspaceColor;
   icon: WorkspaceIconName;
-  is_default: boolean;
+  is_primary: boolean;
   open_count: number;
 }
 export type Workspace = WorkspaceRead;

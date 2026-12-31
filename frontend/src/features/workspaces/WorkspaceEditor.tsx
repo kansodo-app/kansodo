@@ -41,7 +41,11 @@ export default function WorkspaceEditor({
   return (
     <Modal
       title={workspace ? 'Edit workspace' : 'Create workspace'}
-      description="Tasks stay separate in each workspace."
+      description={
+        workspace?.is_primary
+          ? "This is your primary workspace. You can rename it, but you can't delete it."
+          : 'Tasks stay separate in each workspace.'
+      }
       {...modalProps}
     >
       <ValidatedForm onSubmit={submit} className="modal-editor-form">

@@ -142,12 +142,12 @@ export default function PreferencesSettings({
   useEffect(() => {
     if (
       workspaces.length &&
-      edits.default_workspace_id &&
-      !workspaces.some((workspace) => workspace.id === edits.default_workspace_id)
+      edits.preferred_workspace_id &&
+      !workspaces.some((workspace) => workspace.id === edits.preferred_workspace_id)
     ) {
-      setEdits(({ default_workspace_id, ...remaining }) => remaining);
+      setEdits(({ preferred_workspace_id, ...remaining }) => remaining);
     }
-  }, [workspaces, edits.default_workspace_id]);
+  }, [workspaces, edits.preferred_workspace_id]);
 
   const changed = differsFrom(preferences, savedPreferences);
   // The separate Reminders tab owns these settings, including delivery consent.
@@ -252,21 +252,21 @@ export default function PreferencesSettings({
                 <legend>Task defaults</legend>
                 <div className="editor-fields preference-grid">
                   <label>
-                    Default workspace view
+                    Preferred workspace
                     <FieldSelect
-                      aria-label="Default workspace view"
-                      value={preferences.default_workspace_id || ''}
+                      aria-label="Preferred workspace"
+                      value={preferences.preferred_workspace_id || ''}
                       disabled={!workspaces.length}
                       onChange={(event) =>
-                        editPreferences({ default_workspace_id: event.target.value || null })
+                        editPreferences({ preferred_workspace_id: event.target.value || null })
                       }
                     >
                       <option value="">Last used workspace</option>
-                      {preferences.default_workspace_id &&
+                      {preferences.preferred_workspace_id &&
                         !workspaces.some(
-                          (workspace) => workspace.id === preferences.default_workspace_id,
+                          (workspace) => workspace.id === preferences.preferred_workspace_id,
                         ) && (
-                          <option value={preferences.default_workspace_id} disabled>
+                          <option value={preferences.preferred_workspace_id} disabled>
                             Saved workspace unavailable
                           </option>
                         )}

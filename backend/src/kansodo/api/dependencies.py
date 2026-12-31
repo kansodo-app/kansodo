@@ -114,7 +114,7 @@ def visible_workspaces(user: CurrentUser):
     query = select(Workspace).where(Workspace.owner_id == user.id)
     if user.workspace_ids is not None:
         query = query.where(Workspace.id.in_(user.workspace_ids))
-    return query.order_by(Workspace.is_default.desc(), Workspace.created_at, Workspace.id)
+    return query.order_by(Workspace.is_primary.desc(), Workspace.created_at, Workspace.id)
 
 
 def find_workspace(
@@ -124,12 +124,12 @@ def find_workspace(
     if workspace_id is not None:
         query = query.where(Workspace.id == workspace_id)
     elif user.workspace_ids is None:
-        query = query.where(Workspace.is_default.is_(True))
+        query = query.where(Workspace.is_primary.is_(True))
 
     workspace = session.scalar(query.limit(1))
     if workspace is not None:
         return workspace
-    # Only unrestricted requests for the default workspace can create it.
+    # Only unrestricted requests for the primary workspace can create it.
     if workspace_id is not None or user.workspace_ids is not None:
         raise HTTPException(404, "We couldn't find your workspace.")
 
@@ -138,7 +138,7 @@ def find_workspace(
     workspace = session.scalar(query)
     if workspace is None:
         workspace = Workspace(
-            owner_id=user.id, name="Personal", color="terracotta", icon="home", is_default=True
+            owner_id=user.id, name="Personal", color="terracotta", icon="home", is_primary=True
         )
         session.add(workspace)
         session.flush()

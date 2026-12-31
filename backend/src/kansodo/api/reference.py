@@ -168,14 +168,14 @@ OPERATION_ERRORS = {
         404: [WORKSPACE_MISSING],
         409: [
             (
-                "You can't delete your personal workspace.",
-                "You cannot delete your Personal workspace. Choose another workspace.",
+                "You can't delete your primary workspace.",
+                "The primary workspace cannot be deleted, even after you rename it.",
             )
         ],
         422: [
             (
                 "Choose a different workspace for these tasks.",
-                "Change `destination_workspace_id` or omit it to use Personal.",
+                "Change `destination_workspace_id` or omit it to use the primary workspace.",
             )
         ],
     },
@@ -388,7 +388,7 @@ ACTIVITY_WORKSPACE = (
 )
 PARAMETER_DESCRIPTIONS = {
     ("list_tasks", "workspace_id"): (
-        "Defaults to Personal or, if excluded, the oldest accessible workspace."
+        "Omit to use the primary workspace or, if excluded, the oldest accessible workspace."
     ),
     ("list_tasks", "tag_ids"): "Repeat this parameter for each tag ID from `GET /tags`.",
     ("list_tasks", "tag_match"): (
@@ -430,7 +430,7 @@ PARAMETER_DESCRIPTIONS = {
         "Use the active occurrence's `scheduled_date`, even if its due date has changed."
     ),
     ("delete_workspace", "destination_workspace_id"): (
-        "Move tasks to a different workspace. Omit to move them to Personal."
+        "Move tasks to a different workspace. Omit to move them to the primary workspace."
     ),
     ("get_activity_report", "workspace_id"): ACTIVITY_WORKSPACE,
     (
@@ -589,6 +589,7 @@ def _describe_schemas(schemas):
         for prop in schema.get("properties", {}).values():
             prop.pop("title", None)
         for key, detail in {
+            "is_primary": "True for the account's protected workspace, initially named Personal. Renaming it or changing the preferred workspace leaves this flag unchanged.",
             "open_count": "Incomplete tasks in this workspace, including paused tasks.",
             "reminder": "One [email reminder](#section/Guides/Email-reminders) per dated task. Use minutes before a timed deadline or a local day and time for an all-day task. Send null to clear.",
             "snoozed_until": "UTC time of the next email while this reminder is snoozed.",
@@ -637,7 +638,7 @@ def _response_examples():
         **BODIES["create_workspace"],
         "id": WORKSPACE_ID,
         "color": "sage",
-        "is_default": False,
+        "is_primary": False,
         "open_count": 0,
     }
     tagged = [
@@ -679,7 +680,7 @@ def _response_examples():
             {
                 **workspace,
                 "id": "3b434274-27ed-4876-86f1-d9c19e135562",
-                "is_default": True,
+                "is_primary": True,
                 "name": "Personal",
                 "icon": "home",
             },

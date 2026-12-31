@@ -62,7 +62,7 @@ export default function App() {
     dismissPreferencesError,
     preferencesCurrent,
     preferencesSaved,
-    replaceDefaultWorkspace,
+    replacePreferredWorkspace,
     view,
     chooseView,
     sidebar,
@@ -83,7 +83,7 @@ export default function App() {
   const spaces = useWorkspaces(
     authenticated,
     workspaceStorageKey,
-    preferences.default_workspace_id,
+    preferences.preferred_workspace_id,
     preferencesLoading,
     refreshVersion,
   );
@@ -142,12 +142,12 @@ export default function App() {
     if (
       data.default_view === preferences.default_view &&
       data.default_sort === preferences.default_sort &&
-      data.default_workspace_id === preferences.default_workspace_id
+      data.preferred_workspace_id === preferences.preferred_workspace_id
     )
       return;
     chooseView(data.default_view);
     settings.chooseSort(data.default_sort);
-    const selected = workspaces.find((item) => item.id === data.default_workspace_id);
+    const selected = workspaces.find((item) => item.id === data.preferred_workspace_id);
     if (selected && selected.id !== workspaceId) {
       activateWorkspace(selected.id);
       resetTaskList();
@@ -205,7 +205,7 @@ export default function App() {
         ),
     );
 
-    replaceDefaultWorkspace(source.id, destinationId);
+    replacePreferredWorkspace(source.id, destinationId);
     if (workspaceId === source.id) {
       activateWorkspace(destinationId);
       resetTaskList();
