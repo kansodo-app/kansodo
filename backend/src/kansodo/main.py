@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from kansodo.account_service import AccountService
 from kansodo.api import public
 from kansodo.api.auth import TokenVerifier
-from kansodo.api.dependencies import SessionDep
+from kansodo.api.dependencies import SessionDep, validate_query
 from kansodo.api.middleware import NoStoreMiddleware, RequestBodyLimitMiddleware
 from kansodo.api.rate_limits import configure_rate_limits
 from kansodo.api.responses import Health
@@ -99,7 +99,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     @app.get("/api/health", tags=["health"], response_model=Health)
-    def health(session: SessionDep):
+    def health(request: Request, session: SessionDep):
+        validate_query(request)
         try:
             session.execute(text("SELECT 1"))
         except SQLAlchemyError as exc:

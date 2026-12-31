@@ -128,7 +128,9 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
     setTaskType('all');
     legend.reset();
   }
-  const params = new URLSearchParams({ priority, status });
+  const params = new URLSearchParams();
+  for (const value of priority.split(',')) params.append('priority', value);
+  params.set('status', status);
   if (taskType !== 'all') params.set('task_type', taskType);
   if (selected) params.set('workspace_id', selected.id);
   const query = params.toString();
@@ -196,6 +198,9 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
                 {priorityLabels[value]}
               </option>
             ))}
+            <option value="high,medium">High or medium</option>
+            <option value="high,low">High or low</option>
+            <option value="medium,low">Medium or low</option>
           </FieldSelect>
         </label>
         <label>

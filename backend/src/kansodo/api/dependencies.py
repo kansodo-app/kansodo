@@ -5,6 +5,9 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, Request
+from fastapi.dependencies.utils import get_flat_params
+from fastapi.exceptions import RequestValidationError
+from fastapi.params import ParamTypes
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -33,9 +36,45 @@ def get_session(request: Request) -> Iterator[Session]:
 
 # Responses are materialized before sending. Release the pool slot before slow downloads.
 SessionDep = Annotated[Session, Depends(get_session, scope="function")]
-UserDep = Annotated[CurrentUser, Depends(get_current_user)]
+
+
+def validate_query(request: Request) -> None:
+    """Reject unknown keys without echoing any potentially sensitive input."""
+    if not request.query_params:
+        return
+    # Use the same flattened fields as OpenAPI, including dependencies such as
+    # analytics scope. Fields expanded from a query model have no explicit in_.
+    fields = get_flat_params(request.scope["route"].dependant)
+    public = getattr(request.state, "personal_token", False)
+    allowed = {
+        field.alias
+        for field in fields
+        if getattr(field.field_info, "in_", ParamTypes.query) == ParamTypes.query
+        and (not public or getattr(field.field_info, "include_in_schema", True))
+    }
+    if request.query_params.keys() - allowed:
+        raise RequestValidationError([{"type": "extra_forbidden", "loc": ("query",)}])
+
+
+# Perform validation after authentication so invalid requests still count against
+# the caller's rate limit and token activity, just like other validation errors.
+async def checked_user(
+    request: Request, user: Annotated[CurrentUser, Depends(get_current_user)]
+) -> CurrentUser:
+    validate_query(request)
+    return user
+
+
+async def checked_profile_user(
+    request: Request, user: Annotated[CurrentUser, Depends(get_profile_user)]
+) -> CurrentUser:
+    validate_query(request)
+    return user
+
+
+UserDep = Annotated[CurrentUser, Depends(checked_user)]
 # Only for endpoints whose Keycloak operation itself enforces the live session.
-ProfileUserDep = Annotated[CurrentUser, Depends(get_profile_user)]
+ProfileUserDep = Annotated[CurrentUser, Depends(checked_profile_user)]
 CredentialsDep = Annotated[HTTPAuthorizationCredentials, Depends(bearer)]
 
 

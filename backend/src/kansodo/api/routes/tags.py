@@ -1,6 +1,7 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import delete, func, select
 
 from kansodo.api.dependencies import (
@@ -25,6 +26,7 @@ from kansodo.schemas import (
     TAG_QUOTA,
     PageNumber,
     PageSize,
+    PriorityFilter,
     SearchQuery,
     TagCreate,
     TagRead,
@@ -133,6 +135,7 @@ def tagged_tasks(
     tag_id: UUID,
     session: SessionDep,
     user: UserDep,
+    priority: Annotated[PriorityFilter, Query(default_factory=list)],
     page: PageNumber = 1,
     page_size: PageSize = DEFAULT_PAGE_SIZE,
     query: SearchQuery = "",
@@ -156,6 +159,8 @@ def tagged_tasks(
     )
     if user.workspace_ids is not None:
         statement = statement.where(Task.workspace_id.in_(user.workspace_ids))
+    if priority:
+        statement = statement.where(Task.priority.in_(priority))
     statement = search_tasks(statement, query)
     total = task_count(session, statement)
     items = statement.order_by(Task.completed, *due_order(), Task.title, Task.id)

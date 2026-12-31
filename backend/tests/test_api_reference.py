@@ -228,7 +228,7 @@ def test_reference_errors_match_public_operations(client, headers, spec):
         for method, op in methods.items():
             responses = op["responses"]
             if path == "/health":
-                assert set(responses) == {"200", "503"}
+                assert set(responses) == {"200", "422", "503"}
                 continue
             assert {"401", "403", "429", "503"} <= responses.keys()
             assert ("413" in responses) == ("requestBody" in op)
@@ -261,6 +261,8 @@ def test_reference_errors_match_public_operations(client, headers, spec):
     check("post", "/workspaces", 409, json={"name": home["name"]})
     check("get", "/tasks/{task_id}", 404, str(uuid4()))
     check("get", "/analytics", 422, params={"start": "2030-01-01"})
+    check("get", "/analytics", 422, params={"priorty": "high"})
+    check("get", "/health", 422, params={"typo": "x"})
     check("post", "/tasks", 413, content=b" " * 65537)
     check("post", "/tasks", 422, json={"title": "Review", "reminder": 15})
     series = client.post(
@@ -404,6 +406,17 @@ def test_guide_task_queries(client, headers, spec):
     for query in queries:
         response = client.get(f"{TASKS}?{query}", headers=read_only)
         assert response.status_code == 200, response.text
+
+
+def test_priority_contract_is_consistent(spec):
+    for path in ["/tasks", "/tags/{tag_id}/tasks", "/analytics", "/task-history"]:
+        op = spec["paths"][path]["get"]
+        param = next(p for p in op["parameters"] if p["name"] == "priority")
+        assert not param["required"]
+        assert param["schema"]["type"] == "array"
+        assert param["schema"]["maxItems"] == 3
+        assert set(param["schema"]["items"]["enum"]) == {"high", "medium", "low", "all"}
+        assert "Repeat" in param["description"]
 
 
 def test_status_contract_is_consistent(spec):

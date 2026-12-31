@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid4
 
 from api_helpers import create_token
 
@@ -182,3 +183,70 @@ def test_status_across_tasks_counts_analytics_and_history(client, headers, today
     assert get("/api/workspaces")[0]["open_count"] == 2
     assert get("/api/analytics", status="active")["recurring"]["forecast"]
     assert get("/api/task-history", status="paused", start=today, end=today)["total"] == 0
+
+
+def test_priority_filters_across_collections(client, headers, create_tag, today):
+    tag = create_tag("Shared")
+    ids = {}
+    for priority in ["high", "medium", "low"]:
+        task = client.post(
+            "/api/tasks",
+            headers=headers,
+            json={"title": priority, "priority": priority, "tag_ids": [tag]},
+        ).json()
+        ids[priority] = task["id"]
+    pat, _ = create_token(client, headers)
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        for path, filters in [
+            ("/tasks", {}),
+            (f"/tags/{tag}/tasks", {}),
+            ("/analytics", {}),
+            ("/task-history", {"start": today, "end": today, "kind": "created"}),
+        ]:
+            url = prefix + path
+            for values in [[], ["all"], ["high"], ["high", "medium"], ["low", "high", "medium"]]:
+                result = client.get(url, headers=auth, params={**filters, "priority": values})
+                assert result.status_code == 200, result.text
+                data = result.json()
+                selected = (
+                    set(ids.values())
+                    if not values or values == ["all"]
+                    else {ids[p] for p in values}
+                )
+                if path == "/analytics":
+                    assert sum(day["created"] for day in data["days"]) == len(selected)
+                    rows = data["tasks"]
+                else:
+                    assert data["total"] == len(selected)
+                    rows = data["items"]
+                assert {item["id"] for item in rows} == selected
+            for invalid in [["urgent", "high"], ["all", "low"], ["high", "medium", "low", "high"]]:
+                response = client.get(url, headers=auth, params={**filters, "priority": invalid})
+                assert response.status_code == 422
+            typo = client.get(url, headers=auth, params={**filters, "priorty": "private"})
+            assert typo.status_code == 422
+            assert "private" not in typo.text and "priorty" not in typo.text
+
+
+def test_unknown_queries_rejected_before_writes_and_after_auth(client, headers):
+    pat, _ = create_token(client, headers, "full")
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        assert client.get(prefix + "/tasks?typo=1").status_code == 401
+        for path in ["/tags", "/workspaces", "/health"]:
+            assert client.get(prefix + path + "?typo=1", headers=auth).status_code == 422
+        response = client.post(prefix + "/tasks?typo=1", headers=auth, json={"title": "Invalid"})
+        assert response.status_code == 422
+        assert client.get(prefix + "/tasks", headers=auth).json()["total"] == 0
+
+
+def test_query_names_respect_api_visibility_and_parameter_location(client, headers):
+    task = client.post("/api/tasks", headers=headers, json={"title": "Read"}).json()
+    pat, _ = create_token(client, headers)
+    path = "/tasks/" + task["id"]
+    receipt = {"snooze_receipt": str(uuid4())}
+    assert client.get("/api" + path, headers=headers, params=receipt).status_code == 200
+    assert client.get("/api/v1" + path, headers=pat, params=receipt).status_code == 422
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        params = {"task_id": task["id"]}
+        assert client.get(prefix + path, headers=auth, params=params).status_code == 422
+    assert client.get("/api/account?typo=1", headers=headers).status_code == 422

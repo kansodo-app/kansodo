@@ -253,6 +253,12 @@ def test_forecast_filters_use_future_workspace_and_priority(
         data = report(client, headers, **{key: task[key]})
         assert data["tasks"] == []
         assert data["recurring"] == {"series": [], "forecast": expected}
+    future = report(client, headers, priority=["medium", "low"])
+    assert future["tasks"] == []
+    assert future["recurring"]["forecast"] == expected
+    current = report(client, headers, priority=["high", "low"])
+    assert len(current["tasks"]) == 1
+    assert current["recurring"]["forecast"] == []
     data = report(client, headers, priority="high", workspace_id=other["id"])
     assert len(data["tasks"]) == 1
     assert data["recurring"]["forecast"] == []
