@@ -52,7 +52,7 @@ If you move just one occurrence, a token with access to its current workspace ca
 | Unauthenticated attempts | 100 per minute per client IP                                        |
 | JSON request body        | 64 KiB                                                              |
 | Personal tokens          | 10 per account, including expired tokens until revoked              |
-| Workspaces               | 10 per account, including Personal. Names up to 60 characters       |
+| Workspaces               | 10 including the primary workspace. Names up to 60 characters       |
 | Tasks                    | 10,000 per account across all workspaces, including completed tasks |
 | Task text                | Title 1–200 characters, description up to 5,000, search up to 200   |
 | Tags                     | 100 per account, 10 per task, names up to 30 characters             |
@@ -229,7 +229,7 @@ Run the [quick start](#section/Getting-started/Quick-start) to set the environme
 
 ## Daily agenda
 
-To build a morning digest, start with the Today view. Both examples fetch every page of today's open, unpaused tasks. The default workspace is Personal or, if the token excludes Personal, the oldest accessible workspace. Set `workspace_id` to choose a different workspace.
+To build a morning digest, start with the Today view. Both examples fetch every page of today's open, unpaused tasks. If you omit `workspace_id`, the API uses the primary workspace or, if your token excludes it, the oldest accessible workspace. Set `workspace_id` to choose a different workspace.
 
 For overdue items, request `view=overdue` separately. A timed task due earlier today can appear in both views. Deduplicate by task ID when merging results.
 
@@ -561,7 +561,11 @@ Task lists, tagged tasks, analytics and task history all accept repeated `priori
 
 History follows each task's current priority. If the task was deleted, history uses its last priority. Forecasts use the priority scheduled for future occurrences.
 
-Use `GET /tasks` within one workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. If all selected workspaces have been deleted, select a new workspace in Developer settings. Filters narrow the results together. A named view overrides `status`. Today, upcoming and overdue only include active tasks.
+Each account has one **primary workspace**, initially named Personal. It can be renamed but cannot be deleted. Use `is_primary` from [List workspaces](#operation/list_workspaces) to identify it. The **preferred workspace** controls which workspace opens in the web app. Changing that preference leaves API requests unchanged.
+
+When you list or create tasks without `workspace_id`, the API uses the primary workspace or, if your token excludes it, the oldest accessible workspace. If all selected workspaces have been deleted, select a new workspace in Developer settings.
+
+Use `GET /tasks` within one workspace. Filters narrow the results together. A named view overrides `status`. Today, upcoming and overdue only include active tasks.
 
 The `counts` object covers the whole workspace before filtering or pagination. The `open` count matches the workspace's `open_count`.
 

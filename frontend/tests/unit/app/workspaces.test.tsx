@@ -19,6 +19,19 @@ import { defaultPreferences } from '../../../src/shared/contracts';
 import type { Preferences, TaskPage, Workspace } from '../../../src/shared/contracts';
 import { deferred } from '../setup';
 
+it('recognizes the primary workspace even after a rename or a change in list order', async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.workspaces).mockResolvedValue([
+    { ...workWorkspace, name: 'Personal' },
+    { ...personalWorkspace, name: 'Home' },
+  ]);
+  await renderTaskList();
+  await user.click(screen.getByRole('button', { name: 'Switch workspace, current: Home' }));
+  expect(screen.queryByRole('button', { name: 'Delete workspace' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Edit workspace' }));
+  expect(screen.getByText(/This is your primary workspace/)).toBeVisible();
+});
+
 it('switches workspaces, resets filters, and remembers the selection', async () => {
   const user = userEvent.setup();
   const workTask = {
@@ -72,17 +85,17 @@ it('restores a remembered workspace and ignores unavailable saved selections', a
 });
 
 it.each(['preferences-first', 'workspaces-first'])(
-  'opens the saved default workspace when %s resolves first',
+  'opens the preferred workspace when %s resolves first',
   async (order) => {
     const preferences = deferred<Preferences>();
     const workspaces = deferred<Workspace[]>();
     vi.mocked(api.preferences).mockReturnValueOnce(preferences.promise);
     vi.mocked(api.workspaces).mockReturnValueOnce(workspaces.promise);
     localStorage.setItem('kansodo.workspace.current', 'personal');
-    const workTask = { ...task, workspace_id: 'work', title: 'My work default' };
+    const workTask = { ...task, workspace_id: 'work', title: 'My preferred workspace' };
     serveTasks([task, workTask]);
     render(<App />);
-    const saved = { ...defaultPreferences, default_workspace_id: 'work' };
+    const saved = { ...defaultPreferences, preferred_workspace_id: 'work' };
     const loadPreferences = () => preferences.resolve(saved);
     const loadWorkspaces = () => workspaces.resolve([personalWorkspace, workWorkspace]);
     const [first, second] =
@@ -105,7 +118,7 @@ it.each(['preferences-first', 'workspaces-first'])(
   },
 );
 
-it('applies a saved default workspace while keeping account preferences open and allows manual switching', async () => {
+it('applies a preferred workspace while keeping account preferences open and allows manual switching', async () => {
   const user = userEvent.setup();
   vi.mocked(api.workspaces).mockResolvedValue([personalWorkspace, workWorkspace]);
   const workTask = { ...task, workspace_id: 'work', title: 'A work task' };
@@ -114,8 +127,8 @@ it('applies a saved default workspace while keeping account preferences open and
   await renderTaskList();
   await openAccount(user);
   await user.click(screen.getByRole('button', { name: 'Preferences' }));
-  await screen.findByLabelText('Default workspace view');
-  await user.selectOptions(screen.getByLabelText('Default workspace view'), 'work');
+  await screen.findByLabelText('Preferred workspace');
+  await user.selectOptions(screen.getByLabelText('Preferred workspace'), 'work');
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
   await screen.findByText('Preferences saved.');
   expect(screen.getByRole('heading', { name: 'Your account' })).toBeInTheDocument();
@@ -123,7 +136,7 @@ it('applies a saved default workspace while keeping account preferences open and
     screen.getByRole('button', { name: 'Switch workspace, current: Work' }),
   ).toBeInTheDocument();
   expect(api.savePreferences).toHaveBeenCalledWith(
-    expect.objectContaining({ default_workspace_id: 'work' }),
+    expect.objectContaining({ preferred_workspace_id: 'work' }),
   );
   await user.click(screen.getByRole('button', { name: /^My tasks/ }));
   expect(await screen.findByRole('button', { name: workTask.title })).toBeInTheDocument();
@@ -142,7 +155,7 @@ it('preserves a rejected workspace draft, then creates a workspace and its first
     name: 'Side projects',
     color: 'mint',
     icon: 'nature',
-    is_default: false,
+    is_primary: false,
     open_count: 0,
   };
   vi.mocked(api.createWorkspace)
@@ -293,7 +306,7 @@ it('edits workspace details and keeps the draft when saving fails', async () => 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('moves tasks and the saved default when a workspace is deleted, and preserves failed deletion choices', async () => {
+it('moves tasks and updates the preference when a workspace is deleted, and preserves failed deletion choices', async () => {
   const user = userEvent.setup();
   const planning: Workspace = {
     ...workWorkspace,
@@ -308,7 +321,7 @@ it('moves tasks and the saved default when a workspace is deleted, and preserves
   ]);
   vi.mocked(api.preferences).mockResolvedValue({
     ...defaultPreferences,
-    default_workspace_id: 'work',
+    preferred_workspace_id: 'work',
   });
   const workTask = { ...task, workspace_id: 'work' };
   serveTasks([workTask]);
@@ -344,7 +357,7 @@ it('moves tasks and the saved default when a workspace is deleted, and preserves
   serveTasks([{ ...workTask, workspace_id: 'planning' }]);
   vi.mocked(api.preferences).mockResolvedValue({
     ...defaultPreferences,
-    default_workspace_id: 'planning',
+    preferred_workspace_id: 'planning',
   });
   await user.click(dialog.getByRole('button', { name: 'Delete workspace' }));
   await screen.findByRole('button', { name: 'Switch workspace, current: Planning' });
@@ -361,7 +374,7 @@ it('moves tasks and the saved default when a workspace is deleted, and preserves
   await user.keyboard('{Escape}');
   await openAccount(user);
   await user.click(screen.getByRole('button', { name: 'Preferences' }));
-  expect(await screen.findByLabelText('Default workspace view')).toHaveValue('planning');
+  expect(await screen.findByLabelText('Preferred workspace')).toHaveValue('planning');
 });
 
 it('blocks private tasks until retrying a failed workspace load succeeds', async () => {

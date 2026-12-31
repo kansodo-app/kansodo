@@ -110,7 +110,7 @@ def change_email(
 
 @router.get("/account/limits")
 def account_limits(session: SessionDep, user: UserDep) -> AccountLimits:
-    # Personal counts even if this is the first request for a new account.
+    # Count the primary workspace even on the first request for a new account.
     find_workspace(session, user)
     limits = AccountLimits(
         workspaces=ResourceUsage(used=owned_count(session, user, Workspace), limit=WORKSPACE_QUOTA),
@@ -174,8 +174,8 @@ def save_preferences(payload: Preferences, session: SessionDep, user: UserDep):
         # Advance any overdue series while delivery is still disabled.
         sync_schedules(session, user)
     lock_account(session, user)
-    if payload.default_workspace_id is not None:
-        find_workspace(session, user, payload.default_workspace_id)
+    if payload.preferred_workspace_id is not None:
+        find_workspace(session, user, payload.preferred_workspace_id)
     preferences = session.get(AccountPreferences, user.id)
     if preferences is None:
         preferences = AccountPreferences(owner_id=user.id)

@@ -298,12 +298,12 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     await page.goto('/account');
     const accountNavigation = page.getByRole('navigation', { name: 'Account settings' });
     await accountNavigation.getByRole('button', { name: 'Preferences', exact: true }).click();
-    const defaultWorkspace = page.getByRole('combobox', {
-      name: 'Default workspace view',
+    const preferredWorkspace = page.getByRole('combobox', {
+      name: 'Preferred workspace',
       exact: true,
     });
-    await expect(defaultWorkspace).toHaveValue('');
-    await defaultWorkspace.selectOption({ label: 'Work' });
+    await expect(preferredWorkspace).toHaveValue('');
+    await preferredWorkspace.selectOption({ label: 'Work' });
     await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
     await expect(page.getByText('Preferences saved.', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
@@ -312,7 +312,7 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     );
     await page.reload();
     await accountNavigation.getByRole('button', { name: 'Preferences', exact: true }).click();
-    await expect(defaultWorkspace.locator('option:checked')).toHaveText('Work');
+    await expect(preferredWorkspace.locator('option:checked')).toHaveText('Work');
     await page.goto('/');
     await switchWorkspace(page, 'Personal');
     await page.reload();
@@ -327,7 +327,7 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
 
     await page.goto('/account');
     await accountNavigation.getByRole('button', { name: 'Preferences', exact: true }).click();
-    await defaultWorkspace.selectOption('');
+    await preferredWorkspace.selectOption('');
     await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
     await expect(page.getByText('Preferences saved.', { exact: true })).toBeVisible();
     await page.goto('/');
@@ -336,10 +336,10 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     await expect(page.getByRole('button', { name: /^Switch workspace/ })).toHaveAccessibleName(
       'Switch workspace, current: Personal',
     );
-    // Keep an explicit default while editing and deleting its workspace.
+    // Keep the preference while editing and deleting the preferred workspace.
     await page.goto('/account');
     await accountNavigation.getByRole('button', { name: 'Preferences', exact: true }).click();
-    await defaultWorkspace.selectOption({ label: 'Work' });
+    await preferredWorkspace.selectOption({ label: 'Work' });
     await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
     await expect(page.getByText('Preferences saved.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /^Switch workspace/ }).click();
@@ -355,11 +355,11 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     await expect(page.getByRole('button', { name: /^Switch workspace/ })).toHaveAccessibleName(
       'Switch workspace, current: Projects',
     );
-    await expect(defaultWorkspace.locator('option:checked')).toHaveText('Projects');
+    await expect(preferredWorkspace.locator('option:checked')).toHaveText('Projects');
     await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
     await page.reload();
     await accountNavigation.getByRole('button', { name: 'Preferences', exact: true }).click();
-    await expect(defaultWorkspace.locator('option:checked')).toHaveText('Projects');
+    await expect(preferredWorkspace.locator('option:checked')).toHaveText('Projects');
     await page.getByLabel('Default priority', { exact: true }).selectOption('high');
     await page.getByRole('button', { name: /^Switch workspace/ }).click();
     await page.getByRole('button', { name: 'Delete workspace', exact: true }).click();
@@ -379,11 +379,11 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     await expect(page.getByRole('button', { name: /^Switch workspace/ })).toHaveAccessibleName(
       'Switch workspace, current: Personal',
     );
-    await expect(defaultWorkspace.locator('option:checked')).toHaveText('Personal');
+    await expect(preferredWorkspace.locator('option:checked')).toHaveText('Personal');
     await expect(page.getByLabel('Default priority', { exact: true })).toHaveValue('high');
     await page.reload();
     await accountNavigation.getByRole('button', { name: 'Preferences', exact: true }).click();
-    await expect(defaultWorkspace.locator('option:checked')).toHaveText('Personal');
+    await expect(preferredWorkspace.locator('option:checked')).toHaveText('Personal');
     await page
       .getByRole('navigation', { name: 'Task views' })
       .getByRole('button', { name: /^Completed/ })

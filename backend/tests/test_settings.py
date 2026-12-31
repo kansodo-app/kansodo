@@ -27,7 +27,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 def test_preferences_persist_and_are_private(client, headers, token, subtests):
     defaults = {
-        "default_workspace_id": None,
+        "preferred_workspace_id": None,
         "email_reminders": True,
         "email_workspace": True,
         "email_priority": True,
@@ -54,7 +54,7 @@ def test_preferences_persist_and_are_private(client, headers, token, subtests):
     }
     assert client.get("/api/account/preferences", headers=headers).json() == defaults
     saved = {
-        "default_workspace_id": None,
+        "preferred_workspace_id": None,
         "email_reminders": False,
         "email_workspace": False,
         "email_priority": False,
@@ -196,51 +196,52 @@ def test_partial_preferences_start_with_defaults_and_preserve_each_week_start(cl
         assert response.json()["week_starts_on"] == day
 
 
-def test_default_workspace_preference_is_private_validated_and_can_be_cleared(
+def test_preferred_workspace_is_private_validated_and_can_be_cleared(
     client, headers, token, create_workspace
 ):
     work = create_workspace()
     other = {"Authorization": f"Bearer {token('bob')}"}
     foreign = create_workspace("Other work", auth=other)
     response = client.patch(
-        "/api/account/preferences", headers=headers, json={"default_workspace_id": work["id"]}
+        "/api/account/preferences", headers=headers, json={"preferred_workspace_id": work["id"]}
     )
     assert response.status_code == 200
-    assert response.json()["default_workspace_id"] == work["id"]
+    assert response.json()["preferred_workspace_id"] == work["id"]
     assert (
-        client.get("/api/account/preferences", headers=headers).json()["default_workspace_id"]
+        client.get("/api/account/preferences", headers=headers).json()["preferred_workspace_id"]
         == work["id"]
     )
     assert (
-        client.get("/api/account/preferences", headers=other).json()["default_workspace_id"] is None
+        client.get("/api/account/preferences", headers=other).json()["preferred_workspace_id"]
+        is None
     )
     saved = client.patch(
         "/api/account/preferences", headers=headers, json={"default_sort": "due"}
     ).json()
-    assert saved["default_workspace_id"] == work["id"]
+    assert saved["preferred_workspace_id"] == work["id"]
     for value, status in [(foreign["id"], 404), (str(uuid4()), 404), ("invalid", 422)]:
         result = client.patch(
             "/api/account/preferences",
             headers=headers,
-            json={"default_workspace_id": value, "default_view": "completed"},
+            json={"preferred_workspace_id": value, "default_view": "completed"},
         )
         assert result.status_code == status
         assert client.get("/api/account/preferences", headers=headers).json() == saved
     result = client.patch(
-        "/api/account/preferences", headers=headers, json={"default_workspace_id": None}
+        "/api/account/preferences", headers=headers, json={"preferred_workspace_id": None}
     )
     assert result.status_code == 200
-    assert result.json()["default_workspace_id"] is None
+    assert result.json()["preferred_workspace_id"] is None
     assert result.json()["default_sort"] == "due"
 
 
-def test_database_rejects_another_accounts_default_workspace(app, create_workspace):
+def test_database_rejects_another_accounts_preferred_workspace(app, create_workspace):
     work = create_workspace("Private work")
     with app.state.session_factory() as session:
-        session.add(AccountPreferences(owner_id="bob", default_workspace_id=UUID(work["id"])))
+        session.add(AccountPreferences(owner_id="bob", preferred_workspace_id=UUID(work["id"])))
         with pytest.raises(IntegrityError) as failure:
             session.commit()
-        assert failure.value.orig.diag.constraint_name == "fk_preferences_default_workspace_owner"
+        assert failure.value.orig.diag.constraint_name == "fk_preferences_preferred_workspace_owner"
 
 
 def test_export_contains_all_own_tasks_and_workspaces_only(
@@ -438,7 +439,7 @@ def test_delete_removes_only_own_data_and_rejects_old_tokens(
         headers=headers,
         json={
             "default_sort": "priority",
-            "default_workspace_id": workspace["id"],
+            "preferred_workspace_id": workspace["id"],
         },
     ).raise_for_status()
     upstream = deletion_transport("approved", "approved", "completed", "absent", run_worker=True)

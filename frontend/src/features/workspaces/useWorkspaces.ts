@@ -5,7 +5,7 @@ import type { TaskCounts, Workspace } from '../../shared/contracts';
 export function useWorkspaces(
   authenticated: boolean,
   storageKey: string,
-  defaultWorkspaceId: string | null,
+  preferredWorkspaceId: string | null,
   preferencesLoading: boolean,
   refreshVersion = 0,
 ) {
@@ -100,12 +100,12 @@ export function useWorkspaces(
     try {
       remembered = localStorage.getItem(storageKey) || '';
     } catch {
-      // Fall back to the account's default workspace.
+      // Skip the last-used workspace when storage is unavailable.
     }
     const selected =
-      workspaces.find((item) => item.id === defaultWorkspaceId) ||
+      workspaces.find((item) => item.id === preferredWorkspaceId) ||
       workspaces.find((item) => item.id === remembered) ||
-      workspaces.find((item) => item.is_default) ||
+      workspaces.find((item) => item.is_primary) ||
       workspaces[0];
     activate(selected.id);
   }, [
@@ -114,7 +114,7 @@ export function useWorkspaces(
     preferencesLoading,
     workspaces,
     workspace,
-    defaultWorkspaceId,
+    preferredWorkspaceId,
     storageKey,
     activate,
   ]);

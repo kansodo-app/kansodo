@@ -117,7 +117,7 @@ export default function WorkspaceSwitcher({
                 <Pencil size={17} />
                 Edit workspace
               </button>
-              {!selected.is_default && (
+              {!selected.is_primary && (
                 <button
                   type="button"
                   className="workspace-menu-action workspace-delete-action"

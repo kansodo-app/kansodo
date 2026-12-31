@@ -40,10 +40,10 @@ class Workspace(Base):
         UniqueConstraint("id", "owner_id", name="uq_workspaces_id_owner"),
         Index("uq_workspaces_owner_name", "owner_id", func.lower(text("name")), unique=True),
         Index(
-            "uq_workspaces_owner_default",
+            "uq_workspaces_owner_primary",
             "owner_id",
             unique=True,
-            postgresql_where=text("is_default"),
+            postgresql_where=text("is_primary"),
         ),
     )
 
@@ -52,7 +52,7 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(60))
     color: Mapped[str] = mapped_column(String(10), default="sage")
     icon: Mapped[str] = mapped_column(String(16), default="folder", server_default="folder")
-    is_default: Mapped[bool] = mapped_column(default=False)
+    is_primary: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
@@ -214,9 +214,9 @@ class AccountPreferences(Base):
     __tablename__ = "account_preferences"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["default_workspace_id", "owner_id"],
+            ["preferred_workspace_id", "owner_id"],
             ["workspaces.id", "workspaces.owner_id"],
-            name="fk_preferences_default_workspace_owner",
+            name="fk_preferences_preferred_workspace_owner",
         ),
         CheckConstraint("time_format IN ('12h', '24h')", name="ck_preferences_time_format"),
         CheckConstraint("default_view IN ('all', 'today', 'upcoming', 'overdue', 'completed')"),
@@ -244,7 +244,7 @@ class AccountPreferences(Base):
     email_description: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     default_timed_reminder: Mapped[int | None]
     default_all_day_reminder: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    default_workspace_id: Mapped[UUID | None]
+    preferred_workspace_id: Mapped[UUID | None]
     theme: Mapped[str] = mapped_column(String(6), default="light", server_default="light")
     default_view: Mapped[str] = mapped_column(String(10), default="all")
     default_sort: Mapped[str] = mapped_column(String(10), default="newest")

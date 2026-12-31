@@ -16,7 +16,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(60), nullable=False),
         sa.Column("color", sa.String(10), nullable=False),
         sa.Column("icon", sa.String(16), nullable=False, server_default="folder"),
-        sa.Column("is_default", sa.Boolean(), nullable=False),
+        sa.Column("is_primary", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
             "color IN ('sage', 'terracotta', 'sand', 'lavender', 'slate', 'ocean', 'rose', 'peach', 'mint', 'plum', 'marigold', 'teal', 'indigo')",
@@ -35,11 +35,11 @@ def upgrade() -> None:
         unique=True,
     )
     op.create_index(
-        "uq_workspaces_owner_default",
+        "uq_workspaces_owner_primary",
         "workspaces",
         ["owner_id"],
         unique=True,
-        postgresql_where=sa.text("is_default"),
+        postgresql_where=sa.text("is_primary"),
     )
     op.create_table(
         "tasks",
@@ -139,7 +139,7 @@ def upgrade() -> None:
     op.create_table(
         "account_preferences",
         sa.Column("owner_id", sa.String(255), primary_key=True),
-        sa.Column("default_workspace_id", sa.Uuid(), nullable=True),
+        sa.Column("preferred_workspace_id", sa.Uuid(), nullable=True),
         sa.Column("default_view", sa.String(10), nullable=False),
         sa.Column("default_sort", sa.String(10), nullable=False),
         sa.Column("default_priority", sa.String(10), nullable=False),
@@ -175,9 +175,9 @@ def upgrade() -> None:
             ),
         ),
         sa.ForeignKeyConstraint(
-            ["default_workspace_id", "owner_id"],
+            ["preferred_workspace_id", "owner_id"],
             ["workspaces.id", "workspaces.owner_id"],
-            name="fk_preferences_default_workspace_owner",
+            name="fk_preferences_preferred_workspace_owner",
         ),
         sa.CheckConstraint("theme IN ('light', 'dark', 'system')", name="ck_preferences_theme"),
         sa.CheckConstraint(

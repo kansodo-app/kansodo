@@ -2,11 +2,12 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
+from api_helpers import create_token
 from kansodo.db.models import Task, Workspace
 from sqlalchemy.exc import IntegrityError
 
 
-def test_default_workspace_is_persistent_private_and_created_once(client, headers, token):
+def test_primary_workspace_is_persistent_private_and_created_once(client, headers, token):
     with ThreadPoolExecutor(max_workers=4) as executor:
         responses = list(
             executor.map(lambda _: client.get("/api/workspaces", headers=headers), range(4))
@@ -16,7 +17,7 @@ def test_default_workspace_is_persistent_private_and_created_once(client, header
     assert all(response.json() == mine for response in responses)
     assert len(mine) == 1
     assert mine[0]["name"] == "Personal"
-    assert mine[0]["is_default"] is True
+    assert mine[0]["is_primary"] is True
     assert mine[0]["icon"] == "home"
     assert mine[0]["open_count"] == 0
     assert "owner_id" not in mine[0]
@@ -27,11 +28,45 @@ def test_default_workspace_is_persistent_private_and_created_once(client, header
     assert other[0]["id"] != mine[0]["id"]
 
 
+def test_primary_workspace_is_independent_of_name_and_preference(client, headers, create_workspace):
+    primary = client.get("/api/workspaces", headers=headers).json()[0]
+    path = "/workspaces/" + primary["id"]
+    client.patch("/api" + path, headers=headers, json={"name": "Home"}).raise_for_status()
+    preferred = create_workspace("Personal")
+    client.patch(
+        "/api/account/preferences",
+        headers=headers,
+        json={"preferred_workspace_id": preferred["id"]},
+    ).raise_for_status()
+
+    pat, _ = create_token(client, headers, "full")
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        catalog = client.get(prefix + "/workspaces", headers=auth).json()
+        assert [(w["name"], w["is_primary"]) for w in catalog] == [
+            ("Home", True),
+            ("Personal", False),
+        ]
+        task = client.post(prefix + "/tasks", headers=auth, json={"title": "Review"}).json()
+        assert task["workspace_id"] == primary["id"]
+        listed = client.get(prefix + "/tasks", headers=auth).json()["items"]
+        assert task["id"] in {item["id"] for item in listed}
+        response = client.delete(prefix + path, headers=auth)
+        assert response.status_code == 409
+        assert response.json()["detail"] == "You can't delete your primary workspace."
+
+    exported = client.get("/api/account/export", headers=headers).json()["workspaces"]
+    assert {item["id"] for item in exported if item["is_primary"]} == {primary["id"]}
+    assert (
+        client.get("/api/account/preferences", headers=headers).json()["preferred_workspace_id"]
+        == preferred["id"]
+    )
+
+
 def test_workspace_creation_validation_and_duplicate_names(
     client, headers, create_workspace, token
 ):
     workspace = create_workspace("  Work  ", color="lavender", icon="book")
-    assert workspace["is_default"] is False
+    assert workspace["is_primary"] is False
     for invalid in [
         {"name": " "},
         {"name": "x" * 61},
@@ -40,7 +75,7 @@ def test_workspace_creation_validation_and_duplicate_names(
         {"name": "Work", "icon": None},
         {"name": "Work", "icon": "<svg>"},
         {"name": "Work", "owner_id": "bob"},
-        {"name": "Work", "is_default": True},
+        {"name": "Work", "is_primary": True},
     ]:
         assert client.post("/api/workspaces", headers=headers, json=invalid).status_code == 422
     assert client.post("/api/workspaces", headers=headers, json={"name": "wOrK"}).status_code == 409
@@ -273,11 +308,11 @@ def test_workspace_quota_and_concurrent_duplicate_creation(client, headers, crea
     assert sorted(response.status_code for response in responses) == [201, 409, 409, 409]
     workspaces = client.get("/api/workspaces", headers=headers).json()
     assert len(workspaces) == 10
-    assert sum(workspace["is_default"] for workspace in workspaces) == 1
+    assert sum(workspace["is_primary"] for workspace in workspaces) == 1
     response = client.post("/api/workspaces", headers=headers, json={"name": "One too many"})
     assert response.status_code == 409
     assert "10-workspace limit" in response.json()["detail"]
-    removable = next(workspace for workspace in workspaces if not workspace["is_default"])
+    removable = next(workspace for workspace in workspaces if not workspace["is_primary"])
     assert client.delete(f"/api/workspaces/{removable['id']}", headers=headers).status_code == 204
     assert (
         client.post(

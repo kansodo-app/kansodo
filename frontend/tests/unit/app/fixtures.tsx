@@ -35,7 +35,7 @@ export const personalWorkspace: Workspace = {
   name: 'Personal',
   color: 'terracotta',
   icon: 'home',
-  is_default: true,
+  is_primary: true,
   open_count: 1,
 };
 export const workWorkspace: Workspace = {
@@ -43,7 +43,7 @@ export const workWorkspace: Workspace = {
   name: 'Work',
   color: 'sage',
   icon: 'briefcase',
-  is_default: false,
+  is_primary: false,
   open_count: 1,
 };
 

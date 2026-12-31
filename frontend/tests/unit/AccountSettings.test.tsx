@@ -34,7 +34,7 @@ const personal = {
   name: 'Personal',
   color: 'terracotta',
   icon: 'home',
-  is_default: true,
+  is_primary: true,
   open_count: 0,
 } as const;
 const work = {
@@ -43,7 +43,7 @@ const work = {
   name: 'Work',
   color: 'sage',
   icon: 'briefcase',
-  is_default: false,
+  is_primary: false,
 } as const;
 
 const profile = {
@@ -67,7 +67,7 @@ it('previews defaults, restores unsaved edits on undo, and saves only on submit'
       preferences={{
         ...defaultPreferences,
         theme: 'dark',
-        default_workspace_id: 'work',
+        preferred_workspace_id: 'work',
         hidden_sidebar_views: ['analytics'],
       }}
     />,
@@ -79,7 +79,7 @@ it('previews defaults, restores unsaved edits on undo, and saves only on submit'
   await user.click(reset);
   expect(density).toHaveValue('comfortable');
   expect(screen.getByLabelText('Appearance')).toHaveValue('light');
-  expect(screen.getByLabelText('Default workspace view')).toHaveValue('');
+  expect(screen.getByLabelText('Preferred workspace')).toHaveValue('');
   await user.click(screen.getByRole('button', { name: 'Undo reset' }));
   expect(density).toHaveValue('compact');
   expect(screen.getByLabelText('Appearance')).toHaveValue('dark');
@@ -111,15 +111,15 @@ it('reconciles a preference draft after its selected workspace is deleted', asyn
   const user = userEvent.setup();
   const { rerender } = render(<AccountSettings {...accountProps} workspaces={[personal, work]} />);
   await user.click(screen.getByRole('button', { name: 'Preferences' }));
-  await user.selectOptions(screen.getByLabelText('Default workspace view'), 'work');
+  await user.selectOptions(screen.getByLabelText('Preferred workspace'), 'work');
   rerender(
     <AccountSettings
       {...accountProps}
       workspaces={[personal]}
-      preferences={{ ...defaultPreferences, default_workspace_id: 'personal' }}
+      preferences={{ ...defaultPreferences, preferred_workspace_id: 'personal' }}
     />,
   );
-  expect(screen.getByLabelText('Default workspace view')).toHaveValue('personal');
+  expect(screen.getByLabelText('Preferred workspace')).toHaveValue('personal');
 });
 
 it('ignores a late sessions failure after switching sections', async () => {
@@ -182,7 +182,7 @@ it('waits for parent preferences and exposes a parent load failure without edita
   expect(screen.getByLabelText('Default priority')).toHaveValue('high');
 });
 
-it('loads and saves workspace and task defaults and keeps edits when saving fails', async () => {
+it('loads and saves the preferred workspace and task defaults and keeps edits when saving fails', async () => {
   const user = userEvent.setup();
   const onPreferencesSaved = vi.fn();
   vi.mocked(api.savePreferences)
@@ -201,7 +201,7 @@ it('loads and saves workspace and task defaults and keeps edits when saving fail
   expect(screen.getByLabelText('Description preview')).toHaveValue('show');
   await user.selectOptions(screen.getByLabelText('List density'), 'compact');
   await user.selectOptions(screen.getByLabelText('Description preview'), 'hide');
-  const workspace = screen.getByLabelText('Default workspace view');
+  const workspace = screen.getByLabelText('Preferred workspace');
   expect(workspace).toHaveValue('');
   await user.selectOptions(workspace, 'work');
   await user.selectOptions(screen.getByLabelText('Default task view'), 'upcoming');
@@ -236,7 +236,7 @@ it('loads and saves workspace and task defaults and keeps edits when saving fail
   expect(retry).toEqual(initial);
   expect(onPreferencesSaved).toHaveBeenCalledWith({
     ...defaultPreferences,
-    default_workspace_id: 'work',
+    preferred_workspace_id: 'work',
     default_view: 'upcoming',
     default_sort: 'due',
     default_priority: 'high',

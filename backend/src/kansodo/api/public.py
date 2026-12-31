@@ -153,7 +153,7 @@ def install(app: FastAPI, health):
         "read",
         "Tasks",
         "List tasks",
-        "Returns one page in the selected workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. Named views override `status`. Open tasks include active and paused tasks. Counts cover the workspace before search and filters.",
+        "Returns one page in the selected workspace. Omit `workspace_id` to use the primary workspace or, if excluded, the oldest accessible workspace. Named views override `status`. Open tasks include active and paused tasks. Counts cover the workspace before search and filters.",
         schemas.TaskPage,
     )
     add(
@@ -165,7 +165,7 @@ def install(app: FastAPI, health):
         "Tasks",
         "Create a task",
         "Only `title` is required. Replace the example `workspace_id` with an ID from `GET /workspaces`. "
-        "If you omit `workspace_id`, the task goes to Personal or, if your token excludes Personal, "
+        "If you omit `workspace_id`, the task goes to the primary workspace or, if your token excludes it, "
         "the oldest accessible workspace.\n\n"
         "Omit `priority` to use the account's default priority. "
         "Provide `due_date` when setting `due_time`, `recurrence` or an [email reminder](#section/Guides/Email-reminders). Omitting `reminder` uses the account default. The limit is 10,000 tasks across all workspaces, including completed tasks.",
@@ -276,7 +276,7 @@ def install(app: FastAPI, health):
         "read",
         "Workspaces",
         "List workspaces",
-        "Returns accessible workspaces with open task counts, including paused tasks. Personal appears first when included.",
+        "Returns accessible workspaces with open task counts, including paused tasks. The primary workspace appears first when included. Identify it by `is_primary` even after a rename.",
         list[schemas.WorkspaceRead],
     )
     add(
@@ -287,7 +287,7 @@ def install(app: FastAPI, health):
         "full",
         "Workspaces",
         "Create a workspace",
-        "Provide a unique name. Each account supports ten workspaces including Personal.",
+        "Provide a unique name. Each account supports ten workspaces including the primary workspace.",
         schemas.WorkspaceRead,
         201,
     )
@@ -310,7 +310,7 @@ def install(app: FastAPI, health):
         "full",
         "Workspaces",
         "Delete a workspace",
-        "Moves every task to the workspace specified by `destination_workspace_id` or to Personal if omitted. You cannot remove the default workspace.",
+        "Moves every task to the workspace specified by `destination_workspace_id` or to the primary workspace if omitted. You cannot delete the primary workspace.",
         status=204,
     )
     add(

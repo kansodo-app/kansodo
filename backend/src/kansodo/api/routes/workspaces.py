@@ -34,8 +34,8 @@ def list_workspaces(session: SessionDep, user: UserDep):
     open_count = open_task_count(user, Workspace.id).correlate(Workspace).scalar_subquery()
     statement = visible_workspaces(user).add_columns(open_count)
     rows = session.execute(statement).all()
-    if user.workspace_ids is None and not any(workspace.is_default for workspace, _ in rows):
-        # Only a first visit needs the locked default-workspace creation path.
+    if user.workspace_ids is None and not any(workspace.is_primary for workspace, _ in rows):
+        # Only a first visit needs the lock to create the primary workspace.
         find_workspace(session, user)
         rows = session.execute(statement).all()
     session.commit()
@@ -82,8 +82,8 @@ def delete_workspace(
 ):
     lock_account(session, user)
     workspace = find_workspace(session, user, workspace_id)
-    if workspace.is_default:
-        raise HTTPException(409, "You can't delete your personal workspace.")
+    if workspace.is_primary:
+        raise HTTPException(409, "You can't delete your primary workspace.")
     destination = find_workspace(session, user, destination_workspace_id)
     if destination.id == workspace.id:
         raise HTTPException(422, "Choose a different workspace for these tasks.")
@@ -96,9 +96,9 @@ def delete_workspace(
         update(AccountPreferences)
         .where(
             AccountPreferences.owner_id == user.id,
-            AccountPreferences.default_workspace_id == workspace.id,
+            AccountPreferences.preferred_workspace_id == workspace.id,
         )
-        .values(default_workspace_id=destination.id)
+        .values(preferred_workspace_id=destination.id)
     )
     # An occurrence can temporarily live outside its series workspace.
     for task in tasks_with_overrides(session, user.id):

@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import text
 
 
-def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers, create_workspace):
+def test_workspace_edit_preserves_tasks_counts_and_preference(client, headers, create_workspace):
     workspace = create_workspace("Work")
     task = client.post(
         "/api/tasks",
@@ -13,7 +13,9 @@ def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers
         json={"title": "Keep this task", "workspace_id": workspace["id"]},
     ).json()
     client.patch(
-        "/api/account/preferences", headers=headers, json={"default_workspace_id": workspace["id"]}
+        "/api/account/preferences",
+        headers=headers,
+        json={"preferred_workspace_id": workspace["id"]},
     ).raise_for_status()
     response = client.patch(
         f"/api/workspaces/{workspace['id']}",
@@ -32,7 +34,7 @@ def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers
     assert saved in client.get("/api/workspaces", headers=headers).json()
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
     assert (
-        client.get("/api/account/preferences", headers=headers).json()["default_workspace_id"]
+        client.get("/api/account/preferences", headers=headers).json()["preferred_workspace_id"]
         == workspace["id"]
     )
     # Keeping the current name, including a case-only change, is valid.
@@ -42,16 +44,16 @@ def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers
         ).status_code
         == 200
     )
-    personal = next(
-        item for item in client.get("/api/workspaces", headers=headers).json() if item["is_default"]
+    primary = next(
+        item for item in client.get("/api/workspaces", headers=headers).json() if item["is_primary"]
     )
     changed = client.patch(
-        f"/api/workspaces/{personal['id']}",
+        f"/api/workspaces/{primary['id']}",
         headers=headers,
         json={"name": "Home", "color": "mint", "icon": "nature"},
     )
     assert changed.status_code == 200
-    assert changed.json()["is_default"] is True
+    assert changed.json()["is_primary"] is True
 
 
 def test_workspace_edit_validates_fields_and_duplicate_names(client, headers, create_workspace):
@@ -67,7 +69,7 @@ def test_workspace_edit_validates_fields_and_duplicate_names(client, headers, cr
         {"color": "unknown"},
         {"icon": "unknown"},
         {"owner_id": "bob"},
-        {"is_default": True},
+        {"is_primary": True},
         {"id": str(uuid4())},
     ]:
         assert client.patch(path, headers=headers, json=payload).status_code == 422
@@ -75,14 +77,14 @@ def test_workspace_edit_validates_fields_and_duplicate_names(client, headers, cr
 
 
 @pytest.mark.parametrize("explicit_destination", [False, True])
-def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
+def test_workspace_delete_moves_all_tasks_and_updates_preference_atomically(
     client, headers, create_workspace, token, explicit_destination
 ):
     source = create_workspace("Source")
-    personal = next(
-        item for item in client.get("/api/workspaces", headers=headers).json() if item["is_default"]
+    primary = next(
+        item for item in client.get("/api/workspaces", headers=headers).json() if item["is_primary"]
     )
-    target = create_workspace("Destination") if explicit_destination else personal
+    target = create_workspace("Destination") if explicit_destination else primary
     existing = client.post(
         "/api/tasks", headers=headers, json={"title": "Already here", "workspace_id": target["id"]}
     ).json()
@@ -107,7 +109,7 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
     other = {"Authorization": f"Bearer {token('bob')}"}
     foreign = client.post("/api/tasks", headers=other, json={"title": "Other user's task"}).json()
     client.patch(
-        "/api/account/preferences", headers=headers, json={"default_workspace_id": source["id"]}
+        "/api/account/preferences", headers=headers, json={"preferred_workspace_id": source["id"]}
     ).raise_for_status()
     params = {"destination_workspace_id": target["id"]} if explicit_destination else {}
     response = client.delete(f"/api/workspaces/{source['id']}", headers=headers, params=params)
@@ -129,7 +131,7 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
     assert client.get(f"/api/tasks/{existing['id']}", headers=headers).json() == existing
     assert client.get(f"/api/tasks/{foreign['id']}", headers=other).json() == foreign
     assert (
-        client.get("/api/account/preferences", headers=headers).json()["default_workspace_id"]
+        client.get("/api/account/preferences", headers=headers).json()["preferred_workspace_id"]
         == target["id"]
     )
     assert (
@@ -146,9 +148,9 @@ def test_blocked_workspace_deletion_rolls_back_task_moves_and_preferences(
         "/api/tasks", headers=headers, json={"title": "Keep me", "workspace_id": source["id"]}
     ).json()
     preferences = client.patch(
-        "/api/account/preferences", headers=headers, json={"default_workspace_id": source["id"]}
+        "/api/account/preferences", headers=headers, json={"preferred_workspace_id": source["id"]}
     ).json()
-    assert preferences["default_workspace_id"] == source["id"]
+    assert preferences["preferred_workspace_id"] == source["id"]
     path = f"/api/workspaces/{source['id']}"
     with app.state.session_factory() as blocker:
         # Allow the bulk moves, but prevent the final DELETE from committing.
@@ -162,12 +164,12 @@ def test_blocked_workspace_deletion_rolls_back_task_moves_and_preferences(
     assert client.delete(path, headers=headers).status_code == 204
 
 
-def test_workspace_management_enforces_ownership_and_keeps_personal(
+def test_workspace_management_enforces_ownership_and_keeps_primary(
     client, headers, create_workspace, token
 ):
     source = create_workspace("Source")
-    personal = next(
-        item for item in client.get("/api/workspaces", headers=headers).json() if item["is_default"]
+    primary = next(
+        item for item in client.get("/api/workspaces", headers=headers).json() if item["is_primary"]
     )
     other = {"Authorization": f"Bearer {token('bob')}"}
     foreign = create_workspace("Foreign", auth=other)
@@ -206,22 +208,22 @@ def test_workspace_management_enforces_ownership_and_keeps_personal(
         ).status_code
         == 422
     )
-    assert client.delete(f"/api/workspaces/{personal['id']}", headers=headers).status_code == 409
+    assert client.delete(f"/api/workspaces/{primary['id']}", headers=headers).status_code == 409
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
     assert any(
         item["id"] == source["id"] for item in client.get("/api/workspaces", headers=headers).json()
     )
 
 
-def test_workspace_delete_keeps_an_unrelated_default_preference(client, headers, create_workspace):
+def test_workspace_delete_keeps_an_unrelated_preference(client, headers, create_workspace):
     source = create_workspace("Source")
     favorite = create_workspace("Favorite")
     client.patch(
-        "/api/account/preferences", headers=headers, json={"default_workspace_id": favorite["id"]}
+        "/api/account/preferences", headers=headers, json={"preferred_workspace_id": favorite["id"]}
     ).raise_for_status()
     assert client.delete(f"/api/workspaces/{source['id']}", headers=headers).status_code == 204
     assert (
-        client.get("/api/account/preferences", headers=headers).json()["default_workspace_id"]
+        client.get("/api/account/preferences", headers=headers).json()["preferred_workspace_id"]
         == favorite["id"]
     )
 
@@ -243,12 +245,12 @@ def test_workspace_deletion_serializes_with_task_creation(client, headers, creat
     assert created.status_code in {201, 404}
     if created.status_code == 201:
         saved = client.get(f"/api/tasks/{created.json()['id']}", headers=headers).json()
-        personal = next(
+        primary = next(
             item
             for item in client.get("/api/workspaces", headers=headers).json()
-            if item["is_default"]
+            if item["is_primary"]
         )
-        assert saved["workspace_id"] == personal["id"]
+        assert saved["workspace_id"] == primary["id"]
         assert saved["title"] == "Concurrent task"
     else:
         assert client.get("/api/tasks", headers=headers).json()["total"] == 0

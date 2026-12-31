@@ -13,10 +13,10 @@ const personal: Workspace = {
   name: 'Personal',
   color: 'terracotta',
   icon: 'home',
-  is_default: true,
+  is_primary: true,
   open_count: 0,
 };
-const work: Workspace = { ...personal, id: 'work', name: 'Work', is_default: false };
+const work: Workspace = { ...personal, id: 'work', name: 'Work', is_primary: false };
 
 beforeEach(() => {
   vi.resetAllMocks();

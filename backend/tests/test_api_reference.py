@@ -112,6 +112,8 @@ def test_reference_uses_matching_resource_ids(spec):
     assert payload["workspace_id"] == task["workspace_id"] == workspace["id"]
     assert example("/tasks", "post")["workspace_id"] == workspace["id"]
     assert workspace["id"] == example("/workspaces")[1]["id"]
+    assert [item["is_primary"] for item in example("/workspaces")] == [True, False]
+    assert "is_primary" in spec["components"]["schemas"]["WorkspaceRead"]["required"]
     assert task["tag_ids"] == recurring["tag_ids"] == [tag["id"]]
     assert len({item["id"] for item in (task, recurring, tag, workspace)}) == 4
 
