@@ -93,9 +93,11 @@ export function workload(
   now = Date.now(),
 ) {
   const open = tasks.filter((t) => !t.completed);
+  const active = open.filter((t) => !t.paused);
+  const paused = open.filter((t) => t.paused);
   const pastDue = (task: Snapshot) =>
     task.due_at ? Date.parse(task.due_at) <= now : !!task.due_date && task.due_date < today;
-  const overdue = open.filter(pastDue);
+  const overdue = active.filter(pastDue);
   const daysLate = (task: Snapshot) =>
     task.due_at
       ? (now - Date.parse(task.due_at)) / millisecondsPerDay
@@ -104,14 +106,14 @@ export function workload(
   const next = addDays(weekStart(today, first), 7);
   const after = addDays(next, 7);
   const between = (start: string, end: string) =>
-    open.filter((t) => t.due_date && t.due_date >= start && t.due_date < end);
+    active.filter((t) => t.due_date && t.due_date >= start && t.due_date < end);
   const deadlines: Group[] = [
     { label: 'Overdue', tasks: overdue },
     { label: 'Due today', tasks: between(today, tomorrow).filter((task) => !pastDue(task)) },
     { label: 'Rest of this week', tasks: between(tomorrow, next) },
     { label: 'Next week', tasks: between(next, after) },
-    { label: 'Later', tasks: open.filter((t) => t.due_date && t.due_date >= after) },
-    { label: 'No due date', tasks: open.filter((t) => !t.due_date) },
+    { label: 'Later', tasks: active.filter((t) => t.due_date && t.due_date >= after) },
+    { label: 'No due date', tasks: active.filter((t) => !t.due_date) },
   ];
   // Local ISO dates sort chronologically. Compute each boundary once per report.
   const cutoffs = [today, addDays(today, -7), addDays(today, -30), addDays(today, -90)];
@@ -128,13 +130,15 @@ export function workload(
       label,
       tasks: items.filter((task) => task.priority === label),
     }));
-  const scheduled = [...open, ...forecast];
+  const scheduled = [...active, ...forecast];
   const schedule = Array.from({ length: 7 }, (_, i) => {
     const day = addDays(today, i);
     return { label: day, tasks: scheduled.filter((task) => task.due_date === day) };
   });
   return {
     open,
+    active,
+    paused,
     overdue,
     deadlines,
     ages,

@@ -27,7 +27,7 @@ def test_workspace_edit_preserves_tasks_counts_and_saved_default(client, headers
         "name": "Projects",
         "color": "ocean",
         "icon": "goals",
-        "active_count": 1,
+        "open_count": 1,
     }
     assert saved in client.get("/api/workspaces", headers=headers).json()
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
@@ -115,7 +115,7 @@ def test_workspace_delete_moves_all_tasks_and_updates_default_atomically(
     assert response.content == b""
     remaining = client.get("/api/workspaces", headers=headers).json()
     assert source["id"] not in {item["id"] for item in remaining}
-    assert next(item for item in remaining if item["id"] == target["id"])["active_count"] == 2
+    assert next(item for item in remaining if item["id"] == target["id"])["open_count"] == 2
     for original in moved:
         saved = client.get(f"/api/tasks/{original['id']}", headers=headers).json()
         assert saved["workspace_id"] == target["id"]
@@ -158,7 +158,7 @@ def test_blocked_workspace_deletion_rolls_back_task_moves_and_preferences(
         assert client.delete(path, headers=headers).status_code == 503
     assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
     assert client.get("/api/account/preferences", headers=headers).json() == preferences
-    assert {**source, "active_count": 1} in client.get("/api/workspaces", headers=headers).json()
+    assert {**source, "open_count": 1} in client.get("/api/workspaces", headers=headers).json()
     assert client.delete(path, headers=headers).status_code == 204
 
 

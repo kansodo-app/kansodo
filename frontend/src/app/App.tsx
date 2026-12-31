@@ -200,7 +200,7 @@ export default function App() {
         .filter((item) => item.id !== source.id)
         .map((item) =>
           item.id === destinationId
-            ? { ...item, active_count: item.active_count + source.active_count }
+            ? { ...item, open_count: item.open_count + source.open_count }
             : item,
         ),
     );

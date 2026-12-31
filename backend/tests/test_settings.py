@@ -292,7 +292,7 @@ def test_export_contains_all_own_tasks_and_workspaces_only(
     }
     exported_workspace = next(item for item in data["workspaces"] if item["id"] == workspace["id"])
     assert exported_workspace == {
-        key: value for key, value in workspace.items() if key != "active_count"
+        key: value for key, value in workspace.items() if key != "open_count"
     }
     assert all("owner_id" not in item for item in data["tasks"] + data["workspaces"])
 

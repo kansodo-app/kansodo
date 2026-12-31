@@ -225,7 +225,14 @@ def test_local_day_report_matches_details(client, headers, app, zone, day, start
     assert data["days"] == [
         dict(day=day, created=1, completed=4, dated=4, on_time=4, seconds=(hours + 8) * 3600 - 1)
     ]
-    assert set(data["tasks"][0]) == {"workspace_id", "priority", "due_date", "completed", "created"}
+    assert set(data["tasks"][0]) == {
+        "workspace_id",
+        "priority",
+        "due_date",
+        "completed",
+        "paused",
+        "created",
+    }
     assert "Private" not in response.text and task["id"] not in response.text
     details = client.get(
         "/api/task-history", headers=headers, params={**params, "kind": "completed"}
@@ -300,7 +307,7 @@ def test_deleted_open_task_history_is_private_and_excluded_from_current_statuses
     assert history["total"] == 2
     assert [row["kind"] for row in history["items"]] == ["deleted", "created"]
     assert all(row["id"] is None and row["title"] is None for row in history["items"])
-    for status in ("active", "completed"):
+    for status in ("open", "active", "paused", "completed"):
         params = {**window, "status": status}
         assert client.get("/api/task-history", headers=headers, params=params).json() == {
             "total": 0,

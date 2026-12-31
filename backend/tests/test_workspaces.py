@@ -18,7 +18,7 @@ def test_default_workspace_is_persistent_private_and_created_once(client, header
     assert mine[0]["name"] == "Personal"
     assert mine[0]["is_default"] is True
     assert mine[0]["icon"] == "home"
-    assert mine[0]["active_count"] == 0
+    assert mine[0]["open_count"] == 0
     assert "owner_id" not in mine[0]
     assert responses[0].headers["cache-control"] == "no-store"
     other = client.get(
@@ -88,7 +88,9 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
     assert page["items"] == [task]
     assert page["counts"] == {
         "all": 1,
+        "open": 1,
         "active": 1,
+        "paused": 0,
         "completed": 0,
         "due_today": 1,
         "upcoming": 0,
@@ -130,7 +132,7 @@ def test_tasks_counts_filters_and_mutations_are_workspace_scoped(
         client.get("/api/tasks", headers=headers, params={"view": "completed"}).json()["total"] == 0
     )
     counts = {
-        item["id"]: item["active_count"]
+        item["id"]: item["open_count"]
         for item in client.get("/api/workspaces", headers=headers).json()
     }
     assert counts == {personal["workspace_id"]: 1, work["id"]: 0}
@@ -182,7 +184,7 @@ def test_editing_a_task_can_move_it_between_owned_workspaces(client, headers, cr
         "items"
     ] == [moved]
     counts = {
-        item["id"]: item["active_count"]
+        item["id"]: item["open_count"]
         for item in client.get("/api/workspaces", headers=headers).json()
     }
     assert counts == {source: 0, work["id"]: 1}

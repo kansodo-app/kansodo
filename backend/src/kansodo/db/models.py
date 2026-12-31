@@ -97,7 +97,7 @@ class Task(Base):
         ),
         CheckConstraint("priority IN ('low', 'medium', 'high')", name="ck_tasks_priority"),
         Index(
-            "uq_tasks_active_series",
+            "uq_tasks_open_series",
             "series_id",
             unique=True,
             postgresql_where=text("NOT completed"),

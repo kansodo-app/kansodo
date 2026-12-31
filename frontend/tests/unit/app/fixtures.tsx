@@ -36,7 +36,7 @@ export const personalWorkspace: Workspace = {
   color: 'terracotta',
   icon: 'home',
   is_default: true,
-  active_count: 1,
+  open_count: 1,
 };
 export const workWorkspace: Workspace = {
   id: 'work',
@@ -44,7 +44,7 @@ export const workWorkspace: Workspace = {
   color: 'sage',
   icon: 'briefcase',
   is_default: false,
-  active_count: 1,
+  open_count: 1,
 };
 
 export const task: Task = {
@@ -76,13 +76,14 @@ export function taskPage(tasks: Task[], options: TaskListOptions = {}): TaskPage
   const today = options.today || '2026-11-01';
   const items = selectTasks(tasks, {
     view: 'all',
-    filter: 'all',
+    status: 'all',
     priority: [],
     query: '',
     ...options,
     today,
   });
-  const active = tasks.filter((task) => !task.completed);
+  const open = tasks.filter((task) => !task.completed);
+  const active = open.filter((task) => !task.paused);
   const page = options.page || 1;
   const pageSize = options.page_size || 25;
   return {
@@ -92,8 +93,10 @@ export function taskPage(tasks: Task[], options: TaskListOptions = {}): TaskPage
     page_size: pageSize,
     counts: {
       all: tasks.length,
+      open: open.length,
       active: active.length,
-      completed: tasks.length - active.length,
+      paused: open.length - active.length,
+      completed: tasks.length - open.length,
       upcoming: active.filter((task) => task.due_date && task.due_date > today).length,
       overdue: active.filter((task) => task.due_date && task.due_date < today).length,
       due_today: active.filter((task) => task.due_date === today).length,

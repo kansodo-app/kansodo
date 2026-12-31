@@ -84,7 +84,7 @@ export default function WorkspaceEditor({
               <strong>{name.trim() || 'Your workspace'}</strong>
               <p>
                 {workspace
-                  ? `${workspace.active_count} active ${workspace.active_count === 1 ? 'task' : 'tasks'}`
+                  ? `${workspace.open_count} open ${workspace.open_count === 1 ? 'task' : 'tasks'}`
                   : 'No tasks yet'}
               </p>
             </div>

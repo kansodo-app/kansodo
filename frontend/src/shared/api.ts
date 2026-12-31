@@ -216,7 +216,16 @@ async function requestProfile(path: string, init: RequestInit) {
 }
 
 function validSummary(data: TaskSummary) {
-  const keys = ['all', 'active', 'completed', 'due_today', 'upcoming', 'overdue'] as const;
+  const keys = [
+    'all',
+    'open',
+    'active',
+    'paused',
+    'completed',
+    'due_today',
+    'upcoming',
+    'overdue',
+  ] as const;
   return (
     keys.every((key) => Number.isInteger(data.counts?.[key])) &&
     (data.refresh_after == null || (Number.isFinite(data.refresh_after) && data.refresh_after > 0))

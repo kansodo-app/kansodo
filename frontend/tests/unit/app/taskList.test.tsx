@@ -227,14 +227,14 @@ it('ignores a page response that arrives after the view changes', async () => {
   expect(screen.getByRole('button', { name: done.title })).toBeInTheDocument();
 });
 
-it('shows active tasks by default, searches descriptions, and filters by priority', async () => {
+it('shows open tasks by default, searches descriptions, and filters by priority', async () => {
   const user = userEvent.setup();
   await renderTaskList();
   expect(screen.queryByLabelText('Task status')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'All tasks' })).not.toBeInTheDocument();
   expect(api.list).toHaveBeenLastCalledWith(
     expect.any(AbortSignal),
-    expect.objectContaining({ view: 'all', filter: 'active' }),
+    expect.objectContaining({ view: 'all', status: 'open' }),
   );
   expect(screen.getByRole('button', { name: /^My tasks/ })).toHaveTextContent('1');
   expect(screen.queryByRole('button', { name: done.title })).not.toBeInTheDocument();
@@ -244,7 +244,7 @@ it('shows active tasks by default, searches descriptions, and filters by priorit
   await waitFor(() =>
     expect(api.list).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
-      expect.objectContaining({ query: 'little reading', filter: 'active' }),
+      expect.objectContaining({ query: 'little reading', status: 'open' }),
     ),
   );
   expect(screen.getByRole('button', { name: task.title })).toBeInTheDocument();
@@ -329,3 +329,17 @@ it.each(['Retry', 'Upcoming'])(
     expect(api.create).not.toHaveBeenCalled();
   },
 );
+
+it('counts paused tasks in My tasks but excludes them from Today', async () => {
+  freezeDate('2026-11-01T12:00:00Z');
+  serveTasks([
+    { ...task, due_date: '2026-11-01' },
+    { ...task, id: 'paused', title: 'Daily walk', paused: true, due_date: '2026-11-01' },
+    done,
+  ]);
+  await renderLoadedApp();
+  expect(screen.getByRole('button', { name: 'My tasks 2' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Today 1' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Manage paused task Daily walk' })).toBeVisible();
+  expect(screen.getByText('Open tasks').parentElement).toHaveTextContent('Open tasks2');
+});

@@ -35,16 +35,25 @@ def deadline(model, zone: str):
     return func.timezone(zone, model.due_date + model.due_time)
 
 
-def view_conditions(today: date, zone: str, now: datetime):
-    active = Task.completed.is_(False)
-    running = active & Task.paused.is_(False)
+def status_conditions():
+    incomplete = Task.completed.is_(False)
     return {
-        "active": active,
+        "open": incomplete,
+        "active": incomplete & Task.paused.is_(False),
+        "paused": incomplete & Task.paused.is_(True),
         "completed": Task.completed.is_(True),
-        "upcoming": running & (Task.due_date > today),
-        "overdue": running
+    }
+
+
+def view_conditions(today: date, zone: str, now: datetime):
+    statuses = status_conditions()
+    active = statuses["active"]
+    return {
+        **statuses,
+        "upcoming": active & (Task.due_date > today),
+        "overdue": active
         & ((Task.due_date < today) | ((Task.due_date == today) & (deadline(Task, zone) <= now))),
-        "due_today": running & (Task.due_date == today),
+        "due_today": active & (Task.due_date == today),
     }
 
 
@@ -127,10 +136,10 @@ def select_tasks(
         statement = statement.where(Task.recurrence["frequency"].as_string() == options.frequency)
     statement = search_tasks(statement, options.query)
     if options.series_status:
-        statement = statement.where(Task.completed.is_(False))
         if options.series_status in ("active", "paused"):
-            statement = statement.where(Task.paused.is_(options.series_status == "paused"))
+            statement = statement.where(conditions[options.series_status])
         else:
+            statement = statement.where(conditions["open"])
             cutoff = _ahead(today, 7) if options.series_status == "ending" else None
             statement = _ending_series(session, statement, today, cutoff)
     if options.sort == "due":

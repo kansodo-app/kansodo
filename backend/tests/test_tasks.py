@@ -124,7 +124,9 @@ def test_pagination_is_bounded_stable_and_owner_scoped(client, seed_tasks, heade
     assert pages[0] == client.get("/api/tasks", headers=headers).json()
     assert pages[0]["counts"] == {
         "all": 61,
+        "open": 61,
         "active": 61,
+        "paused": 0,
         "completed": 0,
         "upcoming": 0,
         "overdue": 0,
@@ -144,6 +146,8 @@ def test_pagination_is_bounded_stable_and_owner_scoped(client, seed_tasks, heade
         "page_size=101",
         "page_size=1000000",
         "view=bogus",
+        "status=bogus",
+        "filter=active",
         "sort=bogus",
         "query=" + "x" * 201,
     ]:
@@ -171,13 +175,15 @@ def test_views_filters_search_and_sort_apply_before_pagination(client, seed_task
         assert len(result["items"]) == min(25, total - 25)
         assert result["counts"] == {
             "all": 63,
+            "open": 33,
             "active": 33,
+            "paused": 0,
             "completed": 30,
             "upcoming": 30,
             "overdue": 1,
             "due_today": 1,
         }
-    result = client.get("/api/tasks?filter=active&priority=high&page=2", headers=headers).json()
+    result = client.get("/api/tasks?status=open&priority=high&page=2", headers=headers).json()
     assert result["total"] == 31
     assert len(result["items"]) == 6
     result = client.get("/api/tasks", params={"query": "100%_MATCH"}, headers=headers).json()
@@ -210,7 +216,7 @@ def test_combined_filters_keep_counts_unfiltered_and_respect_view_precedence(
                 headers=headers,
                 params={
                     "view": view,
-                    "filter": status_filter,
+                    "status": status_filter,
                     "priority": "high",
                     "query": "  TASK  ",
                     "today": "2027-01-01",
@@ -224,7 +230,9 @@ def test_combined_filters_keep_counts_unfiltered_and_respect_view_precedence(
             assert result["items"][0]["completed"] is completed
             assert result["counts"] == {
                 "all": 9,
+                "open": 7,
                 "active": 7,
+                "paused": 0,
                 "completed": 2,
                 "upcoming": 3,
                 "overdue": 4,
@@ -326,9 +334,9 @@ def test_common_views_reuse_counts_and_writes_do_not_read_after_commit(
     assert statements[-1].startswith("update tasks")
 
     for params, total in [
-        ({"filter": "active"}, 0),
-        ({"filter": "completed", "query": "  "}, 1),
-        ({"view": "completed", "filter": "active"}, 1),
+        ({"status": "active"}, 0),
+        ({"status": "completed", "query": "  "}, 1),
+        ({"view": "completed", "status": "active"}, 1),
     ]:
         with capture_sql() as statements:
             page = client.get("/api/tasks", headers=headers, params=params).json()

@@ -398,3 +398,21 @@ def test_guide_task_queries(client, headers, spec):
     for query in queries:
         response = client.get(f"{TASKS}?{query}", headers=read_only)
         assert response.status_code == 200, response.text
+
+
+def test_status_contract_is_consistent(spec):
+    for path in ("/tasks", "/analytics", "/task-history"):
+        params = {p["name"]: p for p in spec["paths"][path]["get"]["parameters"]}
+        assert "filter" not in params
+        assert params["status"]["schema"]["enum"] == [
+            "all",
+            "open",
+            "active",
+            "paused",
+            "completed",
+        ]
+        assert params["status"]["schema"]["default"] == "all"
+        assert "paused" in params["status"]["description"]
+    schemas = spec["components"]["schemas"]
+    assert {"open", "active", "paused"} <= schemas["TaskCounts"]["properties"].keys()
+    assert "open_count" in schemas["WorkspaceRead"]["properties"]

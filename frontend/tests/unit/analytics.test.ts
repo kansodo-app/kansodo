@@ -31,6 +31,7 @@ const sample: Snapshot = {
   workspace_id: 'a',
   priority: 'high',
   created: '2026-02-01',
+  paused: false,
   completed: false,
   due_date: null,
 };
@@ -129,6 +130,22 @@ describe('analytics', () => {
       completed: 1,
     });
   });
+  it('includes paused tasks in open counts and age but excludes them from deadlines and forecasts', () => {
+    const active = { ...sample, due_date: week.end };
+    const paused = { ...active, paused: true };
+    const latePaused = { ...paused, due_date: week.start };
+    const completed = { ...active, completed: true };
+    const load = workload([active, paused, latePaused, completed], week.end, 'monday', []);
+    expect(load.open).toEqual([active, paused, latePaused]);
+    expect(load.active).toEqual([active]);
+    expect(load.paused).toEqual([paused, latePaused]);
+    expect(load.completed).toEqual([completed]);
+    expect(load.overdue).toEqual([]);
+    expect(load.ages.flatMap((group) => group.tasks)).toHaveLength(3);
+    expect(load.schedule.flatMap((group) => group.tasks)).toEqual([active]);
+    expect(load.deadlines.flatMap((group) => group.tasks)).toEqual([active]);
+  });
+
   it('groups task ages at local date boundaries and excludes future dates', () => {
     const today = '2024-03-01';
     const tasks = [-1, 0, 6, 7, 29, 30, 89, 90, 365].map((age) => ({

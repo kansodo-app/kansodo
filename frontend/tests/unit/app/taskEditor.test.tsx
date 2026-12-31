@@ -101,7 +101,7 @@ it.each(['create', 'edit', 'edit-completed'] as const)(
     const user = userEvent.setup();
     vi.mocked(api.workspaces).mockResolvedValue([
       personalWorkspace,
-      { ...workWorkspace, active_count: 0 },
+      { ...workWorkspace, open_count: 0 },
     ]);
     const source = { ...task, completed: mode === 'edit-completed' };
     const saved =

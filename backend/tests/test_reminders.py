@@ -139,7 +139,7 @@ def test_series_override_skip_undo_completion_and_export(app, client, headers):
     assert [j.scheduled_at for j in pending(app)] == [WHEN.replace(day=13, hour=9, minute=0)]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
     assert [j.scheduled_at for j in pending(app)] == [WHEN + timedelta(days=1)]
-    [item] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
+    [item] = client.get("/api/tasks?status=open", headers=headers).json()["items"]
     assert item["reminder"] == 15 and datetime.fromisoformat(
         item["reminder_at"]
     ) == WHEN + timedelta(days=1)

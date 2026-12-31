@@ -5,7 +5,7 @@ import { CalendarClock, CircleCheck, ListPlus, RotateCcw, Target } from 'lucide-
 import { api } from '../../shared/api';
 import { loadErrorMessage } from '../../shared/errors';
 import { prioritiesDescending, priorityLabels } from '../../shared/contracts';
-import type { Preferences, Report, Workspace } from '../../shared/contracts';
+import type { Preferences, Report, TaskStatusFilter, Workspace } from '../../shared/contracts';
 import { addDays, formatDate } from '../../shared/dates';
 import {
   chartInterval,
@@ -115,7 +115,7 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
   const [priority, setPriority] = useState('all');
   const [selection, setSelection] = useState<{ day: string; hour?: number }>();
   const [taskType, setTaskType] = useState('all');
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState<TaskStatusFilter>('all');
   const legend = useChartLegend();
   const selected = workspaces.find((w) => w.id === workspace);
   const filtered = taskType !== 'all' || !!selected || priority !== 'all' || status !== 'all';
@@ -200,9 +200,14 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
         </label>
         <label>
           Status
-          <FieldSelect value={status} onChange={(e) => setStatus(e.target.value)}>
+          <FieldSelect
+            value={status}
+            onChange={(e) => setStatus(e.target.value as TaskStatusFilter)}
+          >
             <option value="all">All statuses</option>
+            <option value="open">Open</option>
             <option value="active">Active</option>
+            <option value="paused">Paused</option>
             <option value="completed">Completed</option>
           </FieldSelect>
         </label>
@@ -409,7 +414,7 @@ function Dashboard({
     {
       label: 'Overdue',
       info:
-        'Open tasks past their due date or time, regardless of date range.' +
+        'Active tasks past their due date or time, regardless of date range.' +
         (load.overdue.length ? ` ${load.lateDays.toFixed(1)} days late on average.` : ''),
       value: load.overdue.length,
       icon: CalendarClock,
@@ -613,7 +618,7 @@ function Dashboard({
       <div className="report-grid">
         {completedOnly ? (
           <div className="report-card report-empty">
-            Workload is available for active tasks only.
+            Choose a status that includes open tasks to see workload.
           </div>
         ) : !tasks.length && !projected.length ? (
           <div className="report-card report-empty">{suggestion}</div>
@@ -622,7 +627,7 @@ function Dashboard({
             <section className="report-card">
               <ReportTitle
                 title="Next seven days"
-                info="Open tasks and projected repeats through the next six days. Estimates assume completion on the due date or today if overdue."
+                info="Active tasks and projected repeats through the next six days. Estimates assume completion on the due date or today if overdue."
               />
               {load.schedule.some((group) => group.tasks.length) ? (
                 <>
@@ -635,15 +640,15 @@ function Dashboard({
                   )}
                 </>
               ) : (
-                <p className="report-empty">No open tasks due in the next seven days.</p>
+                <p className="report-empty">No active tasks due in the next seven days.</p>
               )}
             </section>
             <section className="report-card">
               <ReportTitle
                 title="Deadlines"
-                info="Open tasks by due date, using your preferred start of the week."
+                info="Active tasks by due date, using your preferred start of the week."
               />
-              {load.open.length ? (
+              {load.active.length ? (
                 <>
                   <Bars groups={load.deadlines} />
                   <p className="deadline-summary">
@@ -651,18 +656,19 @@ function Dashboard({
                   </p>
                 </>
               ) : (
-                <p className="report-empty">No open tasks with deadlines to review.</p>
+                <p className="report-empty">No active tasks with deadlines to review.</p>
               )}
             </section>
             <section className="report-card">
               <ReportTitle
                 title="Workspaces"
-                info="Current tasks by workspace, based on your filters."
+                info="Current tasks by workspace, based on your filters. Open includes both active and paused tasks."
               />
               <Bars groups={load.byWorkspace} />
               <div className="status-split">
                 <span>
-                  <b>{load.open.length}</b> Active
+                  <b>{load.open.length}</b> Open ({load.active.length} active, {load.paused.length}{' '}
+                  paused)
                 </span>
                 <span>
                   <b>{load.completed.length}</b> Completed
@@ -670,7 +676,7 @@ function Dashboard({
               </div>
               <ReportTitle
                 title="Overdue by priority"
-                info="Open tasks past their due date or time, grouped by priority."
+                info="Active tasks past their due date or time, grouped by priority."
               />
               {load.overdue.length ? (
                 <Bars groups={load.latePriorities} priorityLabels />

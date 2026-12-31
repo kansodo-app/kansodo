@@ -53,7 +53,8 @@ it('preserves repeated filters, search, pagination and sort in task requests', a
     workspace_id: 'work',
     page: 2,
     page_size: 25,
-    view: 'upcoming',
+    view: 'all',
+    status: 'open',
     query: 'tea & descriptions',
     sort: 'due',
     tag_ids: ['home', 'work'],
@@ -71,7 +72,8 @@ it('preserves repeated filters, search, pagination and sort in task requests', a
     workspace_id: 'work',
     page: '2',
     page_size: '25',
-    view: 'upcoming',
+    view: 'all',
+    status: 'open',
     query: 'tea & descriptions',
     sort: 'due',
   });
@@ -459,7 +461,7 @@ it.each([
       name: 'Home',
       color: 'sage',
       icon: 'home',
-      active_count: 1,
+      open_count: 1,
       task_count: 1,
     };
     fetch

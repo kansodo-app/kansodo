@@ -1,5 +1,7 @@
 from datetime import date
 
+from api_helpers import create_token
+
 
 def test_priority_date_search_and_pagination_share_one_filtered_total(client, headers, seed_tasks):
     seed_tasks(25, priority="high", due_date=date(2099, 1, 1))
@@ -20,7 +22,7 @@ def test_priority_date_search_and_pagination_share_one_filtered_total(client, he
         result = client.get(
             "/api/tasks",
             headers=headers,
-            params={"filter": "active", "today": "2099-01-01", **filters},
+            params={"status": "active", "today": "2099-01-01", **filters},
         )
         assert result.status_code == 200
         return result.json()
@@ -117,3 +119,66 @@ def test_date_limited_final_occurrences_match_the_schedule_before_pagination(cli
         "Last monthly",
         "Still weekly",
     }
+
+
+def test_status_across_tasks_counts_analytics_and_history(client, headers, today, seed_tasks):
+    active = seed_tasks(1, due_date=today)[0]
+    completed = seed_tasks(1, completed=True)[0]
+    series = client.post(
+        "/api/tasks",
+        headers=headers,
+        json={"title": "Daily walk", "due_date": str(today), "recurrence": {"frequency": "day"}},
+    ).json()
+    paused = series["id"]
+    path = f"/api/tasks/{paused}"
+    client.post(
+        path + "/pause", headers=headers, json={"scheduled_date": str(today)}
+    ).raise_for_status()
+
+    def get(url, auth=headers, **params):
+        response = client.get(url, headers=auth, params=params)
+        response.raise_for_status()
+        return response.json()
+
+    counts = {
+        "all": 3,
+        "open": 2,
+        "active": 1,
+        "paused": 1,
+        "completed": 1,
+        "due_today": 1,
+        "overdue": 0,
+        "upcoming": 0,
+    }
+    workspace = series["workspace_id"]
+    assert get("/api/tasks/counts", workspace_id=workspace, today=today)["counts"] == counts
+    assert [row["id"] for row in get("/api/tasks", view="today", status="paused")["items"]] == [
+        active
+    ]
+    assert get("/api/tasks", status="active", series_status="paused")["total"] == 0
+    assert get("/api/tasks", status="open", series_status="paused")["total"] == 1
+    pat, _ = create_token(client, headers)
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        assert get(prefix + "/workspaces", auth)[0]["open_count"] == 2
+        for status, ids in {
+            "all": {active, paused, completed},
+            "open": {active, paused},
+            "active": {active},
+            "paused": {paused},
+            "completed": {completed},
+        }.items():
+            page = get(prefix + "/tasks", auth, status=status)
+            assert page["counts"] == counts
+            assert page["total"] == len(ids)
+            assert {item["id"] for item in page["items"]} == ids
+            report = get(prefix + "/analytics", auth, status=status)
+            assert {item["id"] for item in report["tasks"]} == ids
+            assert not report["recurring"]["forecast"]
+            history = get(prefix + "/task-history", auth, status=status, start=today, end=today)
+            assert {item["id"] for item in history["items"]} == ids
+
+    client.post(path + "/resume", headers=headers).raise_for_status()
+    assert get("/api/tasks")["counts"] == {**counts, "active": 2, "paused": 0, "due_today": 2}
+    assert get("/api/workspaces")[0]["open_count"] == 2
+    assert get("/api/analytics", status="active")["recurring"]["forecast"]
+    assert get("/api/task-history", status="paused", start=today, end=today)["total"] == 0

@@ -14,9 +14,9 @@ from kansodo.api.dependencies import (
 )
 from kansodo.api.recurring_activity import reconcile_misses
 from kansodo.db.models import Task, TaskActivity
-from kansodo.db.task_queries import deadline, task_page
+from kansodo.db.task_queries import deadline, status_conditions, task_page
 from kansodo.recurrence import following_dates
-from kansodo.schemas import HistoryEventKind, PriorityFilter, Recurrence, TaskFilter
+from kansodo.schemas import HistoryEventKind, PriorityFilter, Recurrence, TaskStatusFilter
 
 HISTORY_PAGE_SIZE = 25
 SERIES_EVENTS = (
@@ -38,7 +38,7 @@ def scope(
     user: UserDep,
     workspace_id: UUID | None = None,
     priority: PriorityFilter = "all",
-    status: TaskFilter = "all",
+    status: TaskStatusFilter = "all",
     task_type: Literal["all", "one_time", "recurring"] = "all",
     series_id: UUID | None = None,
 ):
@@ -55,7 +55,7 @@ def scope(
         current.append(Task.series_id == series_id)
         events.append(TaskActivity.series_id == series_id)
     if status != "all":
-        condition = Task.completed == (status == "completed")
+        condition = status_conditions()[status]
         current.append(condition)
         events.append(condition)
 
@@ -282,13 +282,14 @@ def _task_snapshot(session, current, zone: str, compact: bool):
         Task.workspace_id,
         Task.priority,
         Task.completed,
+        Task.paused,
         Task.due_date,
         deadline(Task, zone).label("due_at"),
         cast(func.timezone(zone, Task.created_at), Date).label("created"),
     )
     if not compact:
         statement = statement.add_columns(Task.id, Task.title, Task.completed_at)
-    statement = statement.where(*current, Task.paused.is_(False)).order_by(Task.created_at, Task.id)
+    statement = statement.where(*current).order_by(Task.created_at, Task.id)
     tasks = []
     for row in session.execute(statement).mappings():
         task = dict(row)

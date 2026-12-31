@@ -80,7 +80,7 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "uq_tasks_active_series",
+        "uq_tasks_open_series",
         "tasks",
         ["series_id"],
         unique=True,

@@ -491,6 +491,8 @@ Each example counts completions in an inclusive date range across workspaces. Ch
 
 For the underlying completion events, request `GET /task-history?kind=completed&start=2030-01-01&end=2030-01-31`. The report's `tasks` collection is a current snapshot. Use `days` for historical totals.
 
+Use `status` on `GET /analytics` and `GET /task-history` to filter by the task's **current** status, even for older events. Only `all` includes events for deleted tasks. For example, `GET /analytics?status=open` includes paused tasks in the snapshot. Check each task's `paused` flag to distinguish it from an active task. Forecasts exclude paused tasks.
+
 The `weekday` filter on `GET /task-history` counts from Sunday (0) to Saturday (6). For Monday, use `weekday=1`. Recurrence rules count from Monday (0) to Sunday (6).
 
 <div class="guide-samples">
@@ -548,14 +550,24 @@ console.log(timezone, total);
 
 <div>
 
-Use `GET /tasks` within one workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. If all selected workspaces have been deleted, select a new workspace in Developer settings. Filters narrow the results together. A named view overrides the status filter.
+Use `GET /tasks` within one workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. If all selected workspaces have been deleted, select a new workspace in Developer settings. Filters narrow the results together. Unknown query keys on `GET /tasks` return HTTP 422. A named view overrides `status`. Today, upcoming and overdue only include active tasks.
+
+The `counts` object covers the whole workspace before filtering or pagination. The `open` count matches the workspace's `open_count`.
+
+- `all` counts open and completed tasks.
+- `open` counts all incomplete tasks, including paused tasks.
+- `active` counts open tasks that are not paused.
+- `paused` counts paused recurring tasks.
+- `completed` counts finished tasks.
+
+Use `series_status` separately to narrow the results by the state of a recurring series.
 
 Find open launch tasks in a workspace, tagged with both selected tags, due in the next seven days. Set `WORKSPACE_ID` from `GET /workspaces` and `TAG_A` and `TAG_B` from `GET /tags`.
 
 | Query key               | How to use it                                                                                                 |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `view`                  | `all`, `today`, `upcoming`, `overdue` or `completed`                                                          |
-| `filter`                | With `view=all` choose `all`, `active` or `completed`. Active includes paused tasks.                          |
+| `status`                | With `view=all` choose `all` (default), `open`, `active`, `paused` or `completed`.                            |
 | `query`                 | Case-insensitive text in title or description. URL-encode spaces and symbols.                                 |
 | `priority`              | Repeat for any combination of `high`, `medium` and `low`.                                                     |
 | `sort`                  | `newest`, `priority` (high first) or `due` (earliest first, undated last)                                     |
@@ -581,7 +593,7 @@ curl -G "$KANSODO_API/tasks" \
   -H "Authorization: Bearer $KANSODO_TOKEN" \
   -d "workspace_id=$WORKSPACE_ID" \
   --data-urlencode "query=launch review" \
-  -d filter=active \
+  -d status=open \
   -d priority=high \
   -d priority=medium \
   -d due=week \

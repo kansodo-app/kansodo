@@ -51,6 +51,7 @@ class TaskSnapshot(TypedDict):
     workspace_id: UUID
     priority: Priority
     completed: bool
+    paused: bool
     due_date: date | None
     due_at: NotRequired[datetime]
     created: date

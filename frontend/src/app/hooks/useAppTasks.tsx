@@ -57,7 +57,7 @@ export function useAppTasks({
     loading: workspacesLoading,
     error: workspaceError,
     updateWorkspaceCounts,
-    adjustActiveCount,
+    adjustOpenCount,
   } = spaces;
   const { showNotice, clearNotice } = notifications;
   const [query, setQuery] = useState('');
@@ -68,7 +68,7 @@ export function useAppTasks({
   } | null>(null);
   const [quickEdit, setQuickEdit] = useState<QuickEdit | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
-  const filter = view === 'all' ? 'active' : 'all';
+  const status = view === 'all' ? 'open' : 'all';
   const {
     tasks,
     counts,
@@ -88,7 +88,7 @@ export function useAppTasks({
     {
       workspace_id: workspaceId,
       view,
-      filter,
+      status,
       query,
       taskFilters,
       sort,
@@ -131,11 +131,11 @@ export function useAppTasks({
   const { pending, completing, toggle, duplicate, perform } = useTaskActions(
     (updated) => {
       if (updated.recurrence) refreshAccount();
-      else adjustActiveCount(updated.workspace_id, updated.completed ? -1 : 1);
+      else adjustOpenCount(updated.workspace_id, updated.completed ? -1 : 1);
       refreshTaskData(updated.id);
     },
     (copy) => {
-      adjustActiveCount(copy.workspace_id, 1);
+      adjustOpenCount(copy.workspace_id, 1);
       refreshTaskData();
       // A completed background action must preserve navigation made while it ran.
       if (currentTaskSelection.current === taskSelection) showNewTask();
@@ -163,7 +163,7 @@ export function useAppTasks({
   const loadFailed = workspaceUnavailable || tasksLoadFailed;
   // Counts belong to the workspace and day, so they remain valid while another view loads.
   const viewCounts: Partial<TaskCounts> =
-    loadFailed || !hasCurrentCounts ? { active: workspace?.active_count } : counts;
+    loadFailed || !hasCurrentCounts ? { open: workspace?.open_count } : counts;
 
   function editFromResults(task: Task, closeResults: () => void) {
     setEditor({ task, closeResults });
@@ -203,7 +203,7 @@ export function useAppTasks({
       const changes = changedFields(task, data);
       if (Object.keys(changes).some((key) => key !== 'scope')) undoId = crypto.randomUUID();
       await api.update(task, changes, undoId);
-      if (moved && taskPage && !task.completed) adjustActiveCount(task.workspace_id, -1);
+      if (moved && taskPage && !task.completed) adjustOpenCount(task.workspace_id, -1);
     } else {
       undoId = crypto.randomUUID();
       await api.create(data, undoId);

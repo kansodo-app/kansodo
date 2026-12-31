@@ -97,9 +97,9 @@ export default function WorkspaceSwitcher({
                 <span className="workspace-name">{workspace.name}</span>
                 <span
                   className="badge workspace-count"
-                  aria-label={`${workspace.active_count} active ${workspace.active_count === 1 ? 'task' : 'tasks'}`}
+                  aria-label={`${workspace.open_count} open ${workspace.open_count === 1 ? 'task' : 'tasks'}`}
                 >
-                  {workspace.active_count}
+                  {workspace.open_count}
                 </span>
               </button>
             ))}

@@ -97,7 +97,7 @@ def test_repeated_migration_upgrade_preserves_data(client, headers):
     assert response.json() == preferences
     for _ in range(2):
         command.upgrade(config, "head")
-        assert {**workspace, "active_count": 1} in client.get(
+        assert {**workspace, "open_count": 1} in client.get(
             "/api/workspaces", headers=headers
         ).json()
         assert client.get("/api/account/preferences", headers=headers).json() == preferences

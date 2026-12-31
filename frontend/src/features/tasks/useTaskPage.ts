@@ -11,7 +11,9 @@ import type {
 
 const emptyCounts: TaskCounts = {
   all: 0,
+  open: 0,
   active: 0,
+  paused: 0,
   completed: 0,
   upcoming: 0,
   overdue: 0,
@@ -29,7 +31,7 @@ export function useTaskPage(
   refreshVersion: number,
   screen: 'tasks' | 'analytics' | 'account' = 'tasks',
 ) {
-  const { workspace_id, view, filter, query, taskFilters, sort, today } = selection;
+  const { workspace_id, view, status, query, taskFilters, sort, today } = selection;
   const filters = JSON.stringify([workspace_id, query, taskFilters, sort, today]);
   const [pagination, setPagination] = useState<{
     filters: string;
@@ -53,13 +55,13 @@ export function useTaskPage(
     today: string;
     counts: TaskCounts;
   }>();
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [staleIds, setStaleIds] = useState<string[]>([]);
   const [revision, reload] = useReducer((value: number) => value + 1, 0);
   const requestedQuery = useRef(query);
   const loadedPage = useRef('');
 
-  const requestKey = JSON.stringify([filters, view, filter, page]);
+  const requestKey = JSON.stringify([filters, view, status, page]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -83,13 +85,13 @@ export function useTaskPage(
           return;
         }
         requestedQuery.current = query;
-        setStatus(loadedPage.current === requestKey ? 'ready' : 'loading');
+        setLoadStatus(loadedPage.current === requestKey ? 'ready' : 'loading');
         const data = await api.list(signal, {
           workspace_id,
           page,
           page_size: PAGE_SIZE,
           view,
-          filter,
+          status,
           query,
           ...taskFilters,
           sort,
@@ -97,7 +99,7 @@ export function useTaskPage(
         });
         if (signal.aborted) return;
         loadedPage.current = requestKey;
-        setStatus('ready');
+        setLoadStatus('ready');
         setResult(data);
         updateBadges(data);
         setStaleIds([]);
@@ -106,7 +108,7 @@ export function useTaskPage(
       } catch {
         if (signal.aborted || countsOnly) return;
         loadedPage.current = '';
-        setStatus('failed');
+        setLoadStatus('failed');
       }
     }
     // Cancel stale work as soon as the input changes. Only a new search waits;
@@ -131,7 +133,7 @@ export function useTaskPage(
     setPage,
     workspace_id,
     view,
-    filter,
+    status,
     query,
     taskFilters,
     sort,
@@ -147,15 +149,15 @@ export function useTaskPage(
     loadedPage.current = '';
     setResult(undefined);
     setBadges(undefined);
-    setStatus('loading');
+    setLoadStatus('loading');
   }
 
   return {
     tasks: result?.items ?? [],
     counts: badges?.counts ?? emptyCounts,
     hasCurrentCounts: badges?.workspaceId === workspace_id && badges.today === today,
-    loading: status === 'loading',
-    loadFailed: !countsOnly && status === 'failed',
+    loading: loadStatus === 'loading',
+    loadFailed: !countsOnly && loadStatus === 'failed',
     page,
     total: result?.total ?? 0,
     pageCount: pageCount(result?.total ?? 0, PAGE_SIZE),

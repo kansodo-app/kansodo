@@ -80,7 +80,7 @@ it('refreshes task badges when the workspace total changes in account settings',
   const user = userEvent.setup();
   await renderTaskList();
   await openAccount(user);
-  vi.mocked(api.workspaces).mockResolvedValue([{ ...personalWorkspace, active_count: 0 }]);
+  vi.mocked(api.workspaces).mockResolvedValue([{ ...personalWorkspace, open_count: 0 }]);
   serveTasks([done]);
   await act(async () => fireEvent.focus(window));
   expect(screen.getByRole('button', { name: 'My tasks 0' })).toBeVisible();

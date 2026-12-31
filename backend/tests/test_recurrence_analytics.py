@@ -64,9 +64,7 @@ def test_concurrent_completions_and_skips_count_each_occurrence_once(client, hea
     assert private["recurring"] == {"series": [], "forecast": []}
     assert private["tasks"] == private["days"] == []
     for _ in range(2):
-        [item] = client.get("/api/tasks?filter=active&query=Morning", headers=headers).json()[
-            "items"
-        ]
+        [item] = client.get("/api/tasks?status=open&query=Morning", headers=headers).json()["items"]
         client.post(
             path(item) + "/skip", params={"scheduled_date": item["scheduled_date"]}, headers=headers
         ).raise_for_status()
@@ -114,7 +112,8 @@ def test_misses_are_idempotent_and_exclude_breaks(client, headers, app, today):
     ).raise_for_status()
     data = report(client, headers, series_id=task["series_id"])
     assert data["recurring"]["series"][0]["state"] == "paused"
-    assert not data["tasks"] and not data["recurring"]["forecast"]
+    assert [row["paused"] for row in data["tasks"]] == [True]
+    assert not data["recurring"]["forecast"]
     with app.state.session_factory.begin() as session:
         session.execute(
             update(Task)
