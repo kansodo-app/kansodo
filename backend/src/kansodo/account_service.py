@@ -82,7 +82,6 @@ class AccountService:
             )
             if not response.is_success:
                 raise self._http_error(response)
-            # Only a 204 confirms a no-content operation.
             if response.status_code != (200 if expect_json else 204):
                 raise HTTPException(502, "Account settings are temporarily unavailable.")
             return response.json() if expect_json else None

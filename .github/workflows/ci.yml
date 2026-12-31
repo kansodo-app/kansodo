@@ -68,53 +68,19 @@ jobs:
             echo "merged=true" >> "$GITHUB_OUTPUT"
           fi
 
-  python-audit:
-    needs: [push-type, changes]
-    if: >-
-      !cancelled() && needs.push-type.outputs.merged != 'true' &&
-      needs.changes.outputs.python_audit != 'false'
-    name: Python dependency audit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      PIP_AUDIT_VERSION: "2.10.1"
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - &setup-python
-        name: Set up Python and uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-          python-version: "3.15.3"
-      - name: Export locked backend dependencies, including development tools
-        run: >-
-          uv export --project backend --locked --all-groups --no-emit-project
-          --output-file "$RUNNER_TEMP/backend-audit.txt"
-      - name: Audit backend dependencies
-        run: >-
-          uvx --from "pip-audit==$PIP_AUDIT_VERSION" pip-audit
-          --strict --require-hashes --disable-pip --progress-spinner off
-          --requirement "$RUNNER_TEMP/backend-audit.txt"
-      - name: Audit gateway dependencies
-        run: >-
-          uvx --from "pip-audit==$PIP_AUDIT_VERSION" pip-audit
-          --strict --require-hashes --disable-pip --progress-spinner off
-          --requirement dev/gateway/requirements.txt
-
   python:
     needs: [push-type, changes]
     if: >-
-      !cancelled() && github.event_name != 'schedule' && needs.push-type.outputs.merged != 'true' &&
+      !cancelled() && needs.push-type.outputs.merged != 'true' &&
       needs.changes.outputs.python != 'false'
     name: Python checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
-        image: postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        image: >-
+          ${{ github.event_name != 'schedule' &&
+              'postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5' || '' }}
         env:
           POSTGRES_USER: kansodo
           POSTGRES_PASSWORD: kansodo-test
@@ -127,24 +93,52 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      PIP_AUDIT_VERSION: "2.10.1"
       TEST_DATABASE_URL: postgresql+psycopg://kansodo:kansodo-test@localhost:5432/kansodo
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - *setup-python
+      - &setup-python
+        name: Set up Python and uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.15.3"
+      - name: Export locked backend dependencies, including development tools
+        if: needs.changes.outputs.python_audit != 'false'
+        run: >-
+          uv export --project backend --locked --all-groups --no-emit-project
+          --output-file "$RUNNER_TEMP/backend-audit.txt"
+      - name: Audit backend dependencies
+        if: needs.changes.outputs.python_audit != 'false'
+        run: >-
+          uvx --from "pip-audit==$PIP_AUDIT_VERSION" pip-audit
+          --strict --require-hashes --disable-pip --progress-spinner off
+          --requirement "$RUNNER_TEMP/backend-audit.txt"
+      - name: Audit gateway dependencies
+        if: needs.changes.outputs.python_audit != 'false'
+        run: >-
+          uvx --from "pip-audit==$PIP_AUDIT_VERSION" pip-audit
+          --strict --require-hashes --disable-pip --progress-spinner off
+          --requirement dev/gateway/requirements.txt
       - name: Install just
+        if: github.event_name != 'schedule'
         run: |
           uv tool install rust-just==1.60.0
           uv tool dir --bin >> "$GITHUB_PATH"
       - name: Install locked dependencies
+        if: github.event_name != 'schedule'
         run: uv sync --locked --project backend
       - name: Check lint and formatting
-        run: just lint
+        if: github.event_name != 'schedule'
+        run: just lint-python
       - name: Test backend, Keycloak, and gateway
+        if: github.event_name != 'schedule'
         run: just test-backend
       - name: Build Python package
+        if: github.event_name != 'schedule'
         run: uv build --project backend --out-dir dist/backend
 
   frontend:
@@ -175,6 +169,9 @@ jobs:
       - name: Audit frontend dependencies, including development tools
         if: needs.changes.outputs.frontend_audit != 'false'
         run: npm audit --include=dev --audit-level=high
+      - name: Check frontend lint and formatting
+        if: github.event_name != 'schedule'
+        run: npm run lint
       - name: Run frontend tests
         if: github.event_name != 'schedule'
         run: npm test

@@ -1,34 +1,19 @@
-import json
 from contextlib import closing
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from api_helpers import MANAGE, TASKS, create_token
 from fastapi.testclient import TestClient
 from kansodo.api.rate_limits import RATE_LIMITS
-from kansodo.config import Settings
 from kansodo.db.models import PersonalToken, TokenUsage
-from kansodo.main import create_app
 from sqlalchemy import insert
-
-MANAGE = "/api/account/tokens"
-TASKS = "/api/v1/tasks"
-
-
-def create(client, headers, permission="read", **kwargs):
-    response = client.post(
-        MANAGE, headers=headers, json={"name": "Daily planner", "permission": permission, **kwargs}
-    )
-    assert response.status_code == 201
-    assert response.headers["cache-control"] == "no-store"
-    body = response.json()
-    return {"Authorization": "Bearer " + body["secret"]}, body["token"]
 
 
 def test_personal_token_is_disclosed_once_and_invalidated_on_rotation_and_revocation(
     client, headers, app, token
 ):
-    pat, info = create(client, headers)
+    pat, info = create_token(client, headers)
     path = MANAGE + "/" + info["id"]
     assert info["last_used_at"] is None and info["expires_at"]
     assert info["suffix"] == pat["Authorization"][-4:]
@@ -58,10 +43,10 @@ def test_personal_token_is_disclosed_once_and_invalidated_on_rotation_and_revoca
 
 
 def test_task_permissions_and_account_isolation(client, headers, token):
-    read, _ = create(client, headers)
-    write, _ = create(client, headers, "write")
-    full, _ = create(client, headers, "full")
-    other, _ = create(client, {"Authorization": "Bearer " + token("bob")}, "full")
+    read, _ = create_token(client, headers)
+    write, _ = create_token(client, headers, "write")
+    full, _ = create_token(client, headers, "full")
+    other, _ = create_token(client, {"Authorization": "Bearer " + token("bob")}, "full")
     assert client.post(TASKS, headers=read, json={"title": "Test"}).status_code == 403
     assert client.post("/api/v1/workspaces", headers=write, json={"name": "New"}).status_code == 403
     response = client.post(TASKS, headers=write, json={"title": "Test"})
@@ -78,7 +63,7 @@ def test_task_permissions_and_account_isolation(client, headers, token):
 
 
 def test_personal_token_cannot_replace_a_pending_web_undo(client, headers):
-    pat, _ = create(client, headers, "full")
+    pat, _ = create_token(client, headers, "full")
     undo = str(uuid4())
     saved = client.post(
         "/api/todos", headers=headers, params={"undo_id": undo}, json={"title": "Web task"}
@@ -106,7 +91,7 @@ def test_token_validation_expiration_and_account_quota(client, headers, monkeypa
     ):
         assert client.post(MANAGE, headers=headers, json=payload).status_code == 422
     expires = now + timedelta(days=1)
-    pat, info = create(client, headers, expires_at=expires.isoformat())
+    pat, info = create_token(client, headers, expires_at=expires.isoformat())
     now = expires - timedelta(seconds=1)
     assert client.get(TASKS, headers=pat).status_code == 200
     now = expires
@@ -118,18 +103,18 @@ def test_token_validation_expiration_and_account_quota(client, headers, monkeypa
     history = client.get(MANAGE + "/usage/history", headers=headers).json()
     assert history["series"][0]["revoked"] is False
     for i in range(9):
-        create(client, headers, name=str(i))
+        create_token(client, headers, name=str(i))
     assert client.post(MANAGE, headers=headers, json={"name": "Overflow"}).status_code == 409
     assert client.delete(MANAGE + "/" + info["id"], headers=headers).status_code == 204
-    create(client, headers, name="Replacement")
+    create_token(client, headers, name="Replacement")
 
 
 def test_shared_rate_limit(monkeypatch, request):
     monkeypatch.setitem(RATE_LIMITS, "developer", "1/15 minutes")
     client = request.getfixturevalue("client")
     headers = request.getfixturevalue("headers")
-    first, _ = create(client, headers)
-    second, _ = create(client, headers)
+    first, _ = create_token(client, headers)
+    second, _ = create_token(client, headers)
     success = client.get(TASKS, headers=first)
     assert success.status_code == 200
     assert success.headers["x-ratelimit-remaining"] == "0"
@@ -137,220 +122,6 @@ def test_shared_rate_limit(monkeypatch, request):
     response = client.get("/api/v1/tags", headers=second)
     assert response.status_code == 429 and int(response.headers["retry-after"]) > 0
     assert client.get("/api/todos", headers=headers).status_code == 200
-
-
-@pytest.fixture(scope="module")
-def reference_document(test_database_url):
-    # Generate the real reference once. Each test decodes its own copy.
-    settings = Settings(_env_file=None, database_url=test_database_url)
-    with TestClient(create_app(settings)) as client:
-        response = client.get("/api/v1/openapi.json")
-        response.raise_for_status()
-        return response.content
-
-
-@pytest.fixture
-def spec(reference_document):
-    return json.loads(reference_document)
-
-
-def test_public_reference_excludes_account_routes_and_documents_authentication(client, spec):
-    assert client.get("/docs").status_code == 404
-    assert client.get("/api/v1/docs").status_code == 404
-    assert client.get("/api/v1/health").status_code == 200
-    assert spec == client.get("/openapi.json").json()
-    assert all("account" not in path for path in spec["paths"])
-    for path, methods in spec["paths"].items():
-        for method, operation in methods.items():
-            assert len(operation["x-codeSamples"]) == 3
-            assert operation["description"]
-            if path != "/health":
-                assert operation["security"]
-                assert client.request(method, "/api/v1" + path).status_code == 401
-
-
-def test_public_api_examples_perform_the_documented_operations(client, headers, monkeypatch):
-    from kansodo.api.reference import BODIES, QUERIES, WORKSPACE_ID
-
-    pat, _ = create(client, headers, "full")
-
-    def call(method, path, example=None, **overrides):
-        kwargs = {"json": {**BODIES[example], **overrides}} if example else {}
-        response = client.request(method, "/api/v1/" + path, headers=pat, **kwargs)
-        assert response.is_success, response.text
-        assert "x-ratelimit-remaining" in response.headers
-        assert "retry-after" not in response.headers
-        if response.status_code != 204:
-            return response.json()
-
-    # Keep the examples' January 2030 schedule in the future.
-    monkeypatch.setattr("kansodo.api.routes.todos.local_today", lambda *_: date(2030, 1, 1))
-    monkeypatch.setattr("kansodo.api.dependencies.local_today", lambda *_: date(2030, 1, 1))
-    preview = call("POST", "tasks/preview", "preview")
-    assert preview == ["2030-01-09", "2030-01-11", "2030-01-14"]
-    schedule = call("POST", "tasks/schedule", "schedule")
-    assert schedule["dates"] == ["2030-01-07", preview[0]]
-    assert schedule["remaining"] == 2 and schedule["final"] == preview[0]
-    assert call("GET", "analytics")["tasks"] == []
-    assert call("GET", "task-history" + QUERIES["details"])["total"] == 0
-    workspace = call("POST", "workspaces", "create_workspace")
-    ws = "workspaces/" + workspace["id"]
-    assert call("PATCH", ws, "update_workspace")["name"] == BODIES["update_workspace"]["name"]
-    tag = "tags/" + call("POST", "tags", "create_tag")["id"]
-    assert call("PATCH", tag, "update_tag")["color"] == BODIES["update_tag"]["color"]
-    assert call("GET", tag + "/tasks") == {"total": 0, "items": []}
-    call("DELETE", tag)
-    created = call("POST", "tasks", "create_todo", workspace_id=workspace["id"])
-    assert created["workspace_id"] == workspace["id"]
-    query = QUERIES["list_todos"].replace(WORKSPACE_ID, workspace["id"])
-    assert call("GET", "tasks" + query)["items"][0]["id"] == created["id"]
-    task = "tasks/" + created["id"]
-    assert call("PATCH", task, "update_todo")["completed"] is True
-    call("DELETE", task)
-    call("DELETE", ws)
-
-    series = client.post(
-        "/api/v1/tasks",
-        headers=pat,
-        json={"title": "Scheduled", "due_date": "2030-01-07", "recurrence": {"frequency": "week"}},
-    ).json()
-    path = "tasks/" + series["id"]
-    assert call("POST", path + "/pause", "pause_series")["paused"] is True
-    assert call("POST", path + "/resume")["paused"] is False
-    current = call("GET", path)
-    call("POST", path + "/skip?scheduled_date=" + current["scheduled_date"])
-    assert call("GET", path)["scheduled_date"] == "2030-01-14"
-
-
-def test_reference_uses_matching_resource_ids(spec):
-    paths = spec["paths"]
-
-    def example(path, method="get"):
-        responses = paths[path][method]["responses"]
-        return responses["201" if "201" in responses else "200"]["content"]["application/json"][
-            "example"
-        ]
-
-    task, recurring = example("/tasks")["items"]
-    tag = example("/tags", "post")
-    workspace = example("/workspaces", "post")
-    assert task["id"] == example("/tasks", "post")["id"]
-    payload = paths["/tasks"]["post"]["requestBody"]["content"]["application/json"]["example"]
-    assert payload["workspace_id"] == task["workspace_id"] == workspace["id"]
-    assert example("/tasks", "post")["workspace_id"] == workspace["id"]
-    assert workspace["id"] == example("/workspaces")[1]["id"]
-    assert task["tag_ids"] == recurring["tag_ids"] == [tag["id"]]
-    assert len({item["id"] for item in (task, recurring, tag, workspace)}) == 4
-
-    for path, methods in paths.items():
-        if "{" not in path:
-            continue
-        resource = {
-            "/tasks": recurring if path.endswith(("/pause", "/resume", "/skip")) else task,
-            "/workspaces": workspace,
-            "/tags": tag,
-        }[path.split("/{")[0]]
-        for method, operation in methods.items():
-            for sample in operation["x-codeSamples"]:
-                assert resource["id"] in sample["source"]
-            if method != "delete" and not path.endswith(("/skip", "/tasks")):
-                assert example(path, method)["id"] == resource["id"]
-
-
-def test_reference_explains_query_parameters(spec):
-    queries = {}
-    for methods in spec["paths"].values():
-        for op in methods.values():
-            for param in op["parameters"]:
-                if param["in"] == "query":
-                    key = op["operationId"], param["name"]
-                    assert param.get("description"), key
-                    queries[key] = param["description"]
-    assert "request body" in queries["update_todo", "workspace_id"]
-    assert "409" in queries["update_todo", "expected_updated_at"]
-    assert "inclusive" in queries["report", "series_start"]
-    assert "same date" in queries["details", "hour_index"]
-
-
-def test_reference_documents_time_weekdays_and_authentication(spec):
-    import re
-
-    assert "localhost" not in spec["info"]["description"]
-    scheme = spec["components"]["securitySchemes"]["HTTPBearer"]
-    assert scheme["x-displayName"] == "Bearer token"
-    assert "personal access token" in scheme["description"]
-    parameters = spec["paths"]["/task-history"]["get"]["parameters"]
-    weekday = next(p for p in parameters if p["name"] == "weekday")
-    assert "Sunday = 0" in weekday["description"]
-    schemas = spec["components"]["schemas"]
-    assert "Monday = 0" in schemas["Recurrence"]["properties"]["weekdays"]["description"]
-    for name in ("TodoCreate", "TodoUpdate", "TodoRead", "TodoListItem"):
-        due_time = schemas[name]["properties"]["due_time"]["anyOf"][0]
-        assert "format" not in due_time
-        for value in ("00:00", "09:30", "23:59"):
-            assert re.fullmatch(due_time["pattern"], value)
-        for value in ("9:30", "24:00", "12:60", "09:30:00"):
-            assert not re.fullmatch(due_time["pattern"], value)
-
-
-def test_guide_matches_public_api(client, headers, spec):
-    import re
-
-    from kansodo.api.reference import PERMISSIONS
-    from kansodo.schemas import TodoPage
-
-    guide = spec["info"]["description"]
-    retry = guide.split("## Handling rate limits")[1].split("## Error reference")[0]
-    assert "Retry-After" in retry and "X-RateLimit-Remaining" in retry
-    example = retry.split("```python\n")[1].split("```")[0]
-    compile(example, "retry-example", "exec")
-    javascript = retry.split("```javascript\n")[1].split("```")[0]
-    assert "Retry-After" in javascript and "429" in javascript
-    for title, steps in [
-        ("Daily agenda", 1),
-        ("Automate a weekly review", 2),
-        ("Activity reports", 1),
-    ]:
-        section = guide.split(f"## {title}\n")[1].split("## ")[0]
-        snippets = re.findall(r"```(\w+)\n(.*?)```", section, re.S)
-        assert [lang for lang, _ in snippets] == ["python", "javascript"] * steps
-        if title == "Automate a weekly review":
-            assert 'os.environ["WORKSPACE_ID"]' in snippets[0][1]
-            assert "process.env.WORKSPACE_ID" in snippets[1][1]
-            assert "if (!workspaceId)" in snippets[1][1]
-        for lang, source in snippets:
-            if lang == "python":
-                compile(source, title, "exec")
-    for path, methods in spec["paths"].items():
-        for method, op in methods.items():
-            permission = PERMISSIONS[op["x-permission"]]
-            requires_all = method != "get" and path.startswith(("/tags", "/workspaces"))
-            assert op["x-all-workspaces-required"] == requires_all
-            if requires_all:
-                permission += " · All workspaces"
-                assert permission in op["description"]
-            link = f"[`{method.upper()} {path}`](#operation/{op['operationId']})"
-            assert f"| {link} | {permission} |" in guide
-    page = spec["paths"]["/tasks"]["get"]["responses"]["200"]["content"]["application/json"]
-    tasks = TodoPage.model_validate(page["example"])
-    assert tasks.total == len(tasks.items)
-    assert any(task.recurrence and task.tag_ids for task in tasks.items)
-
-    pat, _ = create(client, headers)
-    recipes = re.findall(r"```json\n(.*?)\n```", guide.split("## Recurrence cookbook")[1], re.S)
-    assert len(recipes) == 9
-    for recipe in recipes:
-        data = json.loads(recipe)
-        if "frequency" in data:
-            data = {
-                "due_date": "2030-01-07",
-                "scheduled_date": "2030-01-07",
-                "anchor_day": 7,
-                "recurrence": data,
-            }
-        result = client.post(TASKS + "/schedule", headers=pat, json=data)
-        assert result.status_code == 200
-        assert result.json()["dates"]
 
 
 def test_scoped_token(client, headers, token, create_workspace, create_tag):
@@ -369,7 +140,7 @@ def test_scoped_token(client, headers, token, create_workspace, create_tag):
     hidden = client.post(
         "/api/todos", headers=headers, json={"title": "Private", "tag_ids": [tag]}
     ).json()
-    pat, info = create(client, headers, "full", workspace_ids=[work])
+    pat, info = create_token(client, headers, "full", workspace_ids=[work])
     path = MANAGE + "/" + info["id"]
     assert client.patch(path, headers=other, json={"name": "other"}).status_code == 404
     # A rejected scope change must also roll back the other fields in the edit.
@@ -429,7 +200,7 @@ def test_scoped_token_cannot_mutate_a_series_with_a_hidden_successor(
         json={"workspace_id": work, "scope": "one"},
     ).json()
     assert moved["workspace_id"] == work
-    pat, info = create(client, headers, "full", workspace_ids=[work])
+    pat, info = create_token(client, headers, "full", workspace_ids=[work])
     assert client.get(path, headers=pat).json() == moved
     assert client.patch(path, headers=pat, json={"completed": True}).status_code == 404
     assert client.delete(path, headers=pat).status_code == 404
@@ -456,7 +227,7 @@ def test_scoped_token_only_counts_and_searches_visible_tag_assignments(
     work = create_workspace()["id"]
     tag = create_tag("Shared")
     tasks = f"/api/v1/tags/{tag}/tasks"
-    pat, _ = create(client, headers, "full", workspace_ids=[work])
+    pat, _ = create_token(client, headers, "full", workspace_ids=[work])
 
     def tagged_task(title, **scope):
         saved = client.post(
@@ -490,9 +261,9 @@ def test_scoped_token_only_counts_and_searches_visible_tag_assignments(
 def test_account_usage_history_and_revoke_all(client, headers, token, monkeypatch):
     monkeypatch.setattr("kansodo.api.token_events.HISTORY_LIMIT", 2)
     other = {"Authorization": "Bearer " + token("bob")}
-    bob, _ = create(client, other)
-    first, info = create(client, headers)
-    second, _ = create(client, headers)
+    bob, _ = create_token(client, other)
+    first, info = create_token(client, headers)
+    second, _ = create_token(client, headers)
     usage = MANAGE + "/usage"
     activity = MANAGE + "/activity"
     assert client.get(usage, headers=headers).json() == {
@@ -527,7 +298,7 @@ def test_token_ip_allowlist(client, headers, app):
             == 422
         )
     ips = ["192.0.2.18", "198.51.100.0/28", "2001:db8::/64"]
-    pat, info = create(client, headers, ip_allowlist=ips)
+    pat, info = create_token(client, headers, ip_allowlist=ips)
     path = MANAGE + "/" + info["id"]
     assert (
         client.patch(path, headers=headers, json={"name": "Updated"}).json()["ip_allowlist"] == ips
@@ -562,7 +333,7 @@ def test_token_ip_allowlist(client, headers, app):
 def test_activity_records_resource_ids_without_raw_input(
     client, headers, create_tag, create_workspace
 ):
-    pat, _ = create(client, headers, "full")
+    pat, _ = create_token(client, headers, "full")
     task = client.post(TASKS, headers=pat, json={"title": "Review"}).json()
     path = TASKS + "/" + task["id"]
     tag = "/api/v1/tags/" + create_tag("Review") + "/tasks"
@@ -588,7 +359,7 @@ def test_activity_records_resource_ids_without_raw_input(
 
 
 def test_edit_permission_in_place(client, headers, token):
-    pat, info = create(client, headers)
+    pat, info = create_token(client, headers)
     path = MANAGE + "/" + info["id"]
     payload = {"name": info["name"], "permission": "write"}
     assert (
@@ -619,7 +390,7 @@ def test_usage_counts_outlive_activity_and_tokens(client, headers, token, monkey
     monkeypatch.setattr("kansodo.api.token_events.HISTORY_LIMIT", 1)
     path = MANAGE + "/usage/history"
     assert client.get(path, headers=headers).json()["series"] == []
-    pat, info = create(client, headers)
+    pat, info = create_token(client, headers)
     for _ in range(2):
         assert client.get(TASKS, headers=pat).status_code == 200
     assert client.post(TASKS, headers=pat, json={}).status_code == 403
@@ -647,7 +418,7 @@ def test_usage_counts_outlive_activity_and_tokens(client, headers, token, monkey
 
 def test_usage_local_midnight(client, headers, monkeypatch):
     when = datetime(2026, 12, 1, 18, 14, tzinfo=UTC)
-    pat, _ = create(client, headers, expires_at=None)
+    pat, _ = create_token(client, headers, expires_at=None)
     monkeypatch.setattr("kansodo.api.public.utc_now", lambda: when)
     monkeypatch.setattr("kansodo.api.routes.tokens.utc_now", lambda: when)
     client.patch(
@@ -671,143 +442,6 @@ def test_usage_local_midnight(client, headers, monkeypatch):
     assert series["days"] == [1] + [0] * 29
     assert set(series["daily"]) == {"0"}
     assert not series["hourly"]
-
-
-def test_reference_errors_match_public_operations(client, headers, spec):
-    paths = spec["paths"]
-    for path, methods in paths.items():
-        for method, op in methods.items():
-            responses = op["responses"]
-            if path == "/health":
-                assert set(responses) == {"200", "503"}
-                continue
-            assert {"401", "403", "429", "503"} <= responses.keys()
-            assert ("413" in responses) == ("requestBody" in op)
-            if "413" in responses:
-                content = responses["413"]["content"]
-                assert content["text/plain"]["example"] == "Request Entity Too Large"
-                assert "application/json" in content
-            if path.startswith("/tasks/{todo_id}") and method != "get":
-                assert "future occurrences" in responses["404"]["description"]
-            if method == "get" or path in {"/tasks/preview", "/tasks/schedule"}:
-                assert "409" not in responses
-            if path in {"/tasks/preview", "/tasks/schedule", "/tags", "/workspaces"}:
-                assert "404" not in responses
-
-    pat, _ = create(client, headers, "full")
-
-    def check(method, path, status, resource_id="", **kwargs):
-        url = path.replace("{workspace_id}", resource_id).replace("{todo_id}", resource_id)
-        result = client.request(method, "/api/v1" + url, headers=pat, **kwargs)
-        assert result.status_code == status
-        response = paths[path][method]["responses"][str(status)]
-        media = response["content"]["application/json"]
-        if "examples" in media:
-            assert result.json() in [item["value"] for item in media["examples"].values()]
-        else:
-            assert result.json() == media["example"]
-
-    home = client.get("/api/v1/workspaces", headers=pat).json()[0]
-    check("delete", "/workspaces/{workspace_id}", 409, home["id"])
-    check("post", "/workspaces", 409, json={"name": home["name"]})
-    check("get", "/tasks/{todo_id}", 404, str(uuid4()))
-    check("get", "/analytics", 422, params={"start": "2030-01-01"})
-    check("post", "/tasks", 413, content=b" " * 65537)
-    check("post", "/tasks", 422, json={"title": "Review", "reminder": 15})
-    series = client.post(
-        TASKS,
-        headers=pat,
-        json={
-            "title": "Standup",
-            "due_date": "2099-01-07",
-            "due_time": "09:30",
-            "reminder": 15,
-            "recurrence": {"frequency": "day"},
-        },
-    ).json()
-    check("patch", "/tasks/{todo_id}", 422, series["id"], json={"due_date": None})
-    check("patch", "/tasks/{todo_id}", 422, series["id"], json={"due_time": None})
-    task = client.post(TASKS, headers=pat, json={"title": "Review"}).json()
-    check("post", "/tasks/{todo_id}/resume", 409, task["id"])
-    check(
-        "patch",
-        "/tasks/{todo_id}",
-        409,
-        task["id"],
-        params={"expected_updated_at": "2000-01-01T00:00:00Z"},
-        json={"completed": True},
-    )
-
-
-def test_patch_schemas_distinguish_omission_from_null(spec):
-    from kansodo.schemas import TodoUpdate, WorkspaceUpdate
-    from pydantic import ValidationError
-
-    schemas = spec["components"]["schemas"]
-    for model, nullable in (
-        (TodoUpdate, {"due_date", "due_time", "recurrence", "reminder"}),
-        (WorkspaceUpdate, set()),
-    ):
-        schema = schemas[model.__name__]
-        assert not schema.get("required")
-        model.model_validate({})
-        for key, prop in schema["properties"].items():
-            assert "title" not in prop
-            if key in nullable:
-                assert {"type": "null"} in prop["anyOf"]
-                model.model_validate({key: None})
-            else:
-                assert {"type": "null"} not in prop.get("anyOf", [])
-                with pytest.raises(ValidationError):
-                    model.model_validate({key: None})
-
-    overdue = schemas["Recurrence"]["properties"]["overdue"]
-    assert "default" not in overdue
-    assert "account default" in overdue["description"]
-    assert "current policy" in overdue["description"]
-
-
-def test_reference_response_shapes(client, headers, create_workspace, spec):
-    from kansodo.api.reference import BODIES
-    from kansodo.api.reference_responses import RESPONSES
-    from pydantic import TypeAdapter
-
-    pat, _ = create(client, headers, "full")
-
-    def check(method, path, *, tag_id=None, **kwargs):
-        op = spec["paths"][path][method]
-        model = RESPONSES[op["operationId"]]
-        media = op["responses"]["200"]["content"]["application/json"]
-        assert media["schema"] == {"$ref": f"#/components/schemas/{model.__name__}"}
-        assert spec["components"]["schemas"][model.__name__]["properties"]
-        adapter = TypeAdapter(model)
-        adapter.validate_python(media["example"], extra="forbid")
-        response = client.request(
-            method, "/api/v1" + path.format(tag_id=tag_id), headers=pat, **kwargs
-        )
-        assert response.status_code == 200
-        adapter.validate_json(response.content, extra="forbid")
-        return response.json()
-
-    check("get", "/health")
-    check("post", "/tasks/schedule", json=BODIES["schedule"])
-    tag = client.post("/api/v1/tags", headers=pat, json=BODIES["create_tag"]).json()
-    payload = {
-        **BODIES["create_todo"],
-        "workspace_id": create_workspace()["id"],
-        "tag_ids": [tag["id"]],
-    }
-    task = client.post(TASKS, headers=pat, json=payload).json()
-    assert check("get", "/tags/{tag_id}/tasks", tag_id=tag["id"])["total"] == 1
-    day = task["created_at"][:10]
-    for compact in (True, False):
-        params = {"start": day, "end": day, "compact": compact}
-        report = check("get", "/analytics", params={**params, "hourly": True})
-        assert report["tasks"] and report["days"] and report["hours"]
-        assert check("get", "/task-history", params=params)["items"]
-    assert client.delete(f"{TASKS}/{task['id']}", headers=pat).status_code == 204
-    history = check("get", "/task-history", params={"start": day, "end": day})
-    assert history["items"][0]["id"] is None
 
 
 def test_usage_history_combines_multiple_cursor_batches(
@@ -839,27 +473,6 @@ def test_usage_history_combines_multiple_cursor_batches(
     assert sum(row["durations"]["20"] for row in series["daily"].values()) == 1002
 
 
-def test_guide_reminder_examples(client, headers, spec):
-    import re
-
-    pat, _ = create(client, headers, "write")
-    section = spec["info"]["description"].split("## Email reminders")[1].split("## ")[0]
-    examples = re.findall(r"```json\n(.*?)\n```", section, re.S)
-    assert len(examples) == 2
-    for example in examples:
-        data = json.loads(example)
-        task = client.post(TASKS, headers=pat, json=data).json()
-        path = TASKS + "/" + task["id"]
-        assert task["reminder"] == data["reminder"]
-        assert (
-            client.patch(path, headers=pat, json={"title": "Renamed"}).json()["reminder"]
-            == data["reminder"]
-        )
-        result = client.patch(path, headers=pat, json={"reminder": None})
-        assert result.status_code == 200 and result.json().get("reminder") is None
-    assert not any("snooze" in path for path in spec["paths"])
-
-
 @pytest.mark.parametrize("age", [300, 3600, -600, None, "invalid", True])
 def test_token_creation_requires_recent_authentication(client, token, age):
     auth_time = int(datetime.now(UTC).timestamp()) - age if type(age) is int else age
@@ -876,7 +489,7 @@ def test_token_reauthentication_matrix(client, token, create_workspace):
     stale = {"Authorization": "Bearer " + token(auth_time=now - 600)}
     work = create_workspace()["id"]
     home = client.get("/api/workspaces", headers=recent).json()[0]["id"]
-    pat, info = create(client, recent, "full", expires_at=None)
+    pat, info = create_token(client, recent, "full", expires_at=None)
     assert info["expires_at"] is None
     path = MANAGE + "/" + info["id"]
 
@@ -915,5 +528,5 @@ def test_token_reauthentication_matrix(client, token, create_workspace):
         == 200
     )
     assert client.delete(path, headers=stale).status_code == 204
-    create(client, recent)
+    create_token(client, recent)
     assert client.delete(MANAGE, headers=stale).status_code == 204

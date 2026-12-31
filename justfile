@@ -65,7 +65,19 @@ install-browsers:
 test-e2e:
     npm --prefix frontend run test:e2e
 
+# Format Python and frontend files
+format:
+    uv run --project backend ruff format .
+    npm --prefix frontend run format
+
+# Check Python and TypeScript linting and formatting
+lint: lint-python lint-typescript
+
+# Check TypeScript and React with Oxlint and frontend formatting with Oxfmt
+lint-typescript:
+    npm --prefix frontend run lint
+
 # Check Python lint and formatting
-lint:
+lint-python:
     uv run --project backend ruff check .
     uv run --project backend ruff format --check .

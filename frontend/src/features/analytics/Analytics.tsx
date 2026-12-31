@@ -262,6 +262,7 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
       )}
       {selection && (
         <DailyCompletions
+          key={preferences.timezone}
           query={selection.hour === undefined ? query : `${query}&hour_index=${selection.hour}`}
           day={selection.day}
           hourStart={
@@ -390,7 +391,7 @@ function Dashboard({
     {
       label: 'Created',
       info:
-        'Tasks you created in this period. Automatic repeats are counted separately. “All statuses” includes deleted tasks.' +
+        'Tasks you created in this period. Automatic repeats are counted separately. "All statuses" includes deleted tasks.' +
         comparison,
       value: stats.created,
       icon: ListPlus,

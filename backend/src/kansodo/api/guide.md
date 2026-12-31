@@ -570,7 +570,7 @@ Use `series_status=final` for the last occurrence of a series. This includes a s
 
 For a custom period, try `GET /tasks?due=custom&due_from=2030-01-01&due_to=2030-01-31&sort=due`. For paused weekly schedules use `GET /tasks?series_status=paused&frequency=week`.
 
-Pages start at 1. Use `total` for the filtered result count. The `counts` object describes the whole workspace before search and filters. For a cross-workspace tag lookup, use `GET /tags/{tag_id}/tasks`.
+For `GET /tasks`, `page` starts at 1 and `page_size` defaults to 25 (1–100). For example, `GET /tasks?page=2&page_size=50` requests results 51–100. Use `total` for the filtered result count. The `counts` object describes the whole workspace before search and filters. For a cross-workspace tag lookup, use `GET /tags/{tag_id}/tasks`.
 
 </div>
 

@@ -29,7 +29,7 @@ export default function DailyCompletions({
   const opener = useTaskOpener((task) => onEdit(task, onClose));
   const load = useCallback(
     (page: number, signal: AbortSignal) => api.completions(query, day, page, signal),
-    [query, day, preferences.timezone],
+    [query, day],
   );
   const { data, error, list, pagination } = useDialogPage(
     load,

@@ -16,6 +16,10 @@ x-app-database: &app-database
   KANSODO_DB_HOST: backend-db
   KANSODO_DB_PASSWORD: ${KANSODO_DB_PASSWORD:?Set KANSODO_DB_PASSWORD in your development env file}
 
+x-app-environment: &app-environment
+  <<: *app-database
+  KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+
 services:
   backend-db:
     <<: *service
@@ -181,12 +185,11 @@ services:
     cpus: 1.0
     mem_limit: 512m
     environment:
-      <<: *app-database
+      <<: *app-environment
       KANSODO_DELETION_API_SECRET: ${KANSODO_DELETION_API_SECRET:?Set KANSODO_DELETION_API_SECRET in your development env file}
       KANSODO_KEYCLOAK_ISSUER: ${KANSODO_AUTH_URL:-https://${KANSODO_HOST:-localhost}:8080}/realms/kansodo
       KANSODO_KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/kansodo/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-kansodo-api}
-      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KANSODO_CORS_ORIGINS: '["${KANSODO_APP_URL:-https://${KANSODO_HOST:-localhost}:5173}"]'
       # Only Traefik and the API belong on this trusted network.
       FORWARDED_ALLOW_IPS: &proxy_subnet "${KANSODO_PROXY_SUBNET:-172.30.254.0/29}"
@@ -227,8 +230,7 @@ services:
     mem_limit: 256m
     networks: [http, app-data]
     environment:
-      <<: *app-database
-      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      <<: *app-environment
       KANSODO_DELETION_WORKER_SECRET: ${KANSODO_DELETION_WORKER_SECRET:?Set KANSODO_DELETION_WORKER_SECRET in your development env file}
     depends_on:
       migrate:
@@ -240,8 +242,7 @@ services:
     <<: *deletions
     command: [".venv/bin/python", "-m", "kansodo.deletion_worker", "--monitor"]
     environment:
-      <<: *app-database
-      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      <<: *app-environment
       KANSODO_DELETION_MONITOR_SECRET: ${KANSODO_DELETION_MONITOR_SECRET:?Set KANSODO_DELETION_MONITOR_SECRET in your development env file}
 
   reminders:
@@ -255,9 +256,8 @@ services:
     networks: [http, app-data]
     environment:
       KANSODO_REMINDER_CLIENT_SECRET: ${KANSODO_REMINDER_CLIENT_SECRET:?Set KANSODO_REMINDER_CLIENT_SECRET in your development env file}
-      <<: *app-database
+      <<: *app-environment
       KANSODO_APP_URL: ${KANSODO_APP_URL:-https://${KANSODO_HOST:-localhost}:5173}
-      KANSODO_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       KANSODO_SMTP_HOST: mailpit
       KANSODO_SMTP_PORT: 1025
       KANSODO_SMTP_STARTTLS: "false"

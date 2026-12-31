@@ -38,7 +38,7 @@ export default function SeriesHistory({
   const load = useCallback(
     (page: number, signal: AbortSignal) =>
       api.seriesHistory(query, series.id, period.start, period.end, page, signal),
-    [series.id, query, period.start, period.end, preferences.timezone],
+    [series.id, query, period.start, period.end],
   );
   const { data, error, list, pagination } = useDialogPage(
     load,

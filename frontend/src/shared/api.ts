@@ -157,7 +157,6 @@ function requestEmpty(path: string, init: RequestInit) {
 }
 
 // A proxy can return a 200 JSON object even when no task was returned.
-// Check the fields needed to render and safely edit the resulting row.
 function hasTaskData(task: Todo) {
   return (
     typeof task?.id === 'string' &&

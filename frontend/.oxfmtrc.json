@@ -1,0 +1,15 @@
+{
+  "singleQuote": true,
+  "printWidth": 100,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "node_modules/",
+    "package-lock.json",
+    "dist/",
+    "coverage/",
+    "test-results/",
+    "playwright-report/",
+    "blob-report/",
+    "playwright/.auth/"
+  ]
+}

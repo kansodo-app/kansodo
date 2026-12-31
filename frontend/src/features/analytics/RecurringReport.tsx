@@ -150,6 +150,7 @@ export default function RecurringReport({
               )}
               {selected && showHistory && (
                 <SeriesHistory
+                  key={preferences.timezone}
                   series={selected}
                   query={query}
                   period={period}

@@ -237,7 +237,9 @@ def test_verification_page_explains_limits_and_existing_link_still_works(quota_s
         seed(sql, quota_user, [now - 600, now - 480, now - 360, now - 240, now - 120])
         page = resend(page)
         assert page.status_code == 429
-        assert "limit of five verification emails" in page.text
+        limit_page = html.unescape(page.text)
+        assert "You've reached the limit of five verification emails" in limit_page
+        assert re.search(r"can request another in [0-9]+ hours?", limit_page)
         assert int(page.headers["Retry-After"]) > 23 * 60 * 60
 
         inbox = os.getenv("PLAYWRIGHT_MAILPIT_URL", "http://127.0.0.1:8025")
