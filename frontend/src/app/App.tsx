@@ -158,7 +158,7 @@ export default function App() {
   function authAction(action: () => Promise<void>) {
     setError('');
     setSignedOutConfirmation(undefined);
-    action().catch(() => setError('We couldn’t connect to the sign-in service. Please try again.'));
+    action().catch(() => setError("We couldn't connect to the sign-in service. Please try again."));
   }
 
   function changeView(value: Preferences['default_view']) {
@@ -235,14 +235,14 @@ export default function App() {
       </>
     );
 
-  const preferencesError = preferencesFailure ? 'We couldn’t load your preferences.' : '';
+  const preferencesError = preferencesFailure ? "We couldn't load your preferences." : '';
   const preferencesBanner = preferencesFailure && preferencesFailure !== 'inline' && (
     <Banner
       tone="warning"
       message={
         preferencesFailure === 'refresh'
-          ? 'We couldn’t refresh your preferences. Your previous settings are still in use.'
-          : preferencesError + ' We’re using the defaults for now.'
+          ? "We couldn't refresh your preferences. Your previous settings are still in use."
+          : preferencesError + " We're using the defaults for now."
       }
       onDismiss={dismissPreferencesError}
     />
@@ -321,7 +321,7 @@ export default function App() {
         }
       >
         {signOutFailed && (
-          <Banner message="We couldn’t sign you out." onDismiss={dismissSignOutError} />
+          <Banner message="We couldn't sign you out." onDismiss={dismissSignOutError} />
         )}
         {error && <Banner message={error} onDismiss={() => setError('')} />}
         {!accountPage && preferencesBanner}
@@ -329,7 +329,7 @@ export default function App() {
           <Banner
             key={preferences.timezone}
             tone="warning"
-            message="We couldn’t use your saved timezone, so we’re showing times in UTC. Choose another timezone in Preferences."
+            message="We couldn't use your saved timezone, so we're showing times in UTC. Choose another timezone in Preferences."
           />
         )}
         {analyticsPage ? (

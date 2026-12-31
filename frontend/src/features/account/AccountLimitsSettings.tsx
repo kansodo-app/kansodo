@@ -26,7 +26,8 @@ export default function AccountLimitsSettings() {
         if (!signal.aborted) setLimits(data);
       },
       (err: unknown) => {
-        if (!signal.aborted) setError(loadErrorMessage(err, 'We couldn’t load your account limits.'));
+        if (!signal.aborted)
+          setError(loadErrorMessage(err, "We couldn't load your account limits."));
       },
     );
     return () => controller.abort();
@@ -35,13 +36,21 @@ export default function AccountLimitsSettings() {
   if (error) {
     return (
       <>
-        <p className="account-description" role="alert">{error}</p>
-        <button className="button secondary" onClick={reload}>Try again</button>
+        <p className="account-description" role="alert">
+          {error}
+        </p>
+        <button className="button secondary" onClick={reload}>
+          Try again
+        </button>
       </>
     );
   }
   if (!limits) {
-    return <p className="account-description" role="status">Loading your account limits…</p>;
+    return (
+      <p className="account-description" role="status">
+        Loading your account limits…
+      </p>
+    );
   }
 
   return (

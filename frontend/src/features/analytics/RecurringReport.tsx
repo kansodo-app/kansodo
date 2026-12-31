@@ -71,7 +71,10 @@ export default function RecurringReport({
                 { value: '', label: 'All series' },
                 ...choices.map((s, i) => {
                   const suffix = !s.title || duplicates.has(s.title) ? ` (${i + 1})` : '';
-                  return { value: s.id, label: `${s.title || 'Deleted series'}${suffix} · ${s.state}` };
+                  return {
+                    value: s.id,
+                    label: `${s.title || 'Deleted series'}${suffix} · ${s.state}`,
+                  };
                 }),
               ]}
             />
@@ -80,7 +83,7 @@ export default function RecurringReport({
             <section className="report-card">
               <ReportTitle
                 title="Consistency"
-                info="How often you complete recurring tasks. Skips and misses lower your score. Paused days don’t count."
+                info="How often you complete recurring tasks. Skips and misses lower your score. Paused days don't count."
               />
               <div className="consistency-value">
                 <strong>{percent(completed, outcomes)}</strong>

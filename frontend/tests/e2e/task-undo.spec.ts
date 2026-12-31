@@ -1,7 +1,10 @@
 import { expect } from '@playwright/test';
 import { test } from './helpers/email';
 
-test('undo creation, edits and duplication while keeping deletion permanent', async ({ page, register }) => {
+test('undo creation, edits and duplication while keeping deletion permanent', async ({
+  page,
+  register,
+}) => {
   await register('undo');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const task = button('Buy tea');
@@ -26,10 +29,12 @@ test('undo creation, edits and duplication while keeping deletion permanent', as
   const show = button('Show 1 task');
   await expect(show).toBeEnabled();
   await expect(button('Undo')).toBeVisible();
-  expect(await show.evaluate((el) => {
-    const { x, y, width, height } = el.getBoundingClientRect();
-    return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  })).toBe(true);
+  expect(
+    await show.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }),
+  ).toBe(true);
   await show.click();
   await undoAction('Task created.');
   await expect(empty).toBeVisible();
@@ -81,8 +86,12 @@ test('quick priority changes can be cancelled or undone', async ({ page, registe
   await priority.selectOption('medium');
   await button('Save changes').click();
   await expect(badge).toHaveAccessibleDescription('medium');
-  await page.getByRole('status').filter({ hasText: 'Priority updated.' }).getByRole('button', {
-    name: 'Undo',
-  }).click();
+  await page
+    .getByRole('status')
+    .filter({ hasText: 'Priority updated.' })
+    .getByRole('button', {
+      name: 'Undo',
+    })
+    .click();
   await expect(badge).toHaveAccessibleDescription('high');
 });

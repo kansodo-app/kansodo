@@ -9,6 +9,4 @@ description = "The Keycloak JDBC address contains no credentials."
 condition = "AND"
 paths = ['''(^|/)compose\.yaml$''']
 regexTarget = "line"
-regexes = [
-    '''^\s*KC_DB_URL:\s*jdbc:postgresql://keycloak-db:5432/keycloak\s*$''',
-]
+regexes = ['''^\s*KC_DB_URL:\s*jdbc:postgresql://keycloak-db:5432/keycloak\s*$''']

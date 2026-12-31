@@ -34,7 +34,11 @@
       "serviceAccountsEnabled": false,
       "rootUrl": "${KANSODO_APP_URL}",
       "baseUrl": "${KANSODO_APP_URL}/",
-      "redirectUris": ["${KANSODO_APP_URL}/", "${KANSODO_APP_URL}/account", "${KANSODO_APP_URL}/analytics"],
+      "redirectUris": [
+        "${KANSODO_APP_URL}/",
+        "${KANSODO_APP_URL}/account",
+        "${KANSODO_APP_URL}/analytics"
+      ],
       "webOrigins": ["${KANSODO_APP_URL}"],
       "attributes": {
         "pkce.code.challenge.method": "S256",

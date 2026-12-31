@@ -99,7 +99,9 @@ export function TagBadge({
 export function TaskTags({ ids }: { ids: string[] }) {
   const { tags, filter } = useTags();
   const [expanded, setExpanded] = useState(false);
-  const selected = ids.map((id) => tags.find((t) => t.id === id)).filter((tag) => tag !== undefined);
+  const selected = ids
+    .map((id) => tags.find((t) => t.id === id))
+    .filter((tag) => tag !== undefined);
   if (!selected.length) return null;
   return (
     <div className="task-tags">

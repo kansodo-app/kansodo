@@ -43,7 +43,7 @@ export default function SeriesHistory({
   const { data, error, list, pagination } = useDialogPage(
     load,
     historyPageSize,
-    'We couldn’t load the series history.',
+    "We couldn't load the series history.",
     'Series history pages',
   );
   const date = (day: string, time?: string | null) =>

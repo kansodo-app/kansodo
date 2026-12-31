@@ -36,7 +36,7 @@ export default function DataSettings({
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
       'Tasks exported.',
-      'We couldn’t export your tasks.',
+      "We couldn't export your tasks.",
     );
   }
 
@@ -62,14 +62,14 @@ export default function DataSettings({
         } else {
           const reference = outcome.reference ? ` Reference: ${outcome.reference}` : '';
           onSignedOutConfirmation(
-            `We couldn’t confirm the outcome of your deletion request. Do not resubmit. Contact support if you need help.${reference}`,
+            `We couldn't confirm the outcome of your deletion request. Do not resubmit. Contact support if you need help.${reference}`,
             'warning',
           );
         }
         keycloak.clearToken();
       },
       '',
-      'We couldn’t delete your account.',
+      "We couldn't delete your account.",
     );
   }
 

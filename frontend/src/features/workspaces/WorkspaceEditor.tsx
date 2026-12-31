@@ -22,7 +22,7 @@ export default function WorkspaceEditor({
   const [color, setColor] = useState<WorkspaceColor>(workspace?.color || 'sage');
   const { busy, modalProps, submitAction } = useModalAction(
     onClose,
-    'We couldn’t save your workspace.',
+    "We couldn't save your workspace.",
   );
 
   const input = { name: name.trim(), color, icon };

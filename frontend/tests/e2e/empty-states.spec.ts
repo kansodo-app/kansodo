@@ -1,7 +1,10 @@
 import { expect } from '@playwright/test';
 import { test } from './helpers/email';
 
-test('empty tag, activity and usage messages have matching dividers', async ({ page, register }) => {
+test('empty tag, activity and usage messages have matching dividers', async ({
+  page,
+  register,
+}) => {
   await register('dividers');
   await page.goto('/account');
   const select = (name: string) => page.getByRole('button', { name, exact: true }).click();

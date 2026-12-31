@@ -1,5 +1,3 @@
-"""The account block doubles as the recovery queue. No network I/O inside transactions."""
-
 import logging
 import random
 import time

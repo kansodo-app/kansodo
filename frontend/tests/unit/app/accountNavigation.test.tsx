@@ -30,7 +30,7 @@ it('opens Manage account inside Kansodo and updates the displayed profile', asyn
   expect(screen.getByText('alex@example.com')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /^My tasks/ }));
   expect(window.location.pathname).toBe('/');
-  expect(screen.getByText('Hello, Sam. Let’s make room for what matters.')).toBeInTheDocument();
+  expect(screen.getByText("Hello, Sam. Let's make room for what matters.")).toBeInTheDocument();
 });
 
 it('clears optional profile names and falls back to a generic greeting', async () => {
@@ -49,7 +49,7 @@ it('clears optional profile names and falls back to a generic greeting', async (
   await screen.findByText('Profile updated.');
   expect(api.updateAccount).toHaveBeenCalledWith({ first_name: '', last_name: '' });
   await user.click(screen.getByRole('button', { name: /^My tasks/ }));
-  expect(screen.getByText('Hello, there. Let’s make room for what matters.')).toBeInTheDocument();
+  expect(screen.getByText("Hello, there. Let's make room for what matters.")).toBeInTheDocument();
 });
 
 it('uses a generic greeting when the token has no first name', async () => {
@@ -57,9 +57,9 @@ it('uses a generic greeting when the token has no first name', async () => {
   keycloak.tokenParsed = { preferred_username: 'test@example.com', email: 'test@example.com' };
   try {
     await renderTaskList();
-    expect(screen.getByText('Hello, there. Let’s make room for what matters.')).toBeInTheDocument();
+    expect(screen.getByText("Hello, there. Let's make room for what matters.")).toBeInTheDocument();
     expect(
-      screen.queryByText('Hello, test. Let’s make room for what matters.'),
+      screen.queryByText("Hello, test. Let's make room for what matters."),
     ).not.toBeInTheDocument();
   } finally {
     keycloak.tokenParsed = claims;

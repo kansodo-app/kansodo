@@ -34,7 +34,7 @@ export default function DailyCompletions({
   const { data, error, list, pagination } = useDialogPage(
     load,
     historyPageSize,
-    'We couldn’t load your completed tasks.',
+    "We couldn't load your completed tasks.",
     hourStart ? 'Hourly completion pages' : 'Daily completion pages',
   );
 

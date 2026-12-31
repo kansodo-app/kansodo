@@ -1,21 +1,32 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
-                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.6.xsd">
+<?xml version="1.0" encoding="UTF-8" ?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.6.xsd"
+>
     <changeSet id="email-quota-1" author="kansodo">
         <createTable tableName="KANSODO_VERIFICATION_EMAIL">
             <column name="USER_ID" type="VARCHAR(36)">
-                <constraints primaryKey="true" nullable="false" primaryKeyName="PK_KANSODO_VERIFICATION_EMAIL"/>
+                <constraints
+                    primaryKey="true"
+                    nullable="false"
+                    primaryKeyName="PK_KANSODO_VERIFICATION_EMAIL"
+                />
             </column>
             <column name="SENT_AT" type="VARCHAR(255)">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
-        <addForeignKeyConstraint baseTableName="KANSODO_VERIFICATION_EMAIL" baseColumnNames="USER_ID"
-                                 referencedTableName="USER_ENTITY" referencedColumnNames="ID"
-                                 constraintName="FK_KANSODO_EMAIL_USER" onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            baseTableName="KANSODO_VERIFICATION_EMAIL"
+            baseColumnNames="USER_ID"
+            referencedTableName="USER_ENTITY"
+            referencedColumnNames="ID"
+            constraintName="FK_KANSODO_EMAIL_USER"
+            onDelete="CASCADE"
+        />
         <rollback>
-            <dropTable tableName="KANSODO_VERIFICATION_EMAIL"/>
+            <dropTable tableName="KANSODO_VERIFICATION_EMAIL" />
         </rollback>
     </changeSet>
     <changeSet id="account-deletion-1" author="kansodo" dbms="postgresql">

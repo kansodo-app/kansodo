@@ -46,7 +46,7 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     await expect(page.getByRole('button', { name: /^Switch workspace/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeEnabled();
     await expect(
-      page.getByText('Hello, there. Let’s make room for what matters.', { exact: true }),
+      page.getByText("Hello, there. Let's make room for what matters.", { exact: true }),
     ).toBeVisible();
     await page.goto('/account');
     await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email);
@@ -64,7 +64,7 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
       'Switch workspace, current: Personal',
     );
     await expect(
-      page.getByText('Hello, Alex. Let’s make room for what matters.', { exact: true }),
+      page.getByText("Hello, Alex. Let's make room for what matters.", { exact: true }),
     ).toBeVisible();
     await addTask(page, 'Book a dentist appointment');
     await page.getByRole('button', { name: 'Analytics', exact: true }).click();
@@ -155,7 +155,7 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
       'Switch workspace, current: Work',
     );
     await expect(
-      page.getByText('Hello, Alex. Let’s make room for what matters.', { exact: true }),
+      page.getByText("Hello, Alex. Let's make room for what matters.", { exact: true }),
     ).toBeVisible();
     await expect(page.locator('.task-row')).toHaveCount(0);
     await expect(page.locator('.overview-item').first().locator('strong')).toContainText('0');

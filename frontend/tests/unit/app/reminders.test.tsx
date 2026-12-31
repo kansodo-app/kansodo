@@ -128,11 +128,13 @@ it('opens the task from an expired snooze link without submitting another snooze
 it('shows the current snooze if another tab uses the link before confirmation', async () => {
   const user = userEvent.setup();
   history.replaceState(null, '', '/?task=one&snooze=receipt');
-  vi.mocked(api.task).mockResolvedValueOnce(task).mockResolvedValueOnce({
-    ...task,
-    snooze_available: false,
-    snoozed_until: '2099-01-02T10:30:00Z',
-  });
+  vi.mocked(api.task)
+    .mockResolvedValueOnce(task)
+    .mockResolvedValueOnce({
+      ...task,
+      snooze_available: false,
+      snoozed_until: '2099-01-02T10:30:00Z',
+    });
   vi.mocked(api.snooze).mockRejectedValueOnce(new NotFoundError());
   await renderTaskList();
   await user.click(await screen.findByRole('button', { name: 'Snooze 10 min' }));
@@ -210,7 +212,9 @@ it.each([
   ['2027-11-07', '01:30', 0, '05:30'],
   ['2027-11-07', '02:30', 60, '06:30'],
 ])('resolves %s %s with %i minutes lead across clock changes', (day, clock, lead, utc) => {
-  expect(reminderTime(day, clock, lead, 'America/New_York')).toBe(Date.parse(day + 'T' + utc + 'Z'));
+  expect(reminderTime(day, clock, lead, 'America/New_York')).toBe(
+    Date.parse(day + 'T' + utc + 'Z'),
+  );
 });
 
 it('skips the preview for out-of-range custom offsets', () => {
@@ -225,17 +229,20 @@ it('previews a snooze until the schedule changes, using account time and date fo
     date_format: 'DD/MM/YYYY',
     time_format: '12h',
   });
-  serveTasks([{
-    ...task,
-    due_date: '2099-01-02',
-    due_time: '00:15',
-    reminder: 60,
-    reminder_at: '2099-01-02T07:15:00Z',
-    snoozed_until: '2099-01-02T08:10:00Z',
-  }]);
+  serveTasks([
+    {
+      ...task,
+      due_date: '2099-01-02',
+      due_time: '00:15',
+      reminder: 60,
+      reminder_at: '2099-01-02T07:15:00Z',
+      snoozed_until: '2099-01-02T08:10:00Z',
+    },
+  ]);
   await renderTaskList();
-  expect(screen.getByRole('button', { name: 'Edit reminder for ' + task.title }))
-    .toHaveAccessibleDescription('Snoozed to 12:10 AM');
+  expect(
+    screen.getByRole('button', { name: 'Edit reminder for ' + task.title }),
+  ).toHaveAccessibleDescription('Snoozed to 12:10 AM');
   await user.click(screen.getByRole('button', { name: task.title }));
   const reminder = screen.getByLabelText('Email reminder');
   expect(screen.getByText('Email will be sent 02/01/2099 at 12:10 AM PST.')).toBeVisible();
@@ -284,7 +291,7 @@ it.each(['?task=one', '?task=one&snooze=receipt', '?task=one&complete=delivery']
   'reports a missing task once and clears the reminder link %s',
   async (query) => {
     history.replaceState(null, '', '/' + query);
-    const message = 'We couldn’t find your task.';
+    const message = "We couldn't find your task.";
     vi.mocked(api.task).mockRejectedValueOnce(new NotFoundError(message));
     await renderTaskList();
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
@@ -342,7 +349,13 @@ it('creates the dated task with the displayed None when preferences failed to lo
 
 it('allows unrelated edits after a reminder passes but validates schedule changes', async () => {
   const user = userEvent.setup();
-  const saved = { ...task, description: '', due_date: '2020-01-02', due_time: '13:45', reminder: 15 };
+  const saved = {
+    ...task,
+    description: '',
+    due_date: '2020-01-02',
+    due_time: '13:45',
+    reminder: 15,
+  };
   serveTasks([saved]);
   await renderTaskList();
   await user.click(screen.getByRole('button', { name: task.title }));

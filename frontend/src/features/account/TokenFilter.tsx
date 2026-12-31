@@ -3,7 +3,11 @@ import { KeyRound } from 'lucide-react';
 export type TokenOptions = ReadonlyMap<string, { name: string; revoked: boolean }>;
 
 export function RevokedBadge() {
-  return <span className="token-badge" data-tone="revoked">Revoked</span>;
+  return (
+    <span className="token-badge" data-tone="revoked">
+      Revoked
+    </span>
+  );
 }
 
 export default function TokenFilter({

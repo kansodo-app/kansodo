@@ -50,7 +50,7 @@ def validate_tags(session, user, ids):
 def find_tag(session, user, key):
     tag = session.scalar(select(Tag).where(visible_tags(user), Tag.id == key))
     if not tag:
-        raise HTTPException(404, "We couldn’t find this tag.")
+        raise HTTPException(404, "We couldn't find this tag.")
     return tag
 
 

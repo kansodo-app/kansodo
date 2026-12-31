@@ -115,6 +115,11 @@ it('keeps series filters when paging and cancels the previous request', async ()
   expect(screen.queryByText(change)).not.toBeInTheDocument();
   expect(history.mock.calls[0][5].aborted).toBe(true);
   expect(history).toHaveBeenLastCalledWith(
-    'priority=high', 'walk', '2026-01-01', '2026-01-31', 2, expect.any(AbortSignal),
+    'priority=high',
+    'walk',
+    '2026-01-01',
+    '2026-01-31',
+    2,
+    expect.any(AbortSignal),
   );
 });

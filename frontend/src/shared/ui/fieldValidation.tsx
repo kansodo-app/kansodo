@@ -39,7 +39,10 @@ export function useFieldValidation({
           : error,
     );
     refresh?.();
-    if ((message || showError || (showMissing && valueMissing)) && message !== field.validationMessage) {
+    if (
+      (message || showError || (showMissing && valueMissing)) &&
+      message !== field.validationMessage
+    ) {
       setMessage(field.validationMessage);
     }
   }

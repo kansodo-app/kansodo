@@ -235,11 +235,7 @@ export default function DatePicker({
             <button type="button" onClick={() => select('')}>
               Clear date
             </button>
-            <button
-              type="button"
-              disabled={outsideRange(today)}
-              onClick={() => select(today)}
-            >
+            <button type="button" disabled={outsideRange(today)} onClick={() => select(today)}>
               Today
             </button>
           </div>

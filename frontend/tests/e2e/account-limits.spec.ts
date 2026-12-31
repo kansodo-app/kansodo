@@ -14,14 +14,19 @@ test('account limits reflect a new account on desktop and mobile', async ({ page
   for (const width of [1440, 1110, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole('meter', { name: 'Personal access tokens' })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     const track = await workspaces.boundingBox();
     const fill = await workspaces.locator('div').boundingBox();
     expect(fill!.width / track!.width).toBeCloseTo(0.1, 2);
   }
 });
 
-test('Developer shows API usage, reset time and the exhausted quota', async ({ page, register }) => {
+test('Developer shows API usage, reset time and the exhausted quota', async ({
+  page,
+  register,
+}) => {
   await register('api-usage');
   await page.goto('/account');
   let remaining = 358;
@@ -38,7 +43,9 @@ test('Developer shows API usage, reset time and the exhausted quota', async ({ p
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(usage).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
     }
     await page.getByRole('button', { name: 'Account limits' }).click();
   }

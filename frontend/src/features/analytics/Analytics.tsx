@@ -44,7 +44,8 @@ function dateRangeErrors(period: CustomPeriod, today: string, format: Preference
   function error(value: string, invalid: boolean | undefined, field: string) {
     if (invalid) return `Enter ${field} date like ${formatDate('2026-01-31', format)}.`;
     if (!value) return `Enter ${field} date.`;
-    if (value < earliestDate) return `Choose a date on or after ${formatDate(earliestDate, format)}.`;
+    if (value < earliestDate)
+      return `Choose a date on or after ${formatDate(earliestDate, format)}.`;
     if (value > today) return 'Choose today or an earlier date.';
     return '';
   }
@@ -73,7 +74,7 @@ function useReport(query: string | null, refresh: number | null, timezone: strin
           const report = old?.key === key ? old.report : undefined;
           const error = loadErrorMessage(
             err,
-            `We couldn’t ${report ? 'refresh' : 'load'} your analytics.`,
+            `We couldn't ${report ? 'refresh' : 'load'} your analytics.`,
           );
           return { key, report, error };
         });
@@ -84,7 +85,7 @@ function useReport(query: string | null, refresh: number | null, timezone: strin
   const failure = current?.error && (
     <Banner
       tone={current.report ? 'warning' : 'error'}
-      message={current.error + (current.report ? ' You’re seeing the last successful report.' : '')}
+      message={current.error + (current.report ? " You're seeing the last successful report." : '')}
       onDismiss={() => setResult({ key, report: current.report })}
     />
   );
@@ -132,7 +133,8 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
   if (selected) params.set('workspace_id', selected.id);
   const query = params.toString();
   const selectedPeriod = periodFor(range, today, [], custom);
-  const errors = range === 'custom' ? dateRangeErrors(custom, today, preferences.date_format) : null;
+  const errors =
+    range === 'custom' ? dateRangeErrors(custom, today, preferences.date_format) : null;
   const valid = !errors?.start && !errors?.end;
   // Workload always reflects the current snapshot. Only bound the activity query.
   const interval = chartInterval(range, selectedPeriod);
@@ -526,7 +528,7 @@ function Dashboard({
             <section className="report-card">
               <ReportTitle
                 title="Completion statistics"
-                info="Daily averages include days with no completions. Streaks include weekends. Finish time excludes pauses and waiting before a generated task’s due day."
+                info="Daily averages include days with no completions. Streaks include weekends. Finish time excludes pauses and waiting before a generated task's due day."
               />
               <dl className="report-stats">
                 <div>
@@ -644,7 +646,7 @@ function Dashboard({
                 <>
                   <Bars groups={load.deadlines} />
                   <p className="deadline-summary">
-                    {load.thisWeek.length} due from today through week’s end
+                    {load.thisWeek.length} due from today through week's end
                   </p>
                 </>
               ) : (

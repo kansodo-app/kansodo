@@ -60,9 +60,7 @@ export default function WorkspaceSwitcher({
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <span className="workspace-label">
-        Workspace
-      </span>
+      <span className="workspace-label">Workspace</span>
       <button
         className="workspace-trigger"
         ref={trigger}

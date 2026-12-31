@@ -69,7 +69,12 @@ export function TagPicker({
       }}
     >
       <label htmlFor={id}>
-        Tags {create && <span aria-hidden="true">{ids.length} of {limit}</span>}
+        Tags{' '}
+        {create && (
+          <span aria-hidden="true">
+            {ids.length} of {limit}
+          </span>
+        )}
       </label>
       <div className="tag-input field-control">
         <div className="tag-input-values">
@@ -152,18 +157,14 @@ export function TagPicker({
       </div>
       {error && (
         <button type="button" className="tag-retry" onClick={retry}>
-          Couldn’t load tags. Retry
+          Couldn't load tags. Retry
         </button>
       )}
       {open && !error && (
         <div className="tag-options" ref={options}>
           <div className="tag-options-list">
             {onUntagged && !term && (
-              <button
-                type="button"
-                aria-pressed={untagged}
-                onClick={toggleUntagged}
-              >
+              <button type="button" aria-pressed={untagged} onClick={toggleUntagged}>
                 Untagged{untagged && <Check size={16} />}
               </button>
             )}

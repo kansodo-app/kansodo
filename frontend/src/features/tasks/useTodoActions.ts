@@ -47,7 +47,7 @@ export function useTodoActions(
         }
         onUpdated(updated);
       },
-      'We couldn’t update your task.',
+      "We couldn't update your task.",
     );
   }
 
@@ -72,7 +72,7 @@ export function useTodoActions(
         onDuplicated(copy);
         onNotice('Task duplicated.', undoId);
       },
-      'We couldn’t duplicate your task.',
+      "We couldn't duplicate your task.",
     );
   }
 

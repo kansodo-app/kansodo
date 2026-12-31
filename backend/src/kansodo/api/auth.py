@@ -73,7 +73,7 @@ class TokenVerifier:
         except PyJWKClientConnectionError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="We couldn’t connect to the sign-in service. Please try again.",
+                detail="We couldn't connect to the sign-in service. Please try again.",
             ) from exc
         except (PyJWTError, ValueError, TypeError) as exc:
             raise HTTPException(

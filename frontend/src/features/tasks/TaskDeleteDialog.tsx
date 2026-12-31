@@ -13,7 +13,7 @@ export default function TaskDeleteDialog({
 }) {
   const { busy, modalProps, submitAction } = useModalAction(
     onClose,
-    'We couldn’t delete your task.',
+    "We couldn't delete your task.",
   );
   const series = todo.recurrence && !todo.completed;
   return (
@@ -22,7 +22,8 @@ export default function TaskDeleteDialog({
       description={
         <>
           Task <strong>{todo.title}</strong> will be permanently deleted.
-          {series && ' No future occurrences will be created. Completed tasks will stay in your history.'}
+          {series &&
+            ' No future occurrences will be created. Completed tasks will stay in your history.'}
         </>
       }
       {...modalProps}

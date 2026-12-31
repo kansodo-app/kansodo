@@ -50,7 +50,7 @@ export default function TaskPage({ firstName, workspace, toolbar, ...list }: Pro
   const taskHeading = {
     all: {
       title: 'Your tasks. Your pace.',
-      description: `Hello, ${firstName}. Let’s make room for what matters.`,
+      description: `Hello, ${firstName}. Let's make room for what matters.`,
     },
     today: { title: 'Today', description: 'Your open tasks due today.' },
     upcoming: {
@@ -59,7 +59,7 @@ export default function TaskPage({ firstName, workspace, toolbar, ...list }: Pro
     },
     overdue: { title: 'Overdue', description: 'Open tasks past their due date or time.' },
     completed: {
-      title: 'Look how far you’ve come.',
+      title: "Look how far you've come.",
       description: 'Every checked box is a step forward.',
     },
   }[view];

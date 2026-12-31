@@ -27,7 +27,8 @@ export default function Modal({
     const dialog = ref.current;
     const opener = document.activeElement;
     dialog?.showModal();
-    const target = dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog?.querySelector('h2');
+    const target =
+      dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog?.querySelector('h2');
     target?.focus();
     return () => {
       dialog?.close();

@@ -159,7 +159,10 @@ test('preference actions stay visible while the settings scroll', async ({ page,
   expect(box.y + box.height).toBeLessThan((await save.boundingBox())!.y);
 });
 
-test('dark preferences keep pending edits and long timezones readable', async ({ page, register }) => {
+test('dark preferences keep pending edits and long timezones readable', async ({
+  page,
+  register,
+}) => {
   await register('appearance');
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/account');
@@ -211,7 +214,10 @@ test('sidebar preview matches navigation and the whole checkbox label toggles', 
   await expect(checkbox).toBeChecked();
 });
 
-test('long workspace and series selections remain readable on phones', async ({ page, register }) => {
+test('long workspace and series selections remain readable on phones', async ({
+  page,
+  register,
+}) => {
   await register('long-selections');
   await page.setViewportSize({ width: 320, height: 720 });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -237,7 +243,7 @@ test('long workspace and series selections remain readable on phones', async ({ 
   await selection.selectOption({ label: 'Personal' });
   await expect(display).toHaveAttribute('data-value', 'Personal');
   expect(wrappedHeight).toBeGreaterThan((await selection.boundingBox())!.height);
-  const title = 'Summarize this week’s reading and send feedback to the group';
+  const title = "Summarize this week's reading and send feedback to the group";
   await page.getByLabel('Task name').fill(title);
   await page.getByLabel('Repeat', { exact: true }).selectOption('day');
   await button('Add task').click();
@@ -269,10 +275,12 @@ test('keyboard focus stays visible in menus and the enlarged task editor', async
   await expect(option).toBeFocused();
   await expect(option).toHaveCSS('outline-style', 'solid');
   // The option fills the scrolling list, so an outside outline would be clipped.
-  expect(await option.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
-  })).toBeLessThanOrEqual(0);
+  expect(
+    await option.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    }),
+  ).toBeLessThanOrEqual(0);
   await page.keyboard.press('Escape');
   await expect(workspace).toBeFocused();
 

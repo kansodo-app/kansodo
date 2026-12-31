@@ -115,7 +115,8 @@ async function request<T>(
   if (expected === 'deletion') {
     if (response.status === 204) return { status: 'completed' } as T;
     const reference = (body as { reference?: unknown } | null)?.reference;
-    const valid = typeof reference === 'string' &&
+    const valid =
+      typeof reference === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference);
     if (response.status === 202 && valid) return { status: 'pending', reference } as T;
     if (response.status >= 500 || response.ok)
@@ -133,7 +134,7 @@ async function request<T>(
   )
     throw new ReauthenticationRequired();
   if (response.status === 413)
-    throw new Error('There’s too much information to save. Shorten your text and try again.');
+    throw new Error("There's too much information to save. Shorten your text and try again.");
   if (response.status === 404) throw new NotFoundError(errorDetail(body));
   if (response.status === 409) throw new ConflictError(errorDetail(body));
   if (!response.ok) throw new Error(errorDetail(body));
@@ -188,10 +189,7 @@ type NamedItem = { id: string; name: string };
 
 function hasName(item: NamedItem) {
   return (
-    typeof item?.id === 'string' &&
-    !!item.id &&
-    typeof item.name === 'string' &&
-    !!item.name.trim()
+    typeof item?.id === 'string' && !!item.id && typeof item.name === 'string' && !!item.name.trim()
   );
 }
 
@@ -213,7 +211,8 @@ async function requestProfile(path: string, init: RequestInit) {
     typeof profile.email !== 'string' ||
     typeof profile.first_name !== 'string' ||
     typeof profile.last_name !== 'string'
-  ) throw new Error(requestError);
+  )
+    throw new Error(requestError);
   return profile;
 }
 
@@ -236,7 +235,8 @@ async function requestPreferences(init: RequestInit) {
     !sameSelection(defaultPreferences.sidebar_order, data.sidebar_order) ||
     !Array.isArray(data.hidden_sidebar_views) ||
     !Array.isArray(data.hidden_task_counts)
-  ) throw new Error(requestError);
+  )
+    throw new Error(requestError);
   return data;
 }
 
@@ -380,7 +380,8 @@ export const api = {
       !Array.isArray(report.tasks) ||
       (report.recurring &&
         (!Array.isArray(report.recurring.series) || !Array.isArray(report.recurring.forecast)))
-    ) throw new Error(requestError);
+    )
+      throw new Error(requestError);
     return report;
   },
   seriesHistory: (
@@ -438,13 +439,17 @@ export const api = {
     const data = await request<AccountLimits>('/account/limits', { signal });
     for (const item of [data.workspaces, data.tasks, data.tags, data.tokens]) {
       if (
-        !Number.isSafeInteger(item?.used) || item.used < 0 ||
-        !Number.isSafeInteger(item.limit) || item.limit <= 0
-      ) throw new Error(requestError);
+        !Number.isSafeInteger(item?.used) ||
+        item.used < 0 ||
+        !Number.isSafeInteger(item.limit) ||
+        item.limit <= 0
+      )
+        throw new Error(requestError);
     }
     return data;
   },
-  sessions: (signal?: AbortSignal) => request<AccountSession[]>('/account/sessions', { signal }, 'array'),
+  sessions: (signal?: AbortSignal) =>
+    request<AccountSession[]>('/account/sessions', { signal }, 'array'),
   signOutSessions: (id?: string) =>
     requestEmpty(`/account/sessions${id ? '/' + encodeURIComponent(id) : ''}`, {
       method: 'DELETE',
@@ -458,7 +463,8 @@ export const api = {
       !Array.isArray(data.tags) ||
       !Array.isArray(data.tasks) ||
       !data.tasks.every(hasTaskData)
-    ) throw new Error(requestError);
+    )
+      throw new Error(requestError);
     return data;
   },
   deleteAccount: (current_password: string, confirmation: string) =>
@@ -497,13 +503,14 @@ export const api = {
     anchor_day: number,
     signal: AbortSignal,
   ) => {
-    const schedule = await request<{ dates: string[]; final: string | null; remaining: number | null }>(
-      '/todos/schedule',
-      {
-        ...json('POST', { recurrence, scheduled_date, due_date, anchor_day }),
-        signal,
-      },
-    );
+    const schedule = await request<{
+      dates: string[];
+      final: string | null;
+      remaining: number | null;
+    }>('/todos/schedule', {
+      ...json('POST', { recurrence, scheduled_date, due_date, anchor_day }),
+      signal,
+    });
     if (!Array.isArray(schedule.dates)) throw new Error(requestError);
     return schedule;
   },

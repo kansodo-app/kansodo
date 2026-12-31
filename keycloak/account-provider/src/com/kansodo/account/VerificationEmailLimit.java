@@ -25,9 +25,12 @@ public final class VerificationEmailLimit extends WebApplicationException {
             .header("Cache-Control", "no-store")
             .entity(
                 Map.of(
-                    "error", "verification_email_limit",
-                    "detail", detail,
-                    "error_description", detail
+                    "error",
+                    "verification_email_limit",
+                    "detail",
+                    detail,
+                    "error_description",
+                    detail
                 )
             )
             .build();

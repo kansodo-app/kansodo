@@ -43,8 +43,9 @@ export default function ReminderLink({
       .catch((error) => {
         if (controller.signal.aborted) return;
         // Keep transient failures retryable on refresh.
-        if (error instanceof NotFoundError) history.replaceState(history.state, '', location.pathname);
-        onError(loadErrorMessage(error, 'We couldn’t open your task.'));
+        if (error instanceof NotFoundError)
+          history.replaceState(history.state, '', location.pathname);
+        onError(loadErrorMessage(error, "We couldn't open your task."));
       });
     return () => controller.abort();
   }, [link, receipt]);
@@ -157,7 +158,7 @@ export default function ReminderLink({
             void perform(
               () => confirm(target),
               '',
-              delivery ? 'We couldn’t complete your task.' : 'We couldn’t snooze this reminder.',
+              delivery ? "We couldn't complete your task." : "We couldn't snooze this reminder.",
             )
           }
         >

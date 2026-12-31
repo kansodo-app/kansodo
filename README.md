@@ -12,6 +12,7 @@ Run commands from the project root.
    ```bash
    (umask 077 && cp -n dev/.env.example dev/.env)
    ```
+
 2. Run `openssl rand -hex 32` separately for each of the three passwords and
    `KANSODO_REMINDER_CLIENT_SECRET`. Fill in the four values in `dev/.env`.
 3. Start the stack with `just dev-setup`. This also enables Mailpit and
@@ -40,14 +41,14 @@ and [API documentation](https://localhost:8000/redoc).
 
 ## Common commands
 
-| Command | Purpose |
-| --- | --- |
-| `just dev-up` | Rebuild after code changes |
-| `just dev-down` | Stop services and keep data and certificates |
-| `just dev-ps` | Check service health |
-| `just logs backend` | Follow logs for a service |
-| `just dev-migrate` | Apply database migrations |
-| `just` | List all commands |
+| Command             | Purpose                                      |
+| ------------------- | -------------------------------------------- |
+| `just dev-up`       | Rebuild after code changes                   |
+| `just dev-down`     | Stop services and keep data and certificates |
+| `just dev-ps`       | Check service health                         |
+| `just logs backend` | Follow logs for a service                    |
+| `just dev-migrate`  | Apply database migrations                    |
+| `just`              | List all commands                            |
 
 ## Development
 
@@ -71,14 +72,14 @@ Run `python -m kansodo.reminder_worker` from the backend environment after
 `alembic upgrade head`. Use the API's database and timezone data. Configure
 the following separately from Keycloak's own verification email settings.
 
-| Variable | Purpose |
-| --- | --- |
-| `KANSODO_APP_URL` | Public HTTPS origin for links in email |
-| `KANSODO_KEYCLOAK_INTERNAL_URL` | Private Keycloak base URL, over a protected connection |
-| `KANSODO_REMINDER_CLIENT_SECRET` | Random shared credential for Keycloak and the worker. Generate with `openssl rand -hex 32` and store as a secret. |
-| `KANSODO_SMTP_HOST`, `KANSODO_SMTP_PORT` | SMTP relay and port (default 587) |
-| `KANSODO_SMTP_FROM` | Verified sender address |
-| `KANSODO_SMTP_USER`, `KANSODO_SMTP_PASSWORD` | Credentials for an authenticated relay. STARTTLS is enabled by default. |
+| Variable                                     | Purpose                                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `KANSODO_APP_URL`                            | Public HTTPS origin for links in email                                                                            |
+| `KANSODO_KEYCLOAK_INTERNAL_URL`              | Private Keycloak base URL, over a protected connection                                                            |
+| `KANSODO_REMINDER_CLIENT_SECRET`             | Random shared credential for Keycloak and the worker. Generate with `openssl rand -hex 32` and store as a secret. |
+| `KANSODO_SMTP_HOST`, `KANSODO_SMTP_PORT`     | SMTP relay and port (default 587)                                                                                 |
+| `KANSODO_SMTP_FROM`                          | Verified sender address                                                                                           |
+| `KANSODO_SMTP_USER`, `KANSODO_SMTP_PASSWORD` | Credentials for an authenticated relay. STARTTLS is enabled by default.                                           |
 
 Keep `/realms/kansodo/kansodo-account/reminder-recipient` off public ingress.
 The worker looks up the current verified address at each send. It never uses

@@ -1,5 +1,5 @@
-export const connectionError = 'We couldn’t reach Kansodo. Check your connection.';
-export const requestError = 'We couldn’t complete your request.';
+export const connectionError = "We couldn't reach Kansodo. Check your connection.";
+export const requestError = "We couldn't complete your request.";
 
 export function temporaryRefreshFailure(error: unknown) {
   // Fetch rejects offline requests with TypeError and malformed JSON with

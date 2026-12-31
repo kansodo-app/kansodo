@@ -22,7 +22,7 @@ initializeAuth()
   .catch(() =>
     root.render(
       <main className="boot-screen">
-        <h1>We couldn’t connect to the sign-in service.</h1>
+        <h1>We couldn't connect to the sign-in service.</h1>
         <p>Check your connection.</p>
         <button className="button primary" onClick={() => window.location.reload()}>
           Try again

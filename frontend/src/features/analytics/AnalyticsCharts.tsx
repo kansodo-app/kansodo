@@ -518,7 +518,10 @@ export function Heatmap({
             </div>
           )}
           {firstColumn > 0 && (
-            <span aria-hidden="true" style={{ flex: `0 0 ${firstColumn * weekWidth - compactGap}px` }} />
+            <span
+              aria-hidden="true"
+              style={{ flex: `0 0 ${firstColumn * weekWidth - compactGap}px` }}
+            />
           )}
           {Array.from({ length: stop - firstColumn }, (_, index) => {
             const i = firstColumn + index;

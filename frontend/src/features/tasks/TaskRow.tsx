@@ -104,7 +104,8 @@ export default function TaskRow({
     height: number;
     due: string | null;
   } | null>(null);
-  const keepSlot = !todo.reminder_at && !todo.completed && !todo.paused && clearedSlot?.due === todo.due_date;
+  const keepSlot =
+    !todo.reminder_at && !todo.completed && !todo.paused && clearedSlot?.due === todo.due_date;
   const rule = todo.completed ? null : todo.recurrence;
   const recurrenceLabel = todo.recurrence && repeatLabel(todo.recurrence);
   const priorityBadge = (
@@ -230,7 +231,10 @@ export default function TaskRow({
         )}
         <div className="task-schedule">
           {keepSlot && (
-            <span aria-hidden="true" style={{ width: clearedSlot.width, height: clearedSlot.height }} />
+            <span
+              aria-hidden="true"
+              style={{ width: clearedSlot.width, height: clearedSlot.height }}
+            />
           )}
           {todo.reminder_at && (
             <button
@@ -292,7 +296,10 @@ export default function TaskRow({
           )}
         </div>
       </div>
-      <div className="task-actions" data-reminder-slot={!!todo.reminder_at || keepSlot || undefined}>
+      <div
+        className="task-actions"
+        data-reminder-slot={!!todo.reminder_at || keepSlot || undefined}
+      >
         {todo.reminder_at && (
           <button
             type="button"

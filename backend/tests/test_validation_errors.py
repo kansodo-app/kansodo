@@ -119,12 +119,12 @@ def test_account_errors_are_not_cached_and_preserve_details_and_headers(
 ):
     identity_service.change_password.side_effect = HTTPException(
         status,
-        "We couldn’t update your account.",
+        "We couldn't update your account.",
         headers={"WWW-Authenticate": "Bearer", "Retry-After": "30"},
     )
     response = client.post("/api/account/password", headers=headers, json=PASSWORD_CHANGE)
     assert response.status_code == status
-    assert response.json() == {"detail": "We couldn’t update your account."}
+    assert response.json() == {"detail": "We couldn't update your account."}
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["www-authenticate"] == "Bearer"
     assert response.headers["retry-after"] == "30"

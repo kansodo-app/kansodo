@@ -43,7 +43,7 @@ it('refreshes the access token and sends it to the API', async () => {
 it('explains how to shorten an oversized submission even for a plain proxy response', async () => {
   fetch.mockResolvedValue(new Response('Too large', { status: 413 }));
   await expect(api.updateAccount({ first_name: 'Alex' })).rejects.toThrow(
-    'There’s too much information to save. Shorten your text and try again.',
+    "There's too much information to save. Shorten your text and try again.",
   );
 });
 
@@ -212,9 +212,13 @@ it('keeps a rate-limited request signed in and does not replay the write', async
 
 it('surfaces an API error and handles empty deletion responses', async () => {
   fetch
-    .mockResolvedValueOnce(Response.json({ detail: 'We couldn’t find your task.' }, { status: 404 }))
+    .mockResolvedValueOnce(
+      Response.json({ detail: "We couldn't find your task." }, { status: 404 }),
+    )
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  await expect(api.remove({ ...todo, id: 'missing' })).rejects.toThrow('We couldn’t find your task.');
+  await expect(api.remove({ ...todo, id: 'missing' })).rejects.toThrow(
+    "We couldn't find your task.",
+  );
   await expect(api.remove(todo)).resolves.toBeUndefined();
   const [path, init] = fetch.mock.lastCall!;
   const url = new URL(path, 'https://app.example.test');
@@ -227,7 +231,7 @@ it('surfaces an API error and handles empty deletion responses', async () => {
 it('does not treat a malformed success response as saved data or a rejected session', async () => {
   fetch.mockResolvedValue(new Response('<html>Proxy error</html>', { status: 200 }));
   await expect(api.savePreferences({ theme: 'dark' })).rejects.toThrow(
-    'We couldn’t reach Kansodo. Check your connection.',
+    "We couldn't reach Kansodo. Check your connection.",
   );
   expect(fetch).toHaveBeenCalledOnce();
   expect(keycloak.clearToken).not.toHaveBeenCalled();
@@ -259,12 +263,15 @@ it('keeps history filters but limits the request to the selected day and hour', 
 it.each([
   ['loading tasks', () => api.list()],
   ['creating a task', () => api.create(newTask)],
-] as const)('reports connection loss while %s without replaying the request', async (_, request) => {
-  fetch.mockRejectedValue(new TypeError('Failed to fetch'));
-  await expect(request()).rejects.toThrow('We couldn’t reach Kansodo. Check your connection.');
-  expect(fetch).toHaveBeenCalledOnce();
-  expect(keycloak.clearToken).not.toHaveBeenCalled();
-});
+] as const)(
+  'reports connection loss while %s without replaying the request',
+  async (_, request) => {
+    fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(request()).rejects.toThrow("We couldn't reach Kansodo. Check your connection.");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(keycloak.clearToken).not.toHaveBeenCalled();
+  },
+);
 
 function controlledAbort(reason: 'cancel' | 'timeout') {
   const caller = new AbortController();
@@ -321,7 +328,7 @@ it.each(['Bad gateway', JSON.stringify({ detail: '   ' })])(
   'uses a generic message when the API gives no usable detail (%s)',
   async (body) => {
     fetch.mockResolvedValue(new Response(body, { status: 502 }));
-    await expect(api.list()).rejects.toThrow('We couldn’t complete your request.');
+    await expect(api.list()).rejects.toThrow("We couldn't complete your request.");
   },
 );
 
@@ -369,7 +376,9 @@ it.each([
   { action: 'resume' },
 ] as const)('targets the correct occurrence on $action ($resumeOn)', async (request) => {
   const { action } = request;
-  fetch.mockResolvedValue(action === 'skip' ? new Response(null, { status: 204 }) : Response.json(occurrence));
+  fetch.mockResolvedValue(
+    action === 'skip' ? new Response(null, { status: 204 }) : Response.json(occurrence),
+  );
   // An override can change the displayed deadline without moving the series.
   const moved = { ...occurrence, due_date: '2026-11-04' };
   if (action === 'pause') await api.pause(moved, request.resumeOn, 'action');
@@ -405,14 +414,16 @@ it('does not clear a newer token or replay a write after a late 401', async () =
   await sent.promise;
   keycloak.token = 'new-token';
   reply.resolve(new Response(null, { status: 401 }));
-  await expect(write).rejects.toThrow('We couldn’t complete your request.');
+  await expect(write).rejects.toThrow("We couldn't complete your request.");
   expect(keycloak.clearToken).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledOnce();
 });
 
 it.each([200, 202])('does not confirm account deletion on an unexpected %i', async (status) => {
   fetch.mockResolvedValue(Response.json({ pending: true }, { status }));
-  await expect(api.deleteAccount('password', 'DELETE')).resolves.toMatchObject({ status: 'unknown' });
+  await expect(api.deleteAccount('password', 'DELETE')).resolves.toMatchObject({
+    status: 'unknown',
+  });
   expect(keycloak.clearToken).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledOnce();
 });
@@ -421,13 +432,16 @@ it.each([
   { reason: 'no content', response: () => new Response(null, { status: 204 }) },
   { reason: 'JSON null', response: () => Response.json(null) },
   { reason: 'missing counts', response: () => Response.json({ items: [], total: 0 }) },
-  { reason: 'an invalid deadline', response: () => Response.json({ ...emptyPage, refresh_after: 'later' }) },
+  {
+    reason: 'an invalid deadline',
+    response: () => Response.json({ ...emptyPage, refresh_after: 'later' }),
+  },
   { reason: 'a missing task', response: () => Response.json({ ...emptyPage, items: [null] }) },
   { reason: 'an array', response: () => Response.json([]) },
   { reason: 'a pending operation', response: () => Response.json(emptyPage, { status: 202 }) },
 ])('rejects $reason in place of a task page', async ({ response }) => {
   fetch.mockResolvedValueOnce(response());
-  await expect(api.list()).rejects.toThrow('We couldn’t complete your request.');
+  await expect(api.list()).rejects.toThrow("We couldn't complete your request.");
   expect(fetch).toHaveBeenCalledOnce();
   expect(keycloak.clearToken).not.toHaveBeenCalled();
 });
@@ -437,23 +451,26 @@ const signal = new AbortController().signal;
 it.each([
   ['workspaces', () => api.workspaces(), null],
   ['tags', () => api.tags(signal), { id: 'tag', name: 42 }],
-] as const)('rejects invalid %s before rendering and accepts a later refresh', async (_, load, bad) => {
-  const item = {
-    id: 'home',
-    name: 'Home',
-    color: 'sage',
-    icon: 'home',
-    active_count: 1,
-    task_count: 1,
-  };
-  fetch
-    .mockResolvedValueOnce(Response.json([item, bad]))
-    .mockResolvedValueOnce(Response.json([item]));
-  await expect(load()).rejects.toThrow('We couldn’t complete your request.');
-  expect(fetch).toHaveBeenCalledOnce();
-  expect(keycloak.clearToken).not.toHaveBeenCalled();
-  await expect(load()).resolves.toEqual([item]);
-});
+] as const)(
+  'rejects invalid %s before rendering and accepts a later refresh',
+  async (_, load, bad) => {
+    const item = {
+      id: 'home',
+      name: 'Home',
+      color: 'sage',
+      icon: 'home',
+      active_count: 1,
+      task_count: 1,
+    };
+    fetch
+      .mockResolvedValueOnce(Response.json([item, bad]))
+      .mockResolvedValueOnce(Response.json([item]));
+    await expect(load()).rejects.toThrow("We couldn't complete your request.");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(keycloak.clearToken).not.toHaveBeenCalled();
+    await expect(load()).resolves.toEqual([item]);
+  },
+);
 
 const day = '2027-01-01';
 it.each([
@@ -479,7 +496,7 @@ it.each([
   ['task export', () => api.exportTasks()],
 ] as const)('rejects a generic 200 object for %s without replaying it', async (_, call) => {
   fetch.mockResolvedValueOnce(Response.json({ pending: true }));
-  await expect(call()).rejects.toThrow('We couldn’t complete your request.');
+  await expect(call()).rejects.toThrow("We couldn't complete your request.");
   expect(fetch).toHaveBeenCalledOnce();
   expect(keycloak.clearToken).not.toHaveBeenCalled();
 });
@@ -499,7 +516,7 @@ it('rejects a token rotation missing its one-time secret without rotating again'
   };
   fetch.mockResolvedValueOnce(Response.json({ token }));
   await expect(api.regenerateToken(token.id, null)).rejects.toThrow(
-    'We couldn’t complete your request.',
+    "We couldn't complete your request.",
   );
   expect(fetch).toHaveBeenCalledOnce();
 });
@@ -508,7 +525,7 @@ it('keeps invalid defaults out of the task heading and accepts a later valid res
   fetch
     .mockResolvedValueOnce(Response.json({ ...defaultPreferences, default_view: 'unknown' }))
     .mockResolvedValueOnce(Response.json(defaultPreferences));
-  await expect(api.preferences()).rejects.toThrow('We couldn’t complete your request.');
+  await expect(api.preferences()).rejects.toThrow("We couldn't complete your request.");
   await expect(api.preferences()).resolves.toEqual(defaultPreferences);
 });
 
@@ -522,12 +539,18 @@ it('distinguishes a token challenge from session loss and other access denials',
   expect(keycloak.clearToken).not.toHaveBeenCalled();
 });
 
-it.each([[202, 'pending'], [503, 'unknown']] as const)(
+it.each([
+  [202, 'pending'],
+  [503, 'unknown'],
+] as const)(
   'preserves the deletion reference for HTTP %i without retrying',
   async (status, outcome) => {
     const reference = '8860d6d1-fb33-422a-b777-4fb5f2170bd3';
     fetch.mockResolvedValue(Response.json({ reference }, { status }));
-    await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual({ status: outcome, reference });
+    await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual({
+      status: outcome,
+      reference,
+    });
     expect(fetch).toHaveBeenCalledOnce();
   },
 );

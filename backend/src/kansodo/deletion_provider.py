@@ -1,5 +1,3 @@
-"""Narrow, role-specific Keycloak calls. Never propagate upstream bodies or credentials."""
-
 from datetime import datetime
 from uuid import UUID
 

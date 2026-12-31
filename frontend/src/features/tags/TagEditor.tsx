@@ -23,7 +23,7 @@ export default function TagEditor({
   const { saved } = useTags();
   const [color, setColor] = useState<WorkspaceColor>(tag?.color ?? 'sage');
   const [name, setName] = useState(tag?.name ?? initialName.slice(0, tagNameLimit));
-  const { busy, modalProps, submitAction } = useModalAction(onClose, 'We couldn’t save this tag.');
+  const { busy, modalProps, submitAction } = useModalAction(onClose, "We couldn't save this tag.");
   const unchanged = tag && name.trim() === tag.name && color === tag.color;
   return createPortal(
     <Modal title={tag ? 'Edit tag' : 'New tag'} {...modalProps}>

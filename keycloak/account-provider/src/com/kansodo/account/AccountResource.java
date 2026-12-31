@@ -57,8 +57,10 @@ import org.keycloak.userprofile.ValidationException;
 public final class AccountResource {
 
     private static final Map<String, String> PROFILE_FIELDS = Map.of(
-        "first_name", UserModel.FIRST_NAME,
-        "last_name", UserModel.LAST_NAME
+        "first_name",
+        UserModel.FIRST_NAME,
+        "last_name",
+        UserModel.LAST_NAME
     );
 
     private final KeycloakSession session;
@@ -98,7 +100,8 @@ public final class AccountResource {
         var realm = session.getContext().getRealm();
         if (
             !"kansodo".equals(realm.getName()) ||
-            secret == null || secret.length() < 32 ||
+            secret == null ||
+            secret.length() < 32 ||
             authorization == null ||
             !MessageDigest.isEqual(
                 ("Bearer " + secret).getBytes(StandardCharsets.UTF_8),
@@ -111,8 +114,13 @@ public final class AccountResource {
             return error(400, "Missing account.");
         }
         var user = session.users().getUserById(realm, request.owner());
-        if (user == null || !user.isEnabled() || !user.isEmailVerified() ||
-            user.getEmail() == null || user.getEmail().isBlank()) {
+        if (
+            user == null ||
+            !user.isEnabled() ||
+            !user.isEmailVerified() ||
+            user.getEmail() == null ||
+            user.getEmail().isBlank()
+        ) {
             return noContent();
         }
         return Response.ok(Map.of("email", user.getEmail()))
@@ -138,7 +146,7 @@ public final class AccountResource {
             )
         ) {
             throw new WebApplicationException(
-                error(403, "We couldn’t update your account right now.")
+                error(403, "We couldn't update your account right now.")
             );
         }
     }
@@ -176,7 +184,7 @@ public final class AccountResource {
             !PROFILE_FIELDS.keySet().containsAll(input.keySet()) ||
             input.values().stream().anyMatch(Objects::isNull)
         ) {
-            return error(400, "We couldn’t save your profile. Check your details and try again.");
+            return error(400, "We couldn't save your profile. Check your details and try again.");
         }
         var provider = session.getProvider(UserProfileProvider.class);
         // Use the same ACCOUNT validation and auditing as Keycloak's account API.
@@ -201,7 +209,7 @@ public final class AccountResource {
             event.success();
         } catch (ValidationException exception) {
             event.error(Errors.INVALID_INPUT);
-            return error(400, "We couldn’t save your profile. Check your details and try again.");
+            return error(400, "We couldn't save your profile. Check your details and try again.");
         } catch (ReadOnlyException exception) {
             event.error(Errors.NOT_ALLOWED);
             return error(400, "Your profile is read-only.");
@@ -287,8 +295,11 @@ public final class AccountResource {
     ) {
         var deletions = new Deletions(session, secret, "API");
         var auth = authenticate();
-        if (input == null || !"DELETE".equals(input.confirmation()) ||
-            !auth.user().getId().equals(input.subject())) {
+        if (
+            input == null ||
+            !"DELETE".equals(input.confirmation()) ||
+            !auth.user().getId().equals(input.subject())
+        ) {
             return error(400, "Invalid deletion request.");
         }
         return deletions.authorize(input, () -> {
@@ -454,7 +465,7 @@ public final class AccountResource {
                     .credentialManager()
                     .updateCredential(UserCredentialModel.password(input.newPassword(), false))
             ) {
-                return error(400, "We couldn’t change your password.");
+                return error(400, "We couldn't change your password.");
             }
         } catch (ModelException exception) {
             event.error(Errors.PASSWORD_REJECTED);
@@ -463,7 +474,7 @@ public final class AccountResource {
                 message(
                     exception.getMessage(),
                     exception.getParameters(),
-                    "Your new password doesn’t meet the password requirements."
+                    "Your new password doesn't meet the password requirements."
                 )
             );
         }
@@ -540,7 +551,7 @@ public final class AccountResource {
             event.detail(Details.EMAIL, newEmail);
         } catch (EmailException exception) {
             event.error(Errors.EMAIL_SEND_FAILED);
-            return error(503, "We couldn’t send the confirmation email. Please try again.");
+            return error(503, "We couldn't send the confirmation email. Please try again.");
         } catch (ValidationException exception) {
             for (var validation : exception.getErrors()) {
                 if (

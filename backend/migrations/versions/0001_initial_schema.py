@@ -1,5 +1,3 @@
-"""Initial schema."""
-
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB

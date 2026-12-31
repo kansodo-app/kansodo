@@ -34,12 +34,7 @@ export function sameReminder(a: Reminder, b: Reminder) {
   );
 }
 
-export function reminderTime(
-  day: string,
-  clock: string | null,
-  value: Reminder,
-  zone: string,
-) {
+export function reminderTime(day: string, clock: string | null, value: Reminder, zone: string) {
   if (value == null) return null;
   const timed = typeof value === 'number';
   if (timed && (!Number.isInteger(value) || value < 0 || value > maxLeadMinutes)) return null;
@@ -102,7 +97,8 @@ export function useReminderSchedule(
     return !disabled && scheduleChanged && planned != null && planned <= Date.now();
   }
 
-  const nextEmail = !scheduleChanged && todo?.snoozed_until ? Date.parse(todo.snoozed_until) : planned;
+  const nextEmail =
+    !scheduleChanged && todo?.snoozed_until ? Date.parse(todo.snoozed_until) : planned;
   let reminderPreview: string | undefined;
   if (
     preferences.email_reminders &&

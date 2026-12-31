@@ -32,11 +32,11 @@ test('manage personal tokens and use the versioned API', async ({ page, request 
       times: 1,
     });
     await button('Developer').click();
-    await expect(page.getByText('We couldn’t load developer settings.')).toBeVisible();
+    await expect(page.getByText("We couldn't load developer settings.")).toBeVisible();
     await expect(button('Generate new token')).toBeVisible();
     await expect(page.getByRole('button', { name: /retry/i })).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(page.getByText('We couldn’t load developer settings.')).toHaveCount(0);
+    await expect(page.getByText("We couldn't load developer settings.")).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'API documentation' })).toHaveAttribute(
       'href',
       /\/api\/v1\/redoc$/,
@@ -117,8 +117,9 @@ test('manage personal tokens and use the versioned API', async ({ page, request 
     const prompt = dialog.getByText('Choose at least one workspace.');
     await expect(prompt).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    expect((await dialog.locator('.token-scope label').first().boundingBox())!.height)
-      .toBeGreaterThanOrEqual(44);
+    expect(
+      (await dialog.locator('.token-scope label').first().boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
     await dialog.getByLabel('Personal').check();
     await expect(prompt).toHaveCount(0);
     await expect(dialog.getByText('1 workspace selected')).toBeVisible();
@@ -141,7 +142,10 @@ test('manage personal tokens and use the versioned API', async ({ page, request 
       'text-decoration-line',
       'underline',
     );
-    await expect(allowlist.locator('.token-allowlist-label')).toHaveCSS('text-decoration-line', 'none');
+    await expect(allowlist.locator('.token-allowlist-label')).toHaveCSS(
+      'text-decoration-line',
+      'none',
+    );
     await expect(allowlist.locator('b')).toHaveCSS('text-decoration-line', 'none');
     const addresses = page.locator('.token-allowlist div code');
     await expect(addresses.first()).toBeHidden();
@@ -285,7 +289,9 @@ test('manage personal tokens and use the versioned API', async ({ page, request 
     const usageBadge = rankings.filter({ hasText: 'Renamed integration' }).getByText('Revoked');
     await checkRevokedAlignment(usageBadge);
     expect((await usageBadge.boundingBox())!.width).toBeCloseTo(badgeWidth, 0);
-    await expect(rankings.filter({ hasText: 'Permanent integration' }).getByText('Revoked')).toHaveCount(0);
+    await expect(
+      rankings.filter({ hasText: 'Permanent integration' }).getByText('Revoked'),
+    ).toHaveCount(0);
     await usageFilter.selectOption({ label: 'Revoked · Renamed integration' });
     await expect(page.locator('.usage-errors dd')).toHaveText(['60.00%', '40.00%', '2']);
     await usageFilter.selectOption({ label: 'Permanent integration' });
@@ -324,7 +330,7 @@ test('manage personal tokens and use the versioned API', async ({ page, request 
       times: 1,
     });
     await button('Revoke token').click();
-    await expect(page.getByText('We couldn’t load developer settings.')).toBeVisible();
+    await expect(page.getByText("We couldn't load developer settings.")).toBeVisible();
     await expect(page.getByText('0 of 10 tokens')).toBeVisible();
     expect(await read(permanent)).toBe(401);
     expect(await inbox(request, email)).toHaveLength(0);
