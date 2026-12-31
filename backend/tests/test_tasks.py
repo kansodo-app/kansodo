@@ -2,10 +2,38 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from unittest.mock import patch
 
+from api_helpers import create_token
 from fastapi.testclient import TestClient
 from kansodo.db.models import Task
 from kansodo.main import create_app
 from sqlalchemy import func, select
+
+
+def test_priority_defaults_only_on_creation_when_omitted(client, headers, token):
+    pat, _ = create_token(client, headers, "write")
+    prefs = "/api/account/preferences"
+    task = {"title": "Review"}
+    original = client.post("/api/tasks", headers=headers, json=task).json()
+    assert original["priority"] == "medium"
+    client.patch(
+        prefs, headers=headers, json={"default_priority": "high", "default_timed_reminder": 15}
+    ).raise_for_status()
+    dated = {**task, "due_date": "2099-01-01", "due_time": "09:00"}
+    for path, auth in [("/api/tasks", headers), ("/api/v1/tasks", pat)]:
+        assert client.post(path, headers=auth, json=task).json()["priority"] == "high"
+        created = client.post(path, headers=auth, json=dated).json()
+        assert (created["priority"], created["reminder"]) == ("high", 15)
+        for value in ("low", "medium"):
+            explicit = client.post(path, headers=auth, json={**dated, "priority": value}).json()
+            assert (explicit["priority"], explicit["reminder"]) == (value, 15)
+        assert client.post(path, headers=auth, json={**task, "priority": None}).status_code == 422
+
+    client.patch(prefs, headers=headers, json={"default_priority": "low"}).raise_for_status()
+    assert client.post("/api/v1/tasks", headers=pat, json=task).json()["priority"] == "low"
+    updated = client.patch("/api/v1/tasks/" + original["id"], headers=pat, json={"title": "Edited"})
+    assert updated.json()["priority"] == "medium"
+    other = {"Authorization": f"Bearer {token('bob')}"}
+    assert client.post("/api/tasks", headers=other, json=task).json()["priority"] == "medium"
 
 
 def test_task_lifecycle(client, headers):

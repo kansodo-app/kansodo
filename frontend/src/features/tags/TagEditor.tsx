@@ -5,7 +5,7 @@ import type { Tag, WorkspaceColor } from '../../shared/contracts';
 import Modal from '../../shared/ui/Modal';
 import ColorPicker from '../../shared/ui/ColorPicker';
 import { ValidatedInput } from '../../shared/ui/fieldValidation';
-import { api } from '../../shared/api';
+import { api, changedFields } from '../../shared/api';
 import { useModalAction } from '../../shared/useActionFeedback';
 import { TagBadge, tagNameLimit, useTags } from './Tags';
 
@@ -24,7 +24,9 @@ export default function TagEditor({
   const [color, setColor] = useState<WorkspaceColor>(tag?.color ?? 'sage');
   const [name, setName] = useState(tag?.name ?? initialName.slice(0, tagNameLimit));
   const { busy, modalProps, submitAction } = useModalAction(onClose, "We couldn't save this tag.");
-  const unchanged = tag && name.trim() === tag.name && color === tag.color;
+  const input = { name: name.trim(), color };
+  const changes = tag && changedFields(tag, input);
+  const unchanged = changes && Object.keys(changes).length === 0;
   return createPortal(
     <Modal title={tag ? 'Edit tag' : 'New tag'} {...modalProps}>
       <ValidatedForm
@@ -32,8 +34,8 @@ export default function TagEditor({
         onSubmit={(e) => {
           e.stopPropagation();
           void submitAction(async () => {
-            const data = { name: name.trim(), color };
-            const result = tag ? await api.updateTag(tag.id, data) : await api.createTag(data);
+            const result =
+              tag && changes ? await api.updateTag(tag.id, changes) : await api.createTag(input);
             saved(result);
             onSave(result);
           });

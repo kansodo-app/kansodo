@@ -167,6 +167,7 @@ def install(app: FastAPI, health):
         "Only `title` is required. Replace the example `workspace_id` with an ID from `GET /workspaces`. "
         "If you omit `workspace_id`, the task goes to Personal or, if your token excludes Personal, "
         "the oldest accessible workspace.\n\n"
+        "Omit `priority` to use the account's default priority. "
         "Provide `due_date` when setting `due_time`, `recurrence` or an [email reminder](#section/Guides/Email-reminders). Omitting `reminder` uses the account default. The limit is 10,000 tasks across all workspaces, including completed tasks.",
         schemas.TaskRead,
         201,
@@ -354,7 +355,7 @@ def install(app: FastAPI, health):
         "full",
         "Tags",
         "Update a tag",
-        "Send both the name and the color. Changes apply across all workspaces.",
+        "Send `name`, `color` or both. Omitted fields keep their current values. Neither field accepts null. Changes apply across all workspaces.",
         schemas.TagRead,
     )
     add(

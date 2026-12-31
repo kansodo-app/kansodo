@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from api_helpers import create_token
 from kansodo.db.models import Tag
 
 
@@ -34,6 +35,37 @@ def test_tag_names_ownership_and_account_quota(client, headers, token, app, owne
         session.commit()
     assert create("Last").status_code == 201
     assert create("Extra").status_code == 409
+
+
+def test_partial_tag_updates_preserve_omitted_fields_and_count(client, headers, create_tag):
+    pat, _ = create_token(client, headers, "full")
+    create_tag("Taken")
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        tags = prefix + "/tags"
+        tag_id = create_tag("Original", "sage")
+        path = tags + "/" + tag_id
+        client.post(
+            "/api/tasks", headers=headers, json={"title": "Review", "tag_ids": [tag_id]}
+        ).raise_for_status()
+        expected = {"id": tag_id, "name": "Edited", "color": "sage", "task_count": 1}
+        assert client.patch(path, headers=auth, json={"name": " Edited "}).json() == expected
+        expected["color"] = "ocean"
+        assert client.patch(path, headers=auth, json={"color": "ocean"}).json() == expected
+        conflict = client.patch(path, headers=auth, json={"name": "taken", "color": "mint"})
+        assert conflict.status_code == 409
+        for invalid in [
+            {"name": None},
+            {"color": None},
+            {"name": " "},
+            {"name": "x" * 31},
+            {"color": "invalid"},
+            {"task_count": 0},
+        ]:
+            assert client.patch(path, headers=auth, json=invalid).status_code == 422
+        assert client.patch(path, headers=auth, json={}).json() == expected
+        for incomplete in [{"name": "New"}, {"color": "mint"}]:
+            assert client.post(tags, headers=auth, json=incomplete).status_code == 422
+        client.delete(path, headers=auth).raise_for_status()
 
 
 def test_task_accepts_ten_distinct_tags_and_rejects_invalid_edits_atomically(

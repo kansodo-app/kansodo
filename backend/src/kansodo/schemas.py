@@ -225,16 +225,26 @@ class SchedulePreview(RecurrencePreview):
     due_date: date
 
 
+TagName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30, pattern=DB_TEXT)
+]
+
+
 class TagCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30, pattern=DB_TEXT)
-    ]
+    name: TagName
     color: WorkspaceColor
 
 
-class TagUpdate(TagCreate):
-    pass
+class TagUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: TagName | SkipJsonSchema[None] = None
+    color: WorkspaceColor | SkipJsonSchema[None] = None
+
+    @model_validator(mode="after")
+    def reject_null_fields(self):
+        _reject_nulls(self, self.model_fields_set)
+        return self
 
 
 class TagExport(TagCreate):

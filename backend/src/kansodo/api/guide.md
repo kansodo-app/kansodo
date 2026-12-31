@@ -36,6 +36,10 @@ Choose the minimum permissions your integration needs. **Read and write** includ
 
 {{permissions}}
 
+**Tag edits across workspaces**
+
+To [rename a tag](#operation/update_tag), use a token with **Full task access** to **All workspaces** and send `{"name": "Reviews"}` with `PATCH /tags/{tag_id}`. This preserves the current color. You can also change just the color or supply both fields. Creating a tag requires both.
+
 **Recurring tasks across workspaces**
 
 If you move just one occurrence, a token with access to its current workspace can still read it. Editing, completing, deleting, pausing, resuming or skipping it requires access to both the current workspace and the workspace for future occurrences. Without both, these requests return HTTP 404.
@@ -361,6 +365,8 @@ When adding or removing a due time, change the reminder to match the new task ty
 **Create the series** with a **Read and write** token. If you used the read-only token from Quick start, replace it in `KANSODO_TOKEN`. Set `WORKSPACE_ID` to the ID of a disposable workspace from `GET /workspaces`.
 
 Run either example to create the series. Save the printed task ID for the next step. Kansodo schedules later occurrences. To add tags, include IDs from `GET /tags` in `tag_ids`.
+
+These examples set `priority` to `high`. Omit it when you [create a task](#operation/create_task) to use the account's current default, initially `medium`. Changing the default leaves existing tasks unchanged.
 
 <div class="guide-samples">
 

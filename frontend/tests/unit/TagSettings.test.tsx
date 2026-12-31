@@ -1,11 +1,15 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import TagSettings from '../../src/features/tags/TagSettings';
 import { TagContext } from '../../src/features/tags/Tags';
 import { api } from '../../src/shared/api';
 import { defaultPreferences } from '../../src/shared/contracts';
 
-vi.mock('../../src/shared/api', () => ({ api: { taggedTasks: vi.fn() } }));
+vi.mock(import('../../src/shared/api'), async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, api: vi.mockObject(original.api) };
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -28,6 +32,32 @@ function renderTagSettings(error = false) {
     </TagContext.Provider>,
   );
 }
+
+it.each([{ name: 'Reading' }, { color: 'ocean' }, { name: 'Reading', color: 'ocean' }] as const)(
+  'sends only changed tag fields %j',
+  async (changes) => {
+    const user = userEvent.setup();
+    vi.mocked(api.updateTag).mockResolvedValue({
+      id: 'one',
+      name: 'Books',
+      color: 'sage',
+      task_count: 12,
+      ...changes,
+    });
+    renderTagSettings();
+    await user.click(screen.getByLabelText('Edit tag Books'));
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    expect(save).toBeDisabled();
+    if ('name' in changes) {
+      const input = screen.getByLabelText('Tag name');
+      await user.clear(input);
+      await user.type(input, ' Reading ');
+    }
+    if ('color' in changes) await user.click(screen.getByRole('radio', { name: 'Ocean' }));
+    await user.click(save);
+    expect(api.updateTag).toHaveBeenCalledExactlyOnceWith('one', changes);
+  },
+);
 
 it('shows an inline error without a retry button when tags fail to load', () => {
   renderTagSettings(true);
