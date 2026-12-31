@@ -17,6 +17,10 @@ test('API guides remember the selected language across guides and reloads', asyn
   const quickStart = page.locator('[data-section-id$="/Quick-start"] pre');
   await expect(quickStart).toContainText(new URL('/api/v1', page.url()).href);
   await expect(page.locator('#docs')).not.toContainText('kansodo.example');
+  const filters = page.locator('[data-section-id$="/Filtering-and-pagination"]');
+  await expect(filters).toContainText('status=open');
+  await expect(filters).toContainText('open_count');
+  await expect(filters).toContainText('including paused tasks');
 
   await guides.nth(1).getByRole('button', { name: 'JavaScript' }).click();
   await expect(guides.locator('pre:visible .language-javascript')).toHaveCount(5);

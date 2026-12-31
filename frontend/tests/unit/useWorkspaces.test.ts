@@ -14,7 +14,7 @@ const personal: Workspace = {
   color: 'terracotta',
   icon: 'home',
   is_default: true,
-  active_count: 0,
+  open_count: 0,
 };
 const work: Workspace = { ...personal, id: 'work', name: 'Work', is_default: false };
 
@@ -111,9 +111,9 @@ it('applies task counts to their original workspace after switching views', asyn
   const updatePersonal = result.current.updateWorkspaceCounts;
   act(() => result.current.activate(work.id));
   act(() => {
-    updatePersonal({ ...emptyPage.counts, all: 3, active: 3 });
-    result.current.adjustActiveCount(personal.id, -1);
-    result.current.adjustActiveCount(work.id, -1);
+    updatePersonal({ ...emptyPage.counts, all: 3, open: 3, active: 2, paused: 1 });
+    result.current.adjustOpenCount(personal.id, -1);
+    result.current.adjustOpenCount(work.id, -1);
   });
-  expect(result.current.workspaces).toEqual([{ ...personal, active_count: 2 }, work]);
+  expect(result.current.workspaces).toEqual([{ ...personal, open_count: 2 }, work]);
 });

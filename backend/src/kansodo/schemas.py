@@ -29,7 +29,7 @@ Description = Annotated[str, StringConstraints(max_length=5000, pattern=DB_TEXT)
 Priority = Literal["low", "medium", "high"]
 TaskView = Literal["all", "today", "upcoming", "overdue", "completed"]
 TaskSort = Literal["newest", "due", "priority"]
-TaskFilter = Literal["all", "active", "completed"]
+TaskStatusFilter = Literal["all", "open", "active", "paused", "completed"]
 HistoryEventKind = Literal[
     "created",
     "completed",
@@ -119,7 +119,7 @@ class WorkspaceRead(BaseModel):
     color: WorkspaceColor
     icon: WorkspaceIcon
     is_default: bool
-    active_count: int = 0
+    open_count: int = 0
 
 
 Frequency = Literal["day", "week", "month", "year"]
@@ -325,7 +325,9 @@ class TaskRead(BaseModel):
 
 class TaskCounts(BaseModel):
     all: int
+    open: int
     active: int
+    paused: int
     completed: int
     upcoming: int
     overdue: int
@@ -333,12 +335,14 @@ class TaskCounts(BaseModel):
 
 
 class TaskListQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     tag_ids: list[UUID] = Field(default_factory=list, max_length=TAG_QUOTA)
     tag_match: Literal["any", "all", "untagged"] = "any"
     page: int = Field(default=1, ge=1, le=1_000_000)
     page_size: int = Field(default=25, ge=1, le=100)
     view: TaskView = "all"
-    filter: TaskFilter = "all"
+    status: TaskStatusFilter = "all"
     priority: list[Priority] = Field(default_factory=list, max_length=3)
     due: Literal["today", "tomorrow", "week", "month", "none", "custom"] | None = None
     due_from: date | None = None
@@ -367,7 +371,7 @@ class TaskListQuery(BaseModel):
         # Named views override the status filter. The API calls today's count due_today.
         if self.view == "today":
             return "due_today"
-        return self.filter if self.view == "all" else self.view
+        return self.status if self.view == "all" else self.view
 
     @property
     def filtered(self) -> bool:

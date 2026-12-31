@@ -81,7 +81,9 @@ export type TaskInput = Pick<
 
 export interface TaskCounts {
   all: number;
+  open: number;
   active: number;
+  paused: number;
   completed: number;
   upcoming: number;
   overdue: number;
@@ -112,12 +114,14 @@ export interface TaskFilters {
   frequency?: Recurrence['frequency'];
 }
 
+export type TaskStatusFilter = 'all' | 'open' | 'active' | 'paused' | 'completed';
+
 export interface TaskListOptions extends TaskFilters {
   workspace_id?: string;
   page?: number;
   page_size?: number;
   view?: Preferences['default_view'];
-  filter?: 'all' | 'active' | 'completed';
+  status?: TaskStatusFilter;
   query?: string;
   sort?: Preferences['default_sort'];
   today?: string;
@@ -229,7 +233,7 @@ export interface TaskExport {
       >
     >;
   })[];
-  workspaces: Omit<Workspace, 'active_count'>[];
+  workspaces: Omit<Workspace, 'open_count'>[];
 }
 
 export const workspaceColors = [
@@ -271,7 +275,7 @@ export interface Workspace {
   color: WorkspaceColor;
   icon: WorkspaceIconName;
   is_default: boolean;
-  active_count: number;
+  open_count: number;
 }
 export type WorkspaceInput = Pick<Workspace, 'name' | 'color' | 'icon'>;
 
@@ -289,6 +293,7 @@ export interface CompletionPage {
 
 export type Snapshot = Pick<Task, 'priority' | 'due_date' | 'workspace_id' | 'completed'> & {
   created: string;
+  paused: boolean;
   due_at?: string;
 };
 export const analyticsCounters = ['created', 'completed', 'dated', 'on_time', 'seconds'] as const;

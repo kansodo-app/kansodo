@@ -61,7 +61,9 @@ it('opens filtered, paginated daily completions for exactly the selected dates',
     series_start: '2024-02-28',
     end: '2024-03-01',
   });
-  expect(screen.getByText('Workload is available for active tasks only.')).toBeVisible();
+  expect(
+    screen.getByText('Choose a status that includes open tasks to see workload.'),
+  ).toBeVisible();
   expect(screen.queryByText('Change your status filter to view it.')).toBeNull();
   expect(dates()).toEqual(['2024-02-28', '2024-02-29', '2024-03-01']);
   fireEvent.click(screen.getByRole('button', { name: /Feb 29, 2024/ }));

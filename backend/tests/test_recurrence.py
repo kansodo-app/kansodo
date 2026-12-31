@@ -55,8 +55,8 @@ def create(client, headers, **rule):
     return "/api/tasks/" + response.json()["id"]
 
 
-def active(client, headers):
-    response = client.get("/api/tasks?filter=active", headers=headers)
+def open_tasks(client, headers):
+    response = client.get("/api/tasks?status=open", headers=headers)
     assert response.status_code == 200, response.text
     return response.json()["items"]
 
@@ -66,14 +66,14 @@ def test_late_completion_uses_one_account_date(client, headers, capture_sql):
     with capture_sql() as statements:
         client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
     assert sum("from account_preferences" in sql for sql in statements) == 1
-    assert [task["due_date"] for task in active(client, headers)] == ["2027-01-21"]
+    assert [task["due_date"] for task in open_tasks(client, headers)] == ["2027-01-21"]
 
 
 def test_completing_and_adding_a_rule_in_the_same_edit(client, headers):
     task = client.post("/api/tasks", headers=headers, json={"title": "Water plants"}).json()
     edits = {"completed": True, "due_date": "2027-01-04", "recurrence": {"frequency": "day"}}
     client.patch(f"/api/tasks/{task['id']}", headers=headers, json=edits).raise_for_status()
-    assert [task["due_date"] for task in active(client, headers)] == ["2027-01-21"]
+    assert [task["due_date"] for task in open_tasks(client, headers)] == ["2027-01-21"]
 
 
 def test_only_the_owner_can_skip_pause_or_resume_a_series(client, headers, token):
@@ -121,7 +121,7 @@ def test_single_override_history_and_retry(client, headers):
         assert done["priority"] == "high"
         assert done["due_date"] == "2027-01-12"
         assert done["description"] == "Every week"
-    [following] = active(client, headers)
+    [following] = open_tasks(client, headers)
     assert following["series_id"] == done["series_id"]
     assert following["title"] == "Water plants"
     assert following["priority"] == "medium"
@@ -131,11 +131,11 @@ def test_single_override_history_and_retry(client, headers):
     reopened = client.patch(path, headers=headers, json={"completed": False}).json()
     assert reopened["recurrence"] is None
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    assert active(client, headers) == [following]
+    assert open_tasks(client, headers) == [following]
     client.patch(
         "/api/tasks/" + following["id"], headers=headers, json={"completed": True}
     ).raise_for_status()
-    assert active(client, headers) == []
+    assert open_tasks(client, headers) == []
     assert client.get("/api/tasks", headers=headers).json()["counts"]["completed"] == 2
 
 
@@ -147,7 +147,7 @@ def test_stale_skip_cannot_advance_an_edited_series_twice(client, headers):
     skip = path + "/skip?scheduled_date=2027-01-21"
     assert client.post(skip, headers=headers).status_code == 204
     assert client.post(skip, headers=headers).status_code == 409
-    [item] = active(client, headers)
+    [item] = open_tasks(client, headers)
     assert item["due_date"] == "2027-01-22"
     assert item["title"] == "Daily"
     assert client.get("/api/tasks", headers=headers).json()["counts"]["completed"] == 0
@@ -155,7 +155,7 @@ def test_stale_skip_cannot_advance_an_edited_series_twice(client, headers):
         client.patch(path, headers=headers, json={"recurrence": None}).json()["series_id"] is None
     )
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    assert active(client, headers) == []
+    assert open_tasks(client, headers) == []
 
 
 def test_completion_matches_preview_and_includes_the_end_date(client, headers):
@@ -172,7 +172,7 @@ def test_completion_matches_preview_and_includes_the_end_date(client, headers):
     )
     assert preview.json() == ["2027-01-23", "2027-01-26"]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [following] = active(client, headers)
+    [following] = open_tasks(client, headers)
     assert following["due_date"] == preview.json()[0]
 
 
@@ -200,7 +200,7 @@ def test_quota_rolls_back_completion(client, headers, seed_tasks, small_task_quo
     completed = client.patch(path, headers=headers, json={"completed": True})
     assert completed.json()["completed"] is True
     assert outcomes() == (1, 1)
-    [following] = active(client, headers)
+    [following] = open_tasks(client, headers)
     assert following["series_id"] == original["series_id"]
     assert following["due_date"] == "2027-01-21"
 
@@ -240,12 +240,12 @@ def test_series_edits_keep_anchor_and_delete_keeps_history(client, headers, rema
         path, headers=headers, json={"due_date": "2027-01-31", "scope": "future"}
     ).raise_for_status()
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [feb] = active(client, headers)
+    [feb] = open_tasks(client, headers)
     feb_path = "/api/tasks/" + feb["id"]
     edited = client.patch(feb_path, headers=headers, json=fields)
     assert edited.json()["recurrence"]["remaining"] == 2
     client.patch(feb_path, headers=headers, json={"completed": True}).raise_for_status()
-    [march] = active(client, headers)
+    [march] = open_tasks(client, headers)
     assert march["recurrence"]["remaining"] == 1
     assert march["due_date"] == "2027-03-31"
     assert client.delete("/api/tasks/" + march["id"], headers=headers).status_code == 204
@@ -282,7 +282,7 @@ def test_pause_resume(client, headers):
     data = {"scheduled_date": "2027-01-04"}
     paused = client.post(path + "/pause", headers=headers, json=data).json()
     assert paused["paused"] and paused["resume_on"] is None
-    assert active(client, headers) == [paused]
+    assert open_tasks(client, headers) == [paused]
     assert client.get("/api/tasks?view=overdue", headers=headers).json()["items"] == []
     assert client.patch(path, headers=headers, json={"completed": True}).status_code == 409
     assert client.post(path + "/skip?scheduled_date=2027-01-04", headers=headers).status_code == 409
@@ -388,12 +388,12 @@ def test_catch_up_preview_and_single_steps(client, headers):
     ).json()
     assert dates == ["2027-01-05", "2027-01-06", "2027-01-07"]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [task] = active(client, headers)
+    [task] = open_tasks(client, headers)
     assert task["due_date"] == dates[0]
     client.post(
         "/api/tasks/" + task["id"] + "/skip", headers=headers, params={"scheduled_date": dates[0]}
     ).raise_for_status()
-    [task] = active(client, headers)
+    [task] = open_tasks(client, headers)
     assert task["due_date"] == dates[1]
     assert task["recurrence"]["remaining"] == 2
 
@@ -446,7 +446,7 @@ def test_custom_workweek_snapshot(client, headers):
         "/api/account/preferences", headers=headers, json={"working_days": [5, 6]}
     ).raise_for_status()
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [following] = active(client, headers)
+    [following] = open_tasks(client, headers)
     assert following["recurrence"]["weekdays"] == days
     assert following["due_date"] == "2027-01-05"
 
@@ -560,7 +560,7 @@ def test_stale_actions_cannot_bypass_automatic_skip_at_midnight(client, headers,
     with patch("kansodo.api.dependencies.datetime") as clock:
         clock.now.side_effect = datetime(2027, 1, 19, 23, 59, tzinfo=UTC).astimezone
         path = create(client, headers, frequency="day", overdue="auto_skip", remaining=17)
-        [task] = active(client, headers)
+        [task] = open_tasks(client, headers)
         assert task["due_date"] == "2027-01-19"
     # A client may act on yesterday's task before any read advances the series.
     occurrence = {"scheduled_date": task["scheduled_date"]}
@@ -577,7 +577,7 @@ def test_stale_actions_cannot_bypass_automatic_skip_at_midnight(client, headers,
         params = version if action == "versioned" else {}
         response = client.patch(path, headers=headers, params=params, json={"completed": True})
     assert response.status_code == 409
-    [current] = active(client, headers)
+    [current] = open_tasks(client, headers)
     assert current["due_date"] == "2027-01-20"
     assert current["title"] == task["title"]
     assert current["recurrence"]["remaining"] == 1
@@ -610,7 +610,7 @@ def test_completion_before_refresh_only_accepts_the_current_occurrence_after_a_b
     if status == 200:
         assert result.json()["completed"]
         assert result.json()["due_date"] == resume_on
-    [current] = active(client, headers)
+    [current] = open_tasks(client, headers)
     assert current["due_date"] == next_due
     assert not current["paused"]
     assert current["recurrence"]["remaining"] == 2

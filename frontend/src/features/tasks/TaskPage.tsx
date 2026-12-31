@@ -10,7 +10,7 @@ import TaskToolbar, { type TaskToolbarProps } from './TaskToolbar';
 const overviewStats = [
   {
     label: 'Open tasks',
-    count: 'active',
+    count: 'open',
     caption: (total: number) => (total === 1 ? 'task to make your own' : 'tasks to make your own'),
     color: 'green',
     Icon: TaskListIcon,
@@ -52,12 +52,12 @@ export default function TaskPage({ firstName, workspace, toolbar, ...list }: Pro
       title: 'Your tasks. Your pace.',
       description: `Hello, ${firstName}. Let's make room for what matters.`,
     },
-    today: { title: 'Today', description: 'Your open tasks due today.' },
+    today: { title: 'Today', description: 'Your active tasks due today.' },
     upcoming: {
       title: 'Good things take a little planning.',
-      description: 'Your open tasks due after today.',
+      description: 'Your active tasks due after today.',
     },
-    overdue: { title: 'Overdue', description: 'Open tasks past their due date or time.' },
+    overdue: { title: 'Overdue', description: 'Active tasks past their due date or time.' },
     completed: {
       title: "Look how far you've come.",
       description: 'Every checked box is a step forward.',

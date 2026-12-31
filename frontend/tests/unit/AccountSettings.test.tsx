@@ -35,7 +35,7 @@ const personal = {
   color: 'terracotta',
   icon: 'home',
   is_default: true,
-  active_count: 0,
+  open_count: 0,
 } as const;
 const work = {
   ...personal,

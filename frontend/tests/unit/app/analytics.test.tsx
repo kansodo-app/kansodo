@@ -266,6 +266,7 @@ it('resets filters and interactive legends while keeping the daily shading key',
       created: day,
       due_date: day,
       completed: false,
+      paused: false,
       workspace_id: 'personal',
       priority,
     })),
@@ -359,5 +360,27 @@ it('uses the task calendar and account preferences for both custom dates', async
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     expect(api.analytics).toHaveBeenCalledTimes(calls);
     expect(document.querySelector('[data-day]')).toBeNull();
+  }
+});
+
+it('shows the breakdown of open tasks and sends the selected status', async () => {
+  window.history.replaceState(null, '', '/analytics');
+  const day = '2026-03-15';
+  freezeDate(day + 'T12:00:00Z');
+  const current = { ...task, created: day, due_date: day, paused: false };
+  vi.mocked(api.analytics).mockResolvedValue({
+    timezone: 'UTC',
+    days: [],
+    tasks: [current, { ...current, paused: true }],
+  });
+  render(<App />);
+  expect(await screen.findByText(/Open \(1 active, 1 paused\)/)).toHaveTextContent('2 Open');
+  const user = userEvent.setup();
+  for (const status of ['open', 'paused']) {
+    await user.selectOptions(screen.getByLabelText('Status'), status);
+    expect(api.analytics).toHaveBeenLastCalledWith(
+      expect.stringContaining('status=' + status),
+      expect.any(AbortSignal),
+    );
   }
 });

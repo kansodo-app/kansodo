@@ -275,7 +275,7 @@ def export_tasks(session: SessionDep, user: UserDep, response: Response) -> dict
         "version": 2,
         "exported_at": datetime.now(UTC).isoformat(),
         "workspaces": [
-            WorkspaceRead.model_validate(workspace).model_dump(exclude={"active_count"})
+            WorkspaceRead.model_validate(workspace).model_dump(exclude={"open_count"})
             for workspace in session.scalars(
                 select(Workspace)
                 .where(Workspace.owner_id == user.id)

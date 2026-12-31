@@ -35,7 +35,7 @@ it('switches workspaces, resets filters, and remembers the selection', async () 
   expect(screen.getByText("Hello, Alex. Let's make room for what matters.")).toBeInTheDocument();
   await user.type(screen.getByRole('textbox', { name: 'Search tasks' }), 'reading');
   await user.click(screen.getByRole('button', { name: /^Switch workspace/ }));
-  expect(workspaceOption(/^Personal/)).toHaveAccessibleName(/1 active task$/);
+  expect(workspaceOption(/^Personal/)).toHaveAccessibleName(/1 open task$/);
   expect(screen.getByRole('button', { name: 'Edit workspace' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Delete workspace' })).not.toBeInTheDocument();
   await user.click(workspaceOption(/^Work/));
@@ -143,7 +143,7 @@ it('preserves a rejected workspace draft, then creates a workspace and its first
     color: 'mint',
     icon: 'nature',
     is_default: false,
-    active_count: 0,
+    open_count: 0,
   };
   vi.mocked(api.createWorkspace)
     .mockRejectedValueOnce(new Error('You already have a workspace with that name.'))
@@ -299,10 +299,10 @@ it('moves tasks and the saved default when a workspace is deleted, and preserves
     ...workWorkspace,
     id: 'planning',
     name: 'Planning',
-    active_count: 0,
+    open_count: 0,
   };
   vi.mocked(api.workspaces).mockResolvedValue([
-    { ...personalWorkspace, active_count: 0 },
+    { ...personalWorkspace, open_count: 0 },
     workWorkspace,
     planning,
   ]);

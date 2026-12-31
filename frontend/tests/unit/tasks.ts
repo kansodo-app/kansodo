@@ -34,7 +34,9 @@ export const emptyPage: TaskPage = {
   page_size: 25,
   counts: {
     all: 0,
+    open: 0,
     active: 0,
+    paused: 0,
     completed: 0,
     upcoming: 0,
     overdue: 0,
@@ -43,12 +45,12 @@ export const emptyPage: TaskPage = {
 };
 
 type TaskSelection = Required<
-  Pick<TaskListOptions, 'view' | 'filter' | 'priority' | 'query' | 'today'>
+  Pick<TaskListOptions, 'view' | 'status' | 'priority' | 'query' | 'today'>
 >;
 
 // Fixtures supply the server's display order. The API tests check sort parameters.
 export function selectTasks(tasks: readonly Task[], selection: TaskSelection): Task[] {
-  const { view, filter, priority, today } = selection;
+  const { view, status, priority, today } = selection;
   const query = selection.query.toLowerCase().trim();
 
   return tasks.filter((task) => {
@@ -58,8 +60,10 @@ export function selectTasks(tasks: readonly Task[], selection: TaskSelection): T
     if (view === 'overdue' && (task.completed || !task.due_date || task.due_date >= today))
       return false;
     if (view === 'completed' && !task.completed) return false;
-    if (view === 'all' && filter !== 'all' && task.completed !== (filter === 'completed'))
-      return false;
+    if (view === 'all') {
+      const state = task.completed ? 'completed' : task.paused ? 'paused' : 'active';
+      if (status === 'open' ? task.completed : status !== 'all' && status !== state) return false;
+    } else if (view !== 'completed' && task.paused) return false;
     return (
       (!priority.length || priority.includes(task.priority)) &&
       `${task.title} ${task.description}`.toLowerCase().includes(query)

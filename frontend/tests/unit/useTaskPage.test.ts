@@ -11,7 +11,7 @@ vi.mock('../../src/shared/api', () => ({ api: { list: vi.fn(), taskCounts: vi.fn
 const selection = {
   workspace_id: 'personal',
   view: 'all',
-  filter: 'active',
+  status: 'open',
   query: '',
   taskFilters: {},
   sort: 'newest',
@@ -174,7 +174,7 @@ it.each(['disable', 'unmount', 'workspace'])('cancels a pending search on %s', a
 
 it('refreshes once at the next deadline and cancels a timer after switching workspaces', async () => {
   const timed = { ...task, due_time: '09:00', overdue: false };
-  const counts = { ...emptyPage.counts, active: 1, all: 1, due_today: 1 };
+  const counts = { ...emptyPage.counts, open: 1, active: 1, all: 1, due_today: 1 };
   const initial = { ...emptyPage, items: [timed], total: 1, counts };
   vi.mocked(api.list)
     .mockResolvedValueOnce({ ...initial, refresh_after: 60 })
@@ -204,7 +204,7 @@ it('refreshes once at the next deadline and cancels a timer after switching work
 
 it('refreshes only counts on Account and ignores a late summary after returning to Tasks', async () => {
   const refresh = deferred<TaskSummary>();
-  const counts = { ...emptyPage.counts, active: 1, all: 1, due_today: 1 };
+  const counts = { ...emptyPage.counts, open: 1, active: 1, all: 1, due_today: 1 };
   vi.mocked(api.taskCounts)
     .mockResolvedValueOnce({ counts, refresh_after: 60 })
     .mockReturnValueOnce(refresh.promise);
@@ -238,7 +238,7 @@ it('refreshes only counts on Account and ignores a late summary after returning 
 it('ignores a late refresh from another workspace, including its counts and deadline', async () => {
   const refresh = deferred<TaskPage>();
   const work = { ...task, workspace_id: 'work', id: 'report' };
-  const counts = { ...emptyPage.counts, active: 1, all: 1 };
+  const counts = { ...emptyPage.counts, open: 1, active: 1, all: 1 };
   vi.mocked(api.list)
     .mockResolvedValueOnce({
       ...emptyPage,

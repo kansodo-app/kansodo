@@ -40,7 +40,7 @@ BODIES = {
     "pause_series": {"scheduled_date": "2030-01-07"},
 }
 QUERIES = {
-    "list_tasks": f"?workspace_id={WORKSPACE_ID}&filter=active&priority=high&sort=due&page_size=10",
+    "list_tasks": f"?workspace_id={WORKSPACE_ID}&status=open&priority=high&sort=due&page_size=10",
     "report": "?start=2030-01-01&end=2030-01-31",
     "details": "?start=2030-01-01&end=2030-01-31",
     "skip_occurrence": "?scheduled_date=2030-01-07",
@@ -365,7 +365,7 @@ QUERY_DESCRIPTIONS = {
     ),
     "task_type": "Select one-time tasks or recurring occurrences. Omit to include both.",
     "priority": "Filter by the task's current priority. Deleted tasks retain their last priority.",
-    "status": "Filter by current completion status. Only `all` includes deleted tasks.",
+    "status": "Filter by current task status. `open` includes active and paused tasks. Only `all` includes events for deleted tasks.",
     "series_id": "Limit results to the series identified by this task's `series_id`.",
 }
 ACTIVITY_WORKSPACE = (
@@ -382,10 +382,13 @@ PARAMETER_DESCRIPTIONS = {
     ),
     ("list_tasks", "page_size"): "Maximum number of tasks to return per page.",
     ("list_tasks", "view"): (
-        "Named views override `filter`. Today, upcoming and overdue exclude paused and "
+        "Named views override `status`. Today, upcoming and overdue exclude paused and "
         "completed tasks. A timed task can be both due today and overdue."
     ),
-    ("list_tasks", "filter"): "With `view=all`, filter by status. Active includes paused tasks.",
+    ("list_tasks", "status"): (
+        "With `view=all`, choose `open` for all incomplete tasks, `active` for unpaused open tasks, "
+        "`paused` for paused occurrences or `completed` for finished tasks. Defaults to `all`."
+    ),
     ("list_tasks", "priority"): "Repeat this parameter to match any of several priorities.",
     ("list_tasks", "due"): (
         "Week and month cover 7 and 30 days including today. Use `none` for undated tasks "
@@ -564,6 +567,7 @@ def _describe_schemas(schemas):
         for prop in schema.get("properties", {}).values():
             prop.pop("title", None)
         for key, detail in {
+            "open_count": "Incomplete tasks in this workspace, including paused tasks.",
             "reminder": "One [email reminder](#section/Guides/Email-reminders) per dated task. Use minutes before a timed deadline or a local day and time for an all-day task. Send null to clear.",
             "snoozed_until": "UTC time of the next email while this reminder is snoozed.",
             "reminder_at": "Calculated UTC reminder time for this occurrence. Independent of delivery status.",
@@ -612,7 +616,7 @@ def _response_examples():
         "id": WORKSPACE_ID,
         "color": "sage",
         "is_default": False,
-        "active_count": 0,
+        "open_count": 0,
     }
     tagged = [
         {**task, "tag_ids": [tag["id"]]},
@@ -627,7 +631,9 @@ def _response_examples():
             "page_size": 10,
             "counts": {
                 "all": 2,
+                "open": 2,
                 "active": 2,
+                "paused": 0,
                 "completed": 0,
                 "upcoming": 2,
                 "overdue": 0,
@@ -655,7 +661,7 @@ def _response_examples():
                 "name": "Personal",
                 "icon": "home",
             },
-            {**workspace, "active_count": len(tagged)},
+            {**workspace, "open_count": len(tagged)},
         ],
         "create_workspace": workspace,
         "update_workspace": {**workspace, **BODIES["update_workspace"]},

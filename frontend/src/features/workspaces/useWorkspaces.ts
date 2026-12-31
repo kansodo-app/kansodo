@@ -18,21 +18,21 @@ export function useWorkspaces(
 
   const refreshRequest = useRef<AbortController | null>(null);
 
-  const updateActiveCount = useCallback((id: string, update: (count: number) => number) => {
+  const updateOpenCount = useCallback((id: string, update: (count: number) => number) => {
     setWorkspaces((items) =>
       items.map((item) =>
-        item.id === id ? { ...item, active_count: update(item.active_count) } : item,
+        item.id === id ? { ...item, open_count: update(item.open_count) } : item,
       ),
     );
   }, []);
 
   const updateWorkspaceCounts = useCallback(
-    (counts: TaskCounts) => updateActiveCount(workspaceId, () => counts.active),
-    [workspaceId, updateActiveCount],
+    (counts: TaskCounts) => updateOpenCount(workspaceId, () => counts.open),
+    [workspaceId, updateOpenCount],
   );
 
-  function adjustActiveCount(id: string, delta: number) {
-    updateActiveCount(id, (count) => Math.max(0, count + delta));
+  function adjustOpenCount(id: string, delta: number) {
+    updateOpenCount(id, (count) => Math.max(0, count + delta));
   }
 
   function applyWorkspaceChange(update: (items: Workspace[]) => Workspace[]) {
@@ -122,7 +122,7 @@ export function useWorkspaces(
   return {
     workspaces,
     updateWorkspaceCounts,
-    adjustActiveCount,
+    adjustOpenCount,
     applyWorkspaceChange,
     workspaceId,
     activate,

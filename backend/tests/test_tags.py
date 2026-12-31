@@ -113,21 +113,21 @@ def test_occurrence_tags_and_undo(client, headers, create_tag):
         assert res.is_success, res.text
         return res.json()
 
-    def active():
-        return client.get("/api/tasks?filter=active", headers=headers).json()["items"][0]
+    def open_tasks():
+        return client.get("/api/tasks?status=open", headers=headers).json()["items"][0]
 
     assert patch({"tag_ids": [b], "scope": "one"})["tag_ids"] == [b]
     key = str(uuid4())
     assert patch({"completed": True}, undo_id=key)["tag_ids"] == [b]
-    assert active()["tag_ids"] == [a]
+    assert open_tasks()["tag_ids"] == [a]
     assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 204
-    assert active()["tag_ids"] == [b]
+    assert open_tasks()["tag_ids"] == [b]
     assert client.delete("/api/tags/" + a, headers=headers).is_success
     assert client.post(path + "/skip?scheduled_date=2099-01-01", headers=headers).is_success
-    assert active()["tag_ids"] == []
+    assert open_tasks()["tag_ids"] == []
     patch({"tag_ids": [b], "scope": "future"})
     patch({"completed": True})
-    assert active()["tag_ids"] == [b]
+    assert open_tasks()["tag_ids"] == [b]
 
 
 def test_tag_usage_includes_completed_and_moved_tasks(

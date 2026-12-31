@@ -313,9 +313,9 @@ def _series_value(task: Task, key: str):
 def _apply_fields(task: Task, changes: dict, scope: str) -> None:
     # Keep the original series values across repeated edits to one occurrence.
     future = dict(task.future_values or {})
-    active_series = task.recurrence and not task.completed
+    open_series = task.recurrence and not task.completed
     for key, value in changes.items():
-        if active_series and key != "due_date":
+        if open_series and key != "due_date":
             if scope == "future":
                 future.pop(key, None)
             elif key not in future:
@@ -439,7 +439,7 @@ def save_task_update(session, user, task: Task, payload: TaskUpdate, undo_id: UU
             assert today is not None
             successor = _create_successor(session, user, task, today)
     elif reopening:
-        # Reopening history never forks a second active series.
+        # Reopening history never forks a second open series.
         set_schedule(task, None)
         task.completed = False
     commit_task(

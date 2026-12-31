@@ -105,7 +105,7 @@ def test_series_time_scope_skip_undo_and_export(client, headers, start):
         path, headers=headers, json={"due_time": "17:05", "scope": "future"}
     ).raise_for_status()
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [successor] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
+    [successor] = client.get("/api/tasks?status=open", headers=headers).json()["items"]
     assert successor["due_time"] == successor["series_time"] == "17:05"
 
 

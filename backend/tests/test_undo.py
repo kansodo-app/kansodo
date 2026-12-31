@@ -115,7 +115,7 @@ def test_undo_skip_restores_one_time_edits_without_changing_future_tasks(
     assert client.get(path, headers=headers).json() == edited
 
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
-    [successor] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
+    [successor] = client.get("/api/tasks?status=open", headers=headers).json()["items"]
     assert successor["due_date"] == "2099-02-28"
     assert successor["recurrence"]["remaining"] == 1
     assert successor["title"] == original["title"]
@@ -155,7 +155,7 @@ def test_concurrent_undo_restores_once_and_preserves_unrelated_activity(client, 
 def test_undo_preserves_both_occurrences_after_an_edit(client, headers, edited):
     path = create(client, headers, 3)
     undo = complete_with_undo(client, headers, path)
-    [successor] = client.get("/api/tasks?filter=active", headers=headers).json()["items"]
+    [successor] = client.get("/api/tasks?status=open", headers=headers).json()["items"]
     next_path = "/api/tasks/" + successor["id"]
     target = path if edited == "original" else next_path
     changed = client.patch(target, headers=headers, json={"title": "Changed"})

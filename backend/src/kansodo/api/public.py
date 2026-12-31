@@ -141,7 +141,7 @@ def install(app: FastAPI, health):
         "read",
         "Tasks",
         "List tasks",
-        "Returns one page in the selected workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. Named views override `filter`. Counts cover the workspace before search and filters.",
+        "Returns one page in the selected workspace. Omit `workspace_id` to use Personal or, if excluded, the oldest accessible workspace. Named views override `status`. Open tasks include active and paused tasks. Counts cover the workspace before search and filters.",
         schemas.TaskPage,
     )
     add(
@@ -213,7 +213,7 @@ def install(app: FastAPI, health):
         "full",
         "Tasks",
         "Delete a task",
-        "Permanently removes this task. Deleting an active series stops future occurrences. Completed history stays in place.",
+        "Permanently removes this task. Deleting the open occurrence stops future occurrences, even when paused. Completed history stays in place.",
         status=204,
     )
     add(
@@ -253,7 +253,7 @@ def install(app: FastAPI, health):
         "read",
         "Workspaces",
         "List workspaces",
-        "Returns accessible workspaces with active task counts. Personal appears first when included.",
+        "Returns accessible workspaces with open task counts, including paused tasks. Personal appears first when included.",
         list[schemas.WorkspaceRead],
     )
     add(
@@ -345,7 +345,7 @@ def install(app: FastAPI, health):
         "read",
         "Analytics",
         "Get an activity report",
-        "Returns daily activity, task snapshots, timezone and recurring metrics. Supply `start` and `end` together. Set `hourly=true` to include hourly activity for the `end` date only.",
+        "Returns daily activity, current task snapshots (including paused tasks by default), timezone and recurring metrics. Supply `start` and `end` together. Set `hourly=true` to include hourly activity for the `end` date only.",
         dict,
     )
     add(
@@ -355,7 +355,7 @@ def install(app: FastAPI, health):
         "read",
         "Analytics",
         "Browse task history",
-        "Filter events by kind over an inclusive date range. Pages contain up to 25 events.",
+        "Filter events by kind and current task status over an inclusive date range. Pages contain up to 25 events.",
         dict,
     )
     add(

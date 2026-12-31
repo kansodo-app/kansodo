@@ -22,7 +22,7 @@ from kansodo.schemas import WORKSPACE_QUOTA, WorkspaceCreate, WorkspaceRead, Wor
 router = APIRouter(prefix="/api/workspaces", tags=["workspaces"])
 
 
-def active_task_count(user: CurrentUser, workspace_id: UUID | InstrumentedAttribute[UUID]):
+def open_task_count(user: CurrentUser, workspace_id: UUID | InstrumentedAttribute[UUID]):
     return select(func.count(Task.id)).where(
         Task.workspace_id == workspace_id, Task.owner_id == user.id, Task.completed.is_(False)
     )
@@ -31,8 +31,8 @@ def active_task_count(user: CurrentUser, workspace_id: UUID | InstrumentedAttrib
 @router.get("", response_model=list[WorkspaceRead])
 def list_workspaces(session: SessionDep, user: UserDep):
     sync_schedules(session, user)
-    active_count = active_task_count(user, Workspace.id).correlate(Workspace).scalar_subquery()
-    statement = visible_workspaces(user).add_columns(active_count)
+    open_count = open_task_count(user, Workspace.id).correlate(Workspace).scalar_subquery()
+    statement = visible_workspaces(user).add_columns(open_count)
     rows = session.execute(statement).all()
     if user.workspace_ids is None and not any(workspace.is_default for workspace, _ in rows):
         # Only a first visit needs the locked default-workspace creation path.
@@ -40,7 +40,7 @@ def list_workspaces(session: SessionDep, user: UserDep):
         rows = session.execute(statement).all()
     session.commit()
     return [
-        WorkspaceRead.model_validate(workspace).model_copy(update={"active_count": count})
+        WorkspaceRead.model_validate(workspace).model_copy(update={"open_count": count})
         for workspace, count in rows
     ]
 
@@ -68,9 +68,9 @@ def update_workspace(
         ensure_unique_name(session, user, Workspace, payload.name, excluding=workspace.id)
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(workspace, key, value)
-    active_count = session.scalar(active_task_count(user, workspace.id))
+    open_count = session.scalar(open_task_count(user, workspace.id))
     session.commit()
-    return WorkspaceRead.model_validate(workspace).model_copy(update={"active_count": active_count})
+    return WorkspaceRead.model_validate(workspace).model_copy(update={"open_count": open_count})
 
 
 @router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
