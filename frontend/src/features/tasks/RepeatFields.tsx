@@ -42,7 +42,6 @@ const repeatOptions = {
 const customPresets = {
   working_days: 'Every working day',
   weekend: 'Every weekend',
-  alternate_weekend: 'Every other weekend',
 };
 
 function weeklyPreset({ interval, weekdays: days }: Recurrence) {
@@ -58,6 +57,7 @@ export function repeatLabel(rule: Recurrence) {
   if (rule.use_working_days)
     return `${customPresets.working_days} · ${days.map(shortDay).join(', ')}`;
   const weekly = weeklyPreset(rule);
+  if (weekly === 'alternate_weekend') return 'Every other weekend';
   if (weekly) return weekly === 'weekdays' ? repeatOptions.weekdays : customPresets[weekly];
   const gap = interval === 1 ? frequency : `${interval} ${frequency}s`;
   if (mode === 'completion') return `${interval === 1 ? '1 ' : ''}${gap} after completion`;
@@ -80,10 +80,10 @@ function preset(value: string, workingDays: number[], overdue: OverdueBehavior):
   let days: number[] = [];
   if (value === 'working_days') days = workingDays;
   if (value === 'weekdays') days = weekdays;
-  if (value === 'weekend' || value === 'alternate_weekend') days = weekend;
+  if (value === 'weekend') days = weekend;
   return {
     frequency: units.find((unit) => unit === value) ?? 'week',
-    interval: value === 'alternate_weekend' ? 2 : 1,
+    interval: 1,
     overdue,
     use_working_days: value === 'working_days',
     mode: 'fixed',

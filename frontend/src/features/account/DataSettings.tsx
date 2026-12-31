@@ -78,7 +78,7 @@ export default function DataSettings({
       <p className="account-description">
         Download all your workspaces and tasks, including completed tasks, as a JSON file.
       </p>
-      <button className="button primary" disabled={busy} onClick={exportTasks}>
+      <button className="button secondary" disabled={busy} onClick={exportTasks}>
         <Download size={16} aria-hidden="true" />
         {busy && dataAction === 'export' ? 'Exporting…' : 'Export'}
       </button>
@@ -124,7 +124,7 @@ export default function DataSettings({
           </ValidatedForm>
         ) : (
           <button
-            className="button danger"
+            className="button danger-outline"
             disabled={busy}
             onClick={() => {
               setDeleting(true);
