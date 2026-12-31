@@ -251,9 +251,13 @@ def create_task(
         owner_id=user.id,
         workspace_id=workspace.id,
     )
-    if task.due_date and "reminder" not in payload.model_fields_set:
+    use_default_priority = "priority" not in payload.model_fields_set
+    use_default_reminder = task.due_date is not None and "reminder" not in payload.model_fields_set
+    if use_default_priority or use_default_reminder:
         prefs = session.get(AccountPreferences, user.id)
-        if prefs:
+        if prefs and use_default_priority:
+            task.priority = prefs.default_priority
+        if prefs and use_default_reminder:
             task.reminder = (
                 prefs.default_timed_reminder if task.due_time else prefs.default_all_day_reminder
             )

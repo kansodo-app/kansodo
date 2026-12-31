@@ -100,7 +100,10 @@ test('client fields and pagination agree with OpenAPI', async ({ request }) => {
   } satisfies Fields<TaskPage>);
   const tag: Fields<TagCreate> = { name: 'required', color: 'required' };
   expect(fields('TagCreate')).toEqual(tag);
-  expect(fields('TagUpdate')).toEqual(tag satisfies Fields<TagUpdate>);
+  expect(fields('TagUpdate')).toEqual({
+    name: 'optional',
+    color: 'optional',
+  } satisfies Fields<TagUpdate>);
   expect(fields('TagRead')).toEqual({
     ...tag,
     id: 'required',

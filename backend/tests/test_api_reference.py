@@ -68,7 +68,9 @@ def test_public_api_examples_perform_the_documented_operations(client, headers, 
     ws = "workspaces/" + workspace["id"]
     assert call("PATCH", ws, "update_workspace")["name"] == BODIES["update_workspace"]["name"]
     tag = "tags/" + call("POST", "tags", "create_tag")["id"]
-    assert call("PATCH", tag, "update_tag")["color"] == BODIES["update_tag"]["color"]
+    edited = call("PATCH", tag, "update_tag")
+    assert edited["color"] == BODIES["update_tag"]["color"]
+    assert edited["name"] == BODIES["create_tag"]["name"]
     assert call("GET", tag + "/tasks") == {"total": 0, "items": [], "page": 1, "page_size": 25}
     call("DELETE", tag)
     created = call("POST", "tasks", "create_task", workspace_id=workspace["id"])
@@ -406,6 +408,17 @@ def test_guide_task_queries(client, headers, spec):
     for query in queries:
         response = client.get(f"{TASKS}?{query}", headers=read_only)
         assert response.status_code == 200, response.text
+
+
+def test_creation_defaults_and_partial_tag_updates(spec):
+    schemas = spec["components"]["schemas"]
+    priority = schemas["TaskCreate"]["properties"]["priority"]
+    assert "default" not in priority
+    assert "account" in priority["description"]
+    assert set(schemas["TagCreate"]["required"]) == {"name", "color"}
+    assert not schemas["TagUpdate"].get("required")
+    patch = spec["paths"]["/tags/{tag_id}"]["patch"]
+    assert patch["requestBody"]["content"]["application/json"]["example"] == {"color": "ocean"}
 
 
 def test_priority_contract_is_consistent(spec):

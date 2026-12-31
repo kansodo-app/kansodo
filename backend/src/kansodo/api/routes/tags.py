@@ -101,8 +101,10 @@ def create_tag(payload: TagCreate, session: SessionDep, user: UserDep):
 def update_tag(tag_id: UUID, payload: TagUpdate, session: SessionDep, user: UserDep):
     lock_account(session, user)
     tag = find_tag(session, user, tag_id)
-    ensure_unique_name(session, user, Tag, payload.name, excluding=tag.id)
-    tag.name, tag.color = payload.name, payload.color
+    if payload.name is not None:
+        ensure_unique_name(session, user, Tag, payload.name, excluding=tag.id)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(tag, key, value)
     count = session.scalar(
         select(func.count()).select_from(TaskTag).where(TaskTag.tag_id == tag.id)
     )

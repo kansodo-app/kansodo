@@ -28,7 +28,7 @@ BODIES = {
     },
     "update_task": {"completed": True},
     "create_tag": TAG,
-    "update_tag": {**TAG, "color": "ocean"},
+    "update_tag": {"color": "ocean"},
     "create_workspace": {"name": "Studio", "icon": "briefcase"},
     "update_workspace": {"name": "Design studio"},
     "preview_recurrence": PREVIEW,
@@ -564,6 +564,12 @@ def _describe_responses(op, examples):
 def _describe_schemas(schemas):
     for unused in ("HTTPValidationError", "ValidationError"):
         schemas.pop(unused, None)
+    priority = schemas["TaskCreate"]["properties"]["priority"]
+    priority.pop("default", None)
+    priority["description"] = (
+        "Omit to use the account's default priority, initially `medium`. "
+        "An explicit priority overrides the account setting for this task."
+    )
     overdue = schemas["Recurrence"]["properties"]["overdue"]
     overdue.pop("default", None)
     overdue["description"] = (

@@ -30,7 +30,7 @@ export interface TagCreate {
   name: string;
   color: WorkspaceColor;
 }
-export type TagUpdate = TagCreate;
+export type TagUpdate = Partial<TagCreate>;
 export interface TagRead extends TagCreate {
   id: string;
   task_count: number;
