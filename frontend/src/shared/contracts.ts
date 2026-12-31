@@ -171,14 +171,15 @@ export interface AccountProfile {
   email: string;
 }
 
+// Array indexes match the API's weekday numbers.
 export const weekDays = [
-  'sunday',
   'monday',
   'tuesday',
   'wednesday',
   'thursday',
   'friday',
   'saturday',
+  'sunday',
 ] as const;
 
 export const taskViews = ['all', 'today', 'upcoming', 'overdue', 'completed'] as const;

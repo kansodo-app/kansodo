@@ -2,9 +2,7 @@ import FieldSelect from './FieldSelect';
 import { weekDays, type Preferences, type OverdueBehavior } from '../contracts';
 import { weekdayLabels } from '../dates';
 
-// Recurrence rules number Monday as 0, calendar dates number Sunday as 0.
-const dayName = (day: number) => weekDays[(day + 1) % 7];
-export const fullDay = (day: number) => weekdayLabels[dayName(day)];
+export const fullDay = (day: number) => weekdayLabels[weekDays[day]];
 export const shortDay = (day: number) => fullDay(day).slice(0, 3);
 
 export function CalendarChoices({
@@ -62,10 +60,10 @@ export function DayChoices({
   onChange: (days: number[]) => void;
   required?: boolean;
 }) {
-  const first = (weekDays.indexOf(start) + 6) % 7;
+  const first = weekDays.indexOf(start);
   const options = weekDays.map((_, index) => {
     const value = (index + first) % 7;
-    return { value, name: shortDay(value), ariaLabel: dayName(value) };
+    return { value, name: shortDay(value), ariaLabel: weekDays[value] };
   });
   return (
     <CalendarChoices

@@ -377,6 +377,7 @@ QUERY_DESCRIPTIONS = {
     "status": "Filter by current task status. `open` includes active and paused tasks. Only `all` includes events for deleted tasks.",
     "series_id": "Limit results to the series identified by this task's `series_id`.",
 }
+WEEKDAY_NUMBERING = "Monday = 0 through Sunday = 6."
 ACTIVITY_PRIORITY = (
     QUERY_DESCRIPTIONS["priority"]
     + " History uses the task's current priority or its last priority if deleted."
@@ -459,6 +460,9 @@ PARAMETER_DESCRIPTIONS = {
         "list_task_history",
         "kind",
     ): "Filter by event type. Use `on_time` or `late` for dated completions.",
+    ("list_task_history", "weekday"): (
+        "Filter by the event's weekday in the account timezone. " + WEEKDAY_NUMBERING
+    ),
     ("list_task_history", "hour_index"): (
         "Set `start` and `end` to the same date. Count elapsed hours from local midnight, "
         "starting at 0. Repeated hours have distinct indexes."
@@ -594,9 +598,9 @@ def _describe_schemas(schemas):
             "due_time": "Local time in 24-hour `HH:MM` format. Requires `due_date`.",
             "due_date": "Calendar date in the account timezone (`YYYY-MM-DD`).",
             "tag_ids": "Up to ten distinct tag IDs.",
-            "weekdays": "Recurrence uses Monday = 0 through Sunday = 6.",
-            "weekday": "For numeric values, Monday = 0 through Sunday = 6.",
-            "working_days": "Monday = 0 through Sunday = 6.",
+            "weekdays": WEEKDAY_NUMBERING,
+            "weekday": "For numeric values, " + WEEKDAY_NUMBERING,
+            "working_days": WEEKDAY_NUMBERING,
             "updated_at": "Pass as `expected_updated_at` to detect concurrent edits.",
         }.items():
             if key in schema.get("properties", {}):

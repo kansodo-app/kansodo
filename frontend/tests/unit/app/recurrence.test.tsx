@@ -1,10 +1,35 @@
 import { task, renderLoadedApp, renderTaskList, serveTasks, freezeDate } from './fixtures';
 import { expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
+import { defaultPreferences } from '../../../src/shared/contracts';
 import { occurrence } from '../tasks';
+
+it('keeps Monday as 0 and Sunday as 6 when the calendar starts on Sunday', async () => {
+  freezeDate('2026-11-01T12:00:00Z');
+  vi.mocked(api.preferences).mockResolvedValue({
+    ...defaultPreferences,
+    date_format: 'YYYY-MM-DD',
+    week_starts_on: 'sunday',
+  });
+  vi.mocked(api.create).mockResolvedValue(occurrence);
+  await renderLoadedApp();
+  const user = userEvent.setup();
+  await user.click(screen.getByText('New task'));
+  await user.type(screen.getByLabelText('Task name'), 'Review');
+  await user.selectOptions(screen.getByLabelText('Repeat'), 'custom');
+  const days = within(screen.getByRole('group', { name: 'Repeat on' })).getAllByRole('button');
+  expect(days[0]).toHaveAccessibleName('sunday');
+  expect(days[1]).toHaveAccessibleName('monday');
+  await user.click(days[1]);
+  expect(screen.getByLabelText('Due date')).toHaveValue('2026-11-02');
+  await user.click(days[0]);
+  expect(screen.getByLabelText('Due date')).toHaveValue('2026-11-01');
+  await user.click(screen.getByRole('button', { name: 'Add task' }));
+  expect(vi.mocked(api.create).mock.calls[0][0].recurrence?.weekdays).toEqual([0, 6]);
+});
 
 it('requires a task change beyond scope and recognizes a restored repeat preset', async () => {
   serveTasks([

@@ -16,7 +16,7 @@ import type {
 import { TagPicker } from '../tags/TagPicker';
 import SchedulePreview from './SchedulePreview';
 import RepeatFields, { repeatLabel } from './RepeatFields';
-import { addDays, formatDate, todayInTimezone, weekdayIndex } from '../../shared/dates';
+import { addDays, formatDate, todayInTimezone, weekdayNumber } from '../../shared/dates';
 import Modal from '../../shared/ui/Modal';
 import DatePicker from '../../shared/ui/DatePicker';
 import DueFields from './DueFields';
@@ -152,7 +152,7 @@ export default function TaskEditor({
     const weekdaysChanged = autoDue && next?.weekdays !== rule?.weekdays;
     if (next && (needsDate || weekdaysChanged)) {
       let first = todayInTimezone(preferences.timezone);
-      while (next.weekdays.length && !next.weekdays.includes(weekdayIndex(first, 1))) {
+      while (next.weekdays.length && !next.weekdays.includes(weekdayNumber(first))) {
         first = addDays(first, 1);
       }
       setAutoDue(true);

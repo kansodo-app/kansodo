@@ -1,14 +1,30 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { defaultPreferences } from '../../src/shared/contracts';
+import { defaultPreferences, weekDays } from '../../src/shared/contracts';
 import {
   addDays,
+  calendarWeekdays,
   dueLabel,
   formatDate,
   formatTimestamp,
   parseDate,
   todayInTimezone,
+  weekdayIndex,
+  weekdayNumber,
 } from '../../src/shared/dates';
+
+it('keeps Monday-based weekday numbers independent of calendar column order', () => {
+  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  for (const [number, name] of names.entries()) {
+    const date = addDays('2026-03-02', number);
+    expect(weekdayNumber(date)).toBe(number);
+    expect(weekDays[number]).toBe(name.toLowerCase());
+    for (const first of weekDays.keys()) {
+      const column = weekdayIndex(date, first);
+      expect(calendarWeekdays(first)[column]).toBe(name);
+    }
+  }
+});
 
 it('uses the selected timezone on either side of midnight and across DST', () => {
   const instant = new Date('2026-03-08T04:30:00Z');
