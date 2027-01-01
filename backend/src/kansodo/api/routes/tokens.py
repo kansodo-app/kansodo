@@ -1,15 +1,16 @@
 import hashlib
 import secrets
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from ipaddress import collapse_addresses, ip_network
 from time import time
-from typing import Literal
+from typing import Annotated, Literal, TypedDict
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy import Row, delete, func, select
 
 from kansodo.api.auth import CurrentUser
@@ -22,7 +23,7 @@ from kansodo.api.dependencies import (
 )
 from kansodo.api.token_events import HISTORY_LIMIT
 from kansodo.db.models import PersonalToken, TokenActivity, TokenUsage, Workspace, utc_now
-from kansodo.schemas import WORKSPACE_QUOTA
+from kansodo.schemas import WORKSPACE_QUOTA, UTCTimestamp
 
 router = APIRouter(prefix="/api/account/tokens", tags=["developer"])
 TOKEN_QUOTA = 10
@@ -61,9 +62,11 @@ class Lifetime(BaseModel):
     expires_at: AwareDatetime | None = Field(default_factory=lambda: utc_now() + timedelta(days=90))
 
 
-class TokenEdit(BaseModel):
+TokenName = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class TokenFields(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    name: str = Field(min_length=1, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$")
     permission: Permission = "read"
     workspace_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=WORKSPACE_QUOTA)
     ip_allowlist: list[str] | None = Field(default=None, min_length=1, max_length=100)
@@ -93,8 +96,19 @@ def validated_ips(entries: list[str] | None):
     return result
 
 
-class TokenCreate(Lifetime, TokenEdit):
-    pass
+class TokenCreate(Lifetime, TokenFields):
+    name: TokenName
+
+
+class TokenEdit(TokenFields):
+    name: TokenName | SkipJsonSchema[None] = None
+
+    @field_validator("name")
+    @classmethod
+    def require_name_if_present(cls, value):
+        if value is None:
+            raise ValueError("name cannot be null")
+        return value
 
 
 class TokenInfo(BaseModel):
@@ -103,9 +117,9 @@ class TokenInfo(BaseModel):
     name: str
     permission: Permission
     suffix: str
-    created_at: datetime
-    expires_at: datetime | None
-    last_used_at: datetime | None
+    created_at: UTCTimestamp
+    expires_at: UTCTimestamp | None
+    last_used_at: UTCTimestamp | None
     last_used_ip: str | None
     workspace_ids: list[UUID] | None
     ip_allowlist: list[str] | None
@@ -114,6 +128,41 @@ class TokenInfo(BaseModel):
 class IssuedToken(BaseModel):
     token: TokenInfo
     secret: str
+
+
+class UsageDetails(TypedDict):
+    endpoints: dict[str, int]
+    durations: dict[str, int]
+    failures: int
+
+
+class UsageSeries(TypedDict):
+    token_id: UUID
+    name: str
+    revoked: bool
+    hours: list[int]
+    days: list[int]
+    hourly: dict[int, UsageDetails]
+    daily: dict[int, UsageDetails]
+
+
+class UsageHistory(TypedDict):
+    hour: UTCTimestamp
+    today: date
+    series: list[UsageSeries]
+
+
+class TokenEvent(TypedDict):
+    id: int
+    token_id: UUID
+    name: str
+    revoked: bool
+    method: str
+    endpoint: str
+    status: int
+    duration_ms: int | None
+    ip: str | None
+    occurred_at: UTCTimestamp
 
 
 def digest(secret: str) -> str:
@@ -175,7 +224,7 @@ def _add_usage(totals, details, index: int, row: Row):
     counts["durations"].update(row.durations)
 
 
-@router.get("/usage/history")
+@router.get("/usage/history", response_model=UsageHistory)
 def usage_history(user: UserDep, session: SessionDep):
     zone = ZoneInfo(account_timezone(session, user.id))
     now = utc_now()
@@ -228,7 +277,7 @@ def usage_history(user: UserDep, session: SessionDep):
     return {"hour": hour, "today": today, "series": list(series.values())}
 
 
-@router.get("/activity")
+@router.get("/activity", response_model=list[TokenEvent])
 def activity(user: UserDep, session: SessionDep):
     statement = (
         select(
@@ -308,7 +357,8 @@ def edit_token(token_id: UUID, payload: TokenEdit, session: SessionDep, user: Us
         or expands_ips(token.ip_allowlist, ips)
     ):
         require_recent_auth(user)
-    token.name = payload.name
+    if payload.name is not None:
+        token.name = payload.name
     token.permission = permission
     token.ip_allowlist = ips
     token.workspace_ids = workspaces

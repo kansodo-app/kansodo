@@ -4,7 +4,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import Date, Uuid, and_, case, cast, extract, func, select
+from sqlalchemy import Date, Uuid, and_, cast, extract, func, select
 
 from kansodo.api.dependencies import (
     SessionDep,
@@ -15,16 +15,18 @@ from kansodo.api.dependencies import (
 from kansodo.api.recurring_activity import reconcile_misses
 from kansodo.api.responses import ActivityReport, TaskHistory
 from kansodo.db.models import Task, TaskActivity
-from kansodo.db.task_queries import deadline, status_conditions, task_page
+from kansodo.db.task_queries import readable_deadline, status_conditions, task_page
 from kansodo.recurrence import following_dates
 from kansodo.schemas import (
     DEFAULT_PAGE_SIZE,
+    CalendarDate,
     HistoryEventKind,
     PageNumber,
     PageSize,
     PriorityFilter,
     Recurrence,
     TaskStatusFilter,
+    TaskTypeFilter,
     Weekday,
 )
 
@@ -48,7 +50,7 @@ def scope(
     priority: Annotated[PriorityFilter, Query(default_factory=list)],
     workspace_id: UUID | None = None,
     status: TaskStatusFilter = "all",
-    task_type: Literal["all", "one_time", "recurring"] = "all",
+    task_type: TaskTypeFilter = "all",
     series_id: UUID | None = None,
 ):
     _, zone = sync_schedules(session, user)
@@ -161,8 +163,10 @@ def hourly_activity(session, activity, day, zone: str, target: date):
         )
         .group_by(hour)
     )
+    # Local datetime keys can compare equal during a repeated hour. Match the UTC timeline.
     counts = {
-        instant: (created, completed) for instant, created, completed in session.execute(statement)
+        instant.astimezone(UTC): (created, completed)
+        for instant, created, completed in session.execute(statement)
     }
     hours = []
     instant = midnight
@@ -173,15 +177,7 @@ def hourly_activity(session, activity, day, zone: str, target: date):
     return hours
 
 
-def on_time(day, zone: str):
-    # Evaluate the deadline recorded at completion, even after edits or deletion.
-    return case(
-        (TaskActivity.due_time.is_(None), day <= TaskActivity.due_date),
-        else_=TaskActivity.occurred_at <= deadline(TaskActivity, zone),
-    )
-
-
-def daily_activity(activity, day, zone: str, compact: bool):
+def daily_activity(activity, day, compact: bool):
     done = TaskActivity.kind == "completed"
     dated = done & TaskActivity.due_date.is_not(None)
     duration = func.coalesce(
@@ -193,7 +189,7 @@ def daily_activity(activity, day, zone: str, compact: bool):
         func.count().filter(TaskActivity.kind == "created").label("created"),
         func.count().filter(done).label("completed"),
         func.count().filter(dated).label("dated"),
-        func.count().filter(dated & on_time(day, zone)).label("on_time"),
+        func.count().filter(dated & TaskActivity.on_time).label("on_time"),
         func.coalesce(func.sum(duration).filter(done), 0).label("seconds"),
     ]
     if not compact:
@@ -236,7 +232,7 @@ def recurrence_report(session, current, activity, day, zone, series_start, proje
         .add_columns(
             TaskActivity.series_id,
             TaskActivity.kind,
-            on_time(day, zone),
+            TaskActivity.on_time,
             Task.title,
         )
         .order_by(TaskActivity.occurred_at, TaskActivity.id)
@@ -293,7 +289,7 @@ def _task_snapshot(session, current, zone: str, compact: bool):
         Task.completed,
         Task.paused,
         Task.due_date,
-        deadline(Task, zone).label("due_at"),
+        readable_deadline(zone).label("due_at"),
         cast(func.timezone(zone, Task.created_at), Date).label("created"),
     )
     if not compact:
@@ -314,9 +310,9 @@ def report(
     filters: Scope,
     compact: bool = False,
     hourly: bool = False,
-    series_start: date | None = None,
-    start: date | None = None,
-    end: date | None = None,
+    series_start: CalendarDate | None = None,
+    start: CalendarDate | None = None,
+    end: CalendarDate | None = None,
 ):
     current, activity, day, zone, projected = filters
     if (start is None) != (end is None):
@@ -327,7 +323,7 @@ def report(
         activity = date_window(activity, day, start, end)
     if series_start and (not start or not start <= series_start <= end):
         raise HTTPException(422, "Choose a series start within the report period.")
-    daily = daily_activity(activity, day, zone, compact)
+    daily = daily_activity(activity, day, compact)
     days = [dict(row) for row in session.execute(daily).mappings()]
     result = {
         "days": days,
@@ -346,8 +342,8 @@ def report(
 def details(
     session: SessionDep,
     filters: Scope,
-    start: date,
-    end: date,
+    start: CalendarDate,
+    end: CalendarDate,
     kind: Literal[HistoryEventKind, "on_time", "late", "all"] = "all",
     weekday: Weekday | None = None,
     hour_index: Annotated[int | None, Query(ge=0, le=24)] = None,
@@ -371,7 +367,7 @@ def details(
         # PostgreSQL ISO weekdays start at 1. The API numbers Monday as 0.
         activity = activity.where(extract("isodow", day) == weekday + 1)
     if kind in ("on_time", "late"):
-        punctual = on_time(day, zone)
+        punctual = TaskActivity.on_time
         activity = activity.where(
             TaskActivity.kind == "completed",
             punctual if kind == "on_time" else ~punctual,

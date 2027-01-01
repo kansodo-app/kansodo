@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import { ReminderFields, useReminderSchedule } from './ReminderFields';
 import FieldSelect from '../../shared/ui/FieldSelect';
 import { sameSelection } from '../../shared/sameSelection';
@@ -287,18 +288,16 @@ export default function TaskEditor({
             data-autofocus={task ? undefined : true}
             missing="Enter a task name."
             pattern=".*\S.*"
-            maxLength={200}
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => setTitle(inputText(event.target, 200))}
             placeholder="What would you like to do?"
           />
           <label>
             <span className="field-label">Description</span>
             <textarea
-              maxLength={5000}
               rows={3}
               value={description}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={(event) => setDescription(inputText(event.target, 5000))}
               placeholder="A little more detail"
             />
           </label>

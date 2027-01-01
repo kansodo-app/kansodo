@@ -57,6 +57,19 @@ def following_dates(
         rule = advance(rule)
 
 
+def limit_to_calendar(rule: Recurrence, scheduled: date, anchor_day: int) -> Recurrence:
+    """Keep fixed counts within the dates the preview can actually generate."""
+    if rule.remaining is None or rule.mode != "fixed":
+        return rule
+    # A final partial cycle may use a later weekday, month or day than the anchor.
+    days_per_unit = {"day": 1, "week": 7, "month": 31, "year": 366}
+    span = ((rule.remaining - 1) * rule.interval + 1) * days_per_unit[rule.frequency]
+    if span <= (date.max - scheduled).days:
+        return rule
+    count = 1 + sum(1 for _ in following_dates(rule, scheduled, anchor_day, scheduled))
+    return rule.model_copy(update={"remaining": count})
+
+
 def resume_date(
     rule: Recurrence, scheduled: date, due: date, anchor_day: int, on: date
 ) -> date | None:

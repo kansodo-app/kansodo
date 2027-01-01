@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import { api } from '../../shared/api';
 import { actionError } from '../../shared/errors';
-import type { Task } from '../../shared/contracts';
+import { reminderTime } from './ReminderFields';
+import type { Preferences, Task } from '../../shared/contracts';
 
 export function useTaskActions(
   onUpdated: (task: Task) => void,
   onDuplicated: (task: Task) => void,
   onError: (message: string) => void,
   onNotice: (message: string, undoId?: string) => void,
+  preferences: Pick<Preferences, 'timezone' | 'email_reminders'>,
 ) {
   const [pending, setPending] = useState<string[]>([]);
   const [completing, setCompleting] = useState<string[]>([]);
@@ -56,6 +58,12 @@ export function useTaskActions(
       task,
       async () => {
         const undoId = crypto.randomUUID();
+        const planned =
+          task.due_date &&
+          reminderTime(task.due_date, task.due_time, task.reminder ?? null, preferences.timezone);
+        const omitReminder =
+          task.reminder != null &&
+          (!preferences.email_reminders || !planned || planned <= Date.now());
         const copy = await api.create(
           {
             workspace_id: task.workspace_id,
@@ -64,13 +72,16 @@ export function useTaskActions(
             priority: task.priority,
             ...(task.tag_ids?.length && { tag_ids: task.tag_ids }),
             due_date: task.due_date,
-            reminder: task.reminder ?? null,
+            reminder: omitReminder ? null : (task.reminder ?? null),
             ...(task.due_time && { due_time: task.due_time }),
           },
           undoId,
         );
         onDuplicated(copy);
-        onNotice('Task duplicated.', undoId);
+        onNotice(
+          omitReminder ? 'Task duplicated without its unavailable reminder.' : 'Task duplicated.',
+          undoId,
+        );
       },
       "We couldn't duplicate your task.",
     );

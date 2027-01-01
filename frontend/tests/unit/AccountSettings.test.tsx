@@ -884,20 +884,20 @@ it('loads current account usage on demand and retries failed requests', async ()
 it('requires verification only while a token edit expands access', async () => {
   const user = userEvent.setup();
   keycloak.tokenParsed = { auth_time: Math.floor(Date.now() / 1000) - 301 };
-  vi.mocked(api.tokens).mockResolvedValue([
-    {
-      id: 'integration',
-      name: 'Calendar',
-      permission: 'write',
-      suffix: 'abcd',
-      created_at: '2026-12-01T00:00:00Z',
-      expires_at: null,
-      last_used_at: null,
-      last_used_ip: null,
-      workspace_ids: [personal.id],
-      ip_allowlist: ['192.0.2.1'],
-    },
-  ]);
+  const calendar = {
+    id: 'integration',
+    name: 'Calendar',
+    permission: 'write' as const,
+    suffix: 'abcd',
+    created_at: '2026-12-01T00:00:00Z',
+    expires_at: null,
+    last_used_at: null,
+    last_used_ip: null,
+    workspace_ids: [personal.id],
+    ip_allowlist: ['192.0.2.1'],
+  };
+  vi.mocked(api.tokens).mockResolvedValue([calendar]);
+  vi.mocked(api.editToken).mockResolvedValue({ ...calendar, permission: 'read' });
   vi.mocked(api.tokenUsage).mockResolvedValue({ limit: 1000, remaining: 1000, reset_at: null });
   render(<AccountSettings {...accountProps} workspaces={[personal, work]} />);
   await user.click(screen.getByRole('button', { name: 'Developer' }));
@@ -918,8 +918,9 @@ it('requires verification only while a token edit expands access', async () => {
   expect(verify()).toBeEnabled();
   await user.click(form.getByRole('switch'));
   expect(verify()).toBeNull();
-  expect(form.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   expect(api.editToken).not.toHaveBeenCalled();
+  await user.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(api.editToken).toHaveBeenCalledWith(calendar.id, { permission: 'read' });
 });
 
 it.each(['pending', 'unknown'] as const)(

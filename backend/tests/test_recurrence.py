@@ -1,7 +1,10 @@
 from datetime import UTC, date, datetime
 from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
+from api_helpers import create_token
+from kansodo.db.models import Task
 from kansodo.recurrence import next_date
 from kansodo.schemas import MonthlyWeekday, Preferences, Recurrence
 
@@ -176,6 +179,91 @@ def test_completion_matches_preview_and_includes_the_end_date(client, headers):
     assert following["due_date"] == preview.json()[0]
 
 
+@pytest.mark.parametrize("resource,field", [("workspaces", "open_count"), ("tags", "task_count")])
+def test_edit_counts_match_refresh_after_final_auto_skip(
+    client, headers, create_workspace, create_tag, resource, field
+):
+    pat, _ = create_token(client, headers, "full")
+    workspace = create_workspace()
+    tag_id = create_tag("Review")
+    expired = {
+        "title": "Expired",
+        "workspace_id": workspace["id"],
+        "tag_ids": [tag_id],
+        "due_date": "2027-01-01",
+        "recurrence": {"frequency": "day", "overdue": "auto_skip", "remaining": 1},
+    }
+    client.post("/api/tasks", headers=headers, json=expired).raise_for_status()
+    path = "/api/v1/" + resource
+    key = workspace["id"] if resource == "workspaces" else tag_id
+    edited = client.patch(path + "/" + key, headers=pat, json={"name": "Updated"})
+    edited.raise_for_status()
+    refreshed = next(item for item in client.get(path, headers=pat).json() if item["id"] == key)
+    assert edited.json()[field] == refreshed[field] == 0
+
+
+def test_limits_exclude_expired_series_before_listing_tasks(client, headers):
+    create(client, headers, frequency="day", overdue="auto_skip", remaining=1)
+    assert client.get("/api/account/limits", headers=headers).json()["tasks"]["used"] == 0
+
+
+@pytest.mark.parametrize("action", ["create", "complete"])
+def test_final_auto_skip_frees_quota_without_a_refresh(
+    client, headers, seed_tasks, small_task_quota, action
+):
+    path = create(client, headers, frequency="day")
+    create(client, headers, frequency="day", overdue="auto_skip", remaining=1)
+    seed_tasks(small_task_quota - 2)
+    if action == "complete":
+        client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
+    else:
+        client.post("/api/tasks", headers=headers, json={"title": "New"}).raise_for_status()
+    assert client.get("/api/tasks", headers=headers).json()["total"] == small_task_quota
+
+
+def test_quota_checks_only_advance_series_within_token_scope(
+    client, headers, create_workspace, seed_tasks, small_task_quota
+):
+    work = create_workspace()["id"]
+    restricted, _ = create_token(client, headers, "write", workspace_ids=[work])
+    create(client, headers, frequency="day", overdue="auto_skip", remaining=1)
+    seed_tasks(small_task_quota - 1)
+    payload = {"title": "New", "workspace_id": work}
+    path = "/api/v1/tasks"
+    assert client.post(path, headers=restricted, json=payload).status_code == 409
+    # A request with access to the expired series can reclaim its slot immediately.
+    unrestricted, _ = create_token(client, headers, "write")
+    assert client.post(path, headers=unrestricted, json=payload).status_code == 201
+    assert client.get(path, headers=restricted).json()["total"] == 1
+
+
+def test_quota_reconciliation_rolls_back_with_failed_creation(
+    app, client, headers, seed_tasks, small_task_quota
+):
+    expired = create(client, headers, frequency="day", overdue="auto_skip", remaining=1)
+    seed_tasks(small_task_quota - 1)
+    invalid = {"title": "Unknown tag", "tag_ids": [str(uuid4())]}
+    assert client.post("/api/tasks", headers=headers, json=invalid).status_code == 422
+    # Inspect the row directly since a GET would reconcile it again.
+    with app.state.session_factory() as session:
+        assert session.get(Task, UUID(expired.rsplit("/", 1)[1])) is not None
+
+
+def test_undo_final_skip_uses_slot_freed_by_another_series(
+    client, headers, seed_tasks, small_task_quota
+):
+    path = create(client, headers, frequency="day", remaining=1)
+    key = str(uuid4())
+    client.post(
+        path + "/skip", headers=headers, params={"scheduled_date": "2027-01-04", "undo_id": key}
+    ).raise_for_status()
+    create(client, headers, frequency="day", overdue="auto_skip", remaining=1)
+    seed_tasks(small_task_quota - 1)
+    client.post("/api/tasks/undo/" + key, headers=headers).raise_for_status()
+    assert client.get(path, headers=headers).status_code == 200
+    assert client.get("/api/tasks", headers=headers).json()["total"] == small_task_quota
+
+
 def test_quota_rolls_back_completion(client, headers, seed_tasks, small_task_quota):
     path = create(client, headers, frequency="day")
     original = client.get(path, headers=headers).json()
@@ -282,7 +370,7 @@ def test_pause_resume(client, headers):
     data = {"scheduled_date": "2027-01-04"}
     paused = client.post(path + "/pause", headers=headers, json=data).json()
     assert paused["paused"] and paused["resume_on"] is None
-    assert open_tasks(client, headers) == [paused]
+    assert open_tasks(client, headers) == [{**paused, "final_occurrence": True}]
     assert client.get("/api/tasks?view=overdue", headers=headers).json()["items"] == []
     assert client.patch(path, headers=headers, json={"completed": True}).status_code == 409
     assert client.post(path + "/skip?scheduled_date=2027-01-04", headers=headers).status_code == 409
@@ -452,6 +540,23 @@ def test_custom_workweek_snapshot(client, headers):
 
 
 @pytest.mark.parametrize("endpoint", ["preview", "schedule"])
+def test_previews_reject_unknown_fields(client, headers, endpoint):
+    pat, _ = create_token(client, headers)
+    payload = {
+        "scheduled_date": "2027-01-20",
+        "anchor_day": 20,
+        "recurrence": {"frequency": "day"},
+    }
+    if endpoint == "schedule":
+        payload["due_date"] = "2027-01-20"
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        path = f"{prefix}/tasks/{endpoint}"
+        assert client.post(path, headers=auth, json=payload).status_code == 200
+        invalid = {**payload, "remaning": 2}
+        assert client.post(path, headers=auth, json=invalid).status_code == 422
+
+
+@pytest.mark.parametrize("endpoint", ["preview", "schedule"])
 def test_preview_checks_end_against_scheduled_date(client, headers, endpoint):
     payload = {
         "scheduled_date": "2027-01-20",
@@ -614,3 +719,28 @@ def test_completion_before_refresh_only_accepts_the_current_occurrence_after_a_b
     assert current["due_date"] == next_due
     assert not current["paused"]
     assert current["recurrence"]["remaining"] == 2
+
+
+@pytest.mark.parametrize(
+    "rule", [{"frequency": "day", "remaining": 3}, {"frequency": "year", "interval": 999}]
+)
+def test_calendar_end_is_final_in_preview_filters_and_completion(client, headers, rule):
+    day = "9999-12-31"
+    payload = {"recurrence": rule, "due_date": day}
+    preview = client.post(
+        "/api/tasks/schedule",
+        headers=headers,
+        json={**payload, "scheduled_date": day, "anchor_day": 31},
+    ).json()
+    assert preview["dates"] == [day] and preview["final"] == day
+    task = client.post("/api/tasks", headers=headers, json={**payload, "title": "Last"}).json()
+    assert task["recurrence"]["remaining"] == preview["remaining"]
+    for status in ("final", "ending"):
+        [row] = client.get("/api/tasks", headers=headers, params={"series_status": status}).json()[
+            "items"
+        ]
+        assert row["final_occurrence"] is True
+    client.patch(
+        "/api/tasks/" + task["id"], headers=headers, json={"completed": True}
+    ).raise_for_status()
+    assert not open_tasks(client, headers)

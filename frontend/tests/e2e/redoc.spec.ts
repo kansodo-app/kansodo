@@ -41,6 +41,16 @@ test('API guides remember the selected language across guides and reloads', asyn
   }
 });
 
+test('optional filters show choices and optional body fields stay optional', async ({ page }) => {
+  await page.goto('/api/v1/redoc#operation/list_tasks');
+  const list = page.locator('[data-section-id$="/operation/list_tasks"]');
+  await expect(list).toContainText('"today" "tomorrow" "week" "month" "none" "custom"');
+  const create = page.locator('[data-section-id$="/operation/create_task"]');
+  const reminder = create.getByRole('row', { name: /^expand reminder / }).first();
+  await expect(reminder).toContainText('integer or AllDayReminder (object) or null');
+  await expect(reminder).not.toContainText('required');
+});
+
 test('the mobile permission matrix links to operations and shows workspace restrictions', async ({
   page,
 }) => {

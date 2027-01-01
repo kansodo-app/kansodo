@@ -38,7 +38,7 @@ export function displayTimezone(timezone: string) {
 export function todayInTimezone(timezone: string, now = new Date()): string {
   const parts = dateFormatter(displayTimezone(timezone)).formatToParts(now);
   const part = (type: string) => parts.find((item) => item.type === type)!.value;
-  return `${part('year')}-${part('month')}-${part('day')}`;
+  return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`;
 }
 
 // A task's due date is a calendar date, so changing timezone must never shift it.
@@ -179,4 +179,87 @@ export function formatTimestampParts(value: string, preferences: Preferences) {
 export function formatTimestamp(value: string, preferences: Preferences): string {
   const { date, time } = formatTimestampParts(value, preferences);
   return `${date}, ${time}`;
+}
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+function clockFormatter(zone: string) {
+  let formatter = clocks.get(zone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: displayTimezone(zone),
+      year: 'numeric',
+      era: 'short',
+      month: 'numeric',
+      day: 'numeric',
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    if (clocks.size >= 16) clocks.delete(clocks.keys().next().value!);
+    clocks.set(zone, formatter);
+  }
+  return formatter;
+}
+
+// Put local clock readings on a common timeline, independent of the browser zone.
+// setUTCFullYear also handles years 1–99 and offsets across the year 1 boundary.
+function wallTime(instant: number, zone: string) {
+  const parts = Object.fromEntries(
+    clockFormatter(zone)
+      .formatToParts(instant)
+      .map(({ type, value }) => [type, value]),
+  );
+  const wall = new Date(0);
+  wall.setUTCFullYear(
+    parts.era === 'BC' ? 1 - Number(parts.year) : Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+  );
+  wall.setUTCHours(Number(parts.hour), Number(parts.minute));
+  return wall.getTime();
+}
+
+export function localInstant(date: string, time: string, zone: string) {
+  const target = Date.parse(date + 'T' + time + 'Z');
+  if (!Number.isFinite(target)) return NaN;
+  // Match the worker's local_instant. Yesterday's offset picks the first repeated hour.
+  const yesterday = target - millisecondsPerDay;
+  let instant = target + (yesterday - wallTime(yesterday, zone));
+  const correction = target - wallTime(instant, zone);
+  if (correction) {
+    const adjusted = instant + correction;
+    if (wallTime(adjusted, zone) === target) {
+      instant = adjusted;
+    } else {
+      // A skipped clock time resolves to the first valid minute after the gap.
+      let low = adjusted;
+      while (instant - low > 60000) {
+        const mid = low + Math.floor((instant - low) / 120000) * 60000;
+        if (wallTime(mid, zone) < target) low = mid;
+        else instant = mid;
+      }
+    }
+  }
+  return instant;
+}
+
+export function effectiveDeadline(
+  day: string | null,
+  clock: string | null | undefined,
+  preferences: Preferences,
+) {
+  if (!day || !clock) return null;
+  const { timezone, time_format, date_format } = preferences;
+  const instant = localInstant(day, clock, timezone);
+  if (!Number.isFinite(instant)) return null;
+  const wall = new Date(wallTime(instant, timezone)).toISOString();
+  const date = wall.slice(0, 10);
+  const time = wall.slice(11, 16);
+  const label = formatTime(time, time_format);
+  const adjustment =
+    time === clock && date === day
+      ? undefined
+      : `The clock skips ${formatTime(clock, time_format)} on ${formatDate(day, date_format)}. This deadline moves to ${date === day ? '' : formatDate(date, date_format) + ' at '}${label}.`;
+  return { date, time, label, adjustment };
 }

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
+from api_helpers import create_token
 from kansodo.config import Settings
 from kansodo.db.models import ReminderDelivery, Task
 from kansodo.reminder_email import deliver
@@ -214,14 +215,18 @@ def test_sent_reminder_survives_completion_undo(app, client, headers, settings):
 
 
 def test_automatic_skip_without_visit(app, client, headers, today):
-    create(
-        client,
-        headers,
-        due_date=str(today - timedelta(days=1)),
-        due_time="23:59",
-        reminder=0,
-        recurrence={"frequency": "day", "overdue": "auto_skip"},
-    )
+    with patch(
+        "kansodo.reminders.utc_now",
+        return_value=datetime.combine(today, datetime.min.time(), UTC) - timedelta(days=1),
+    ):
+        create(
+            client,
+            headers,
+            due_date=str(today - timedelta(days=1)),
+            due_time="23:59",
+            reminder=0,
+            recurrence={"frequency": "day", "overdue": "auto_skip"},
+        )
     advance_series(app.state.session_factory)
     with app.state.session_factory() as session:
         assert session.scalar(select(Task.due_date)) == today
@@ -603,10 +608,11 @@ def test_snooze_duration_and_list_indicator(app, client, headers, settings, minu
     with patch("kansodo.api.routes.tasks.utc_now", return_value=WHEN):
         linked = client.get(detail, headers=headers).json()
         assert linked["snooze_available"] is False
+        assert linked["snoozed_until"].endswith("Z")
         assert datetime.fromisoformat(linked["snoozed_until"]) == until
         page = client.get("/api/tasks", headers=headers).json()
         [item] = page["items"]
-        assert datetime.fromisoformat(item["snoozed_until"]) == until
+        assert item["snoozed_until"] == linked["snoozed_until"]
         assert datetime.fromisoformat(item["reminder_at"]) == WHEN
         assert item["due_time"] == task["due_time"]
         assert page["refresh_after"] == minutes * 60
@@ -716,3 +722,35 @@ def test_pending_deletion_defers_claim_until_rejection(app, client, headers, own
         session.delete(session.scalar(select(AccountDeletion)))
     assert dispatch_one(factory, settings, send=sender, clock=lambda: job.next_attempt)
     sender.assert_called_once()
+
+
+def test_undeliverable_reminders_rejected_atomically_on_both_apis(app, client, headers):
+    pat, _ = create_token(client, headers, "full")
+    for path, auth in [("/api/tasks", headers), ("/api/v1/tasks", pat)]:
+        payload = {"title": "Due", "due_date": DAY, "due_time": "10:00"}
+        client.patch(
+            PREFS, headers=headers, json={"email_reminders": True, "default_timed_reminder": 15}
+        ).raise_for_status()
+        with patch("kansodo.reminders.utc_now", return_value=WHEN):
+            for changes in [
+                {},
+                {"reminder": 15},
+                {"reminder": 30},
+                {"due_time": None, "reminder": ALL_DAY},
+            ]:
+                assert (
+                    client.post(path, headers=auth, json={**payload, **changes}).status_code == 422
+                )
+            assert not pending(app)
+            task = client.post(path, headers=auth, json={**payload, "reminder": 0}).json()
+            item = path + "/" + task["id"]
+            assert client.patch(item, headers=auth, json={"due_time": "09:00"}).status_code == 422
+            assert client.get(item, headers=auth).json()["updated_at"] == task["updated_at"]
+            assert len(pending(app)) == 1
+        client.patch(PREFS, headers=headers, json={"email_reminders": False}).raise_for_status()
+        assert client.post(path, headers=auth, json=payload).status_code == 422
+        assert client.patch(item, headers=auth, json={"reminder": 30}).status_code == 422
+        client.patch(item, headers=auth, json={"priority": "high"}).raise_for_status()
+        client.patch(item, headers=auth, json={"reminder": None}).raise_for_status()
+        client.post(path, headers=auth, json={**payload, "reminder": None}).raise_for_status()
+        assert not pending(app)

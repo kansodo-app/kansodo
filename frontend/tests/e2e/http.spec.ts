@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type {
+  SavedRecurrence,
   TaskCreate,
   TaskRead,
   TaskUpdate,
@@ -12,7 +13,12 @@ import type {
   WorkspaceRead,
   WorkspaceUpdate,
 } from '../../src/shared/contracts';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MAX_PAGE } from '../../src/shared/contracts';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  MAX_PAGE,
+  taskTypeLabels,
+} from '../../src/shared/contracts';
 
 // TypeScript checks these expectations against the client. Playwright checks the same
 // expectations against the server without generating or checking in an OpenAPI snapshot.
@@ -80,6 +86,21 @@ test('client fields and pagination agree with OpenAPI', async ({ request }) => {
     created_at: 'required',
     updated_at: 'required',
   };
+  expect(fields('SavedRecurrence')).toEqual({
+    frequency: 'required',
+    interval: 'required',
+    mode: 'required',
+    weekdays: 'required',
+    overdue: 'required',
+    use_working_days: 'required',
+    months: 'required',
+    days_before_end: 'required nullable',
+    last_day: 'required',
+    monthly_weekday: 'required nullable',
+    month_days: 'required',
+    until: 'required nullable',
+    remaining: 'required nullable',
+  } satisfies Fields<SavedRecurrence>);
   expect(fields('TaskCreate')).toEqual(create);
   expect(fields('TaskUpdate')).toEqual(update);
   expect(fields('TaskRead')).toEqual(read);
@@ -127,6 +148,15 @@ test('client fields and pagination agree with OpenAPI', async ({ request }) => {
     is_primary: 'required',
     open_count: 'required',
   } satisfies Fields<WorkspaceRead>);
+  for (const path of ['/tasks', '/analytics', '/task-history']) {
+    const taskType = paths[path].get.parameters.find(
+      (param: { name: string }) => param.name === 'task_type',
+    );
+    expect(taskType.schema).toMatchObject({
+      default: 'all',
+      enum: ['all', ...Object.keys(taskTypeLabels)],
+    });
+  }
   for (const path of ['/tasks', '/tags/{tag_id}/tasks', '/task-history']) {
     const params = paths[path].get.parameters;
     const schema = (key: string) =>

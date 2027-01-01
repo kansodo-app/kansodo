@@ -1,9 +1,9 @@
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Body, HTTPException, Path, Response, status
+from fastapi import APIRouter, HTTPException, Path, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import select, text
@@ -23,7 +23,7 @@ from kansodo.api.dependencies import (
     owned_count,
     sync_schedules,
 )
-from kansodo.api.routes.tasks import TASK_QUOTA, save_task_update
+from kansodo.api.routes.tasks import TASK_QUOTA, save_task_update, validate_deadline
 from kansodo.api.routes.tokens import TOKEN_QUOTA
 from kansodo.db.models import (
     AccountPreferences,
@@ -47,6 +47,7 @@ from kansodo.schemas import (
     AccountSession,
     AccountUpdate,
     EmailChange,
+    InitializePreferences,
     PasswordChange,
     Preferences,
     ResourceUsage,
@@ -110,6 +111,7 @@ def change_email(
 
 @router.get("/account/limits")
 def account_limits(session: SessionDep, user: UserDep) -> AccountLimits:
+    sync_schedules(session, user)
     # Count the primary workspace even on the first request for a new account.
     find_workspace(session, user)
     limits = AccountLimits(
@@ -138,9 +140,7 @@ def check_timezone(session: SessionDep, zone: str):
 
 
 @router.post("/account/preferences", response_model=Preferences)
-def initialize_preferences(
-    timezone: Annotated[str, Body(embed=True)], session: SessionDep, user: UserDep
-):
+def initialize_preferences(payload: InitializePreferences, session: SessionDep, user: UserDep):
     saved = session.get(AccountPreferences, user.id)
     if saved is not None:
         return saved
@@ -153,7 +153,7 @@ def initialize_preferences(
     zone = "UTC"
     if session.scalar(select(Task.id).where(Task.owner_id == user.id).limit(1)) is None:
         try:
-            detected = Preferences(timezone=timezone)
+            detected = Preferences(timezone=payload.timezone)
             with session.begin_nested():
                 check_timezone(session, detected.timezone)
             zone = detected.timezone
@@ -174,6 +174,15 @@ def save_preferences(payload: Preferences, session: SessionDep, user: UserDep):
         # Advance any overdue series while delivery is still disabled.
         sync_schedules(session, user)
     lock_account(session, user)
+    if "timezone" in payload.model_fields_set:
+        for day, clock in session.execute(
+            select(Task.due_date, Task.due_time).where(
+                Task.owner_id == user.id,
+                Task.due_date.in_([date.min, date.max]),
+                Task.due_time.is_not(None),
+            )
+        ):
+            validate_deadline(session, user.id, day, clock, payload.timezone)
     if payload.preferred_workspace_id is not None:
         find_workspace(session, user, payload.preferred_workspace_id)
     preferences = session.get(AccountPreferences, user.id)
@@ -217,9 +226,7 @@ def complete_from_reminder(
     job = session.get(ReminderDelivery, delivery_id)
     if not job or job.owner_id != user.id or job.task_id != task_id or not job.sent_at:
         raise HTTPException(404, "This reminder is no longer available.")
-    task = find_task(
-        session, task_id, user, expected_updated_at=expected_updated_at, require_current=True
-    )
+    task = find_task(session, task_id, user, expected_updated_at=expected_updated_at)
     _, zone = account_calendar(session, user)
     if not matches(job, task, zone):
         raise HTTPException(409, "This task has changed or is already complete.")

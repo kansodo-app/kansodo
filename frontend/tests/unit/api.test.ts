@@ -58,6 +58,7 @@ it('preserves repeated filters, search, pagination and sort in task requests', a
     query: 'tea & descriptions',
     sort: 'due',
     tag_ids: ['home', 'work'],
+    task_type: 'all',
     tag_match: 'all',
     priority: ['high', 'medium'],
     due: undefined,
@@ -70,6 +71,7 @@ it('preserves repeated filters, search, pagination and sort in task requests', a
   expect(Object.fromEntries(url.searchParams)).toEqual({
     tag_match: 'all',
     workspace_id: 'work',
+    task_type: 'all',
     page: '2',
     page_size: '25',
     view: 'all',

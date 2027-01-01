@@ -109,7 +109,7 @@ export function workload(
     active.filter((t) => t.due_date && t.due_date >= start && t.due_date < end);
   const deadlines: Group[] = [
     { label: 'Overdue', tasks: overdue },
-    { label: 'Due today', tasks: between(today, tomorrow).filter((task) => !pastDue(task)) },
+    { label: 'Due later today', tasks: between(today, tomorrow).filter((task) => !pastDue(task)) },
     { label: 'Rest of this week', tasks: between(tomorrow, next) },
     { label: 'Next week', tasks: between(next, after) },
     { label: 'Later', tasks: active.filter((t) => t.due_date && t.due_date >= after) },

@@ -280,7 +280,7 @@ def test_export_contains_all_own_tasks_and_workspaces_only(
     data = response.json()
     assert data["version"] == 2
     assert data["tags"] == []
-    assert data["exported_at"]
+    assert data["exported_at"].endswith("Z")
     tasks = {item["id"]: item for item in data["tasks"]}
     assert len(tasks) == len(data["tasks"])
     assert set(tasks) == {*seeded_ids, active["id"], completed["id"]}
@@ -592,3 +592,19 @@ def test_export_uses_one_snapshot_for_tags_and_tasks(app, client, headers, seed_
     finally:
         event.remove(engine, "after_cursor_execute", assign_tag)
     assert client.get(f"/api/tasks/{task_id}", headers=headers).json()["tag_ids"] == [str(tag_id)]
+
+
+def test_preference_initialization_and_updates_reject_mistyped_json(client, headers):
+    path = "/api/account/preferences"
+    assert (
+        client.post(
+            path, headers=headers, json={"timezone": "Asia/Tokyo", "typo": True}
+        ).status_code
+        == 422
+    )
+    for data in [{"show_tags": "yes"}, {"show_description_preview": 1}, {"working_days": [False]}]:
+        assert client.patch(path, headers=headers, json=data).status_code == 422
+    assert (
+        client.post(path, headers=headers, json={"timezone": "Europe/Paris"}).json()["timezone"]
+        == "Europe/Paris"
+    )

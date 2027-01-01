@@ -1,3 +1,4 @@
+import { inputText, limitText } from '../../shared/text';
 import { SubmitButton, ValidatedForm } from '../../shared/ui/ValidatedForm';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,7 +23,7 @@ export default function TagEditor({
 }) {
   const { saved } = useTags();
   const [color, setColor] = useState<WorkspaceColor>(tag?.color ?? 'sage');
-  const [name, setName] = useState(tag?.name ?? initialName.slice(0, tagNameLimit));
+  const [name, setName] = useState(tag?.name ?? limitText(initialName, tagNameLimit));
   const { busy, modalProps, submitAction } = useModalAction(onClose, "We couldn't save this tag.");
   const input = { name: name.trim(), color };
   const changes = tag && changedFields(tag, input);
@@ -44,16 +45,15 @@ export default function TagEditor({
         <fieldset className="editor-fields" disabled={busy}>
           <div className="tag-name">
             <span aria-hidden="true">
-              {name.length} / {tagNameLimit}
+              {Array.from(name).length} / {tagNameLimit}
             </span>
             <ValidatedInput
               label="Tag name"
               data-autofocus={tag ? undefined : true}
               pattern=".*\S.*"
               missing="Enter a tag name."
-              maxLength={tagNameLimit}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setName(inputText(e.target, tagNameLimit))}
             />
           </div>
           <ColorPicker color={color} setColor={setColor} />

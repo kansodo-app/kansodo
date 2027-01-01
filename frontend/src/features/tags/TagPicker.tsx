@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import { useRef, useState, useEffect, useId, useLayoutEffect } from 'react';
 import { ChevronDown, Check, X, Plus } from 'lucide-react';
 import { matchingTags, TagBadge, tagNameLimit, tagQuota, useTags } from './Tags';
@@ -114,11 +115,10 @@ export function TagPicker({
             type="text"
             autoComplete="off"
             value={search}
-            maxLength={tagNameLimit}
             onFocus={() => setOpen(true)}
             onClick={() => setOpen(true)}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setSearch(inputText(e.target, tagNameLimit));
               setOpen(true);
             }}
             onKeyDown={(e) => {

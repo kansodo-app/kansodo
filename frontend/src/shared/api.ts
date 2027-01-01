@@ -379,12 +379,7 @@ export const api = {
     request<TokenEvent[]>('/account/tokens/activity', { signal }, 'array'),
   editToken: (
     id: string,
-    data: {
-      name: string;
-      permission?: PersonalToken['permission'];
-      workspace_ids?: string[] | null;
-      ip_allowlist?: string[] | null;
-    },
+    data: Partial<Pick<PersonalToken, 'name' | 'permission' | 'workspace_ids' | 'ip_allowlist'>>,
   ) => requestNamed<PersonalToken>('/account/tokens/' + id, json('PATCH', data)),
   createToken: (
     data: Pick<

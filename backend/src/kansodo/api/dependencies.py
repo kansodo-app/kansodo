@@ -153,7 +153,6 @@ def find_task(
     expected_updated_at: datetime | None = None,
     *,
     editing: bool = True,
-    require_current: bool = False,
 ) -> Task:
     query = (
         select(Task)
@@ -170,7 +169,7 @@ def find_task(
     task = session.scalar(query)
     if task is None:
         raise HTTPException(status_code=404, detail="We couldn't find your task.")
-    if expected_updated_at is None and not require_current:
+    if not editing:
         return task
     # A skip reuses the row ID. After midnight the previous occurrence can
     # already be obsolete even if no read has advanced its version yet.
@@ -275,6 +274,13 @@ def sync_schedules(session: Session, user: CurrentUser) -> tuple[date, str]:
         return today, zone.key
     lock_account(session, user)
     # A preference write may have changed the local date while we waited.
+    calendar = sync_locked_schedules(session, user)
+    session.commit()
+    return calendar
+
+
+def sync_locked_schedules(session: Session, user: CurrentUser) -> tuple[date, str]:
+    """Reconcile schedules under the caller's account lock, leaving its transaction open."""
     today, zone = account_calendar(session, user)
     # A list refresh can immediately advance a backdated creation or edit.
     # Carry its undo forward only if no other write has changed the row.
@@ -313,5 +319,4 @@ def sync_schedules(session: Session, user: CurrentUser) -> tuple[date, str]:
         reconcile(session, user.id, catch_up, activated_at=midnight)
     if changed:
         reconcile(session, user.id, changed)
-    session.commit()
     return today, zone.key

@@ -25,7 +25,7 @@ import {
   addDays,
   dueLabel,
   formatDate,
-  formatTime,
+  effectiveDeadline,
 } from '../../shared/dates';
 
 function DescriptionPreview({ task }: { task: Task }) {
@@ -120,7 +120,7 @@ export default function TaskRow({
       {recurrenceLabel}
     </span>
   );
-  const final = rule?.remaining === 1 || task.final_occurrence;
+  const final = task.final_occurrence;
   const EndingIcon = final ? Flag : Clock;
   let ending = '';
   if (final) ending = 'Final occurrence';
@@ -130,13 +130,17 @@ export default function TaskRow({
   const canPreview =
     rule && !task.paused && task.due_date && task.scheduled_date && task.anchor_day;
   const editing = quickEdit?.task.id === task.id ? quickEdit.field : null;
-  const date = task.paused ? task.resume_on : task.due_date;
+  const effective = useMemo(
+    () => effectiveDeadline(task.due_date, task.due_time, preferences),
+    [task.due_date, task.due_time, preferences],
+  );
+  const date = task.paused ? task.resume_on : (effective?.date ?? task.due_date);
   let dateLabel = task.paused ? 'Paused' : 'No date';
   if (date) dateLabel = (task.paused ? 'Resumes ' : '') + dueLabel(date, preferences, today);
-  const timeLabel = task.due_time && formatTime(task.due_time, preferences.time_format);
-  const deadline = timeLabel ? dateLabel + ' ' + timeLabel : dateLabel;
-  const overdue =
-    !task.paused && !task.completed && (task.overdue || (task.due_date && task.due_date < today));
+  const deadline = effective
+    ? [dateLabel, effective.label, effective.adjustment].filter(Boolean).join(' ')
+    : dateLabel;
+  const overdue = task.overdue;
 
   return (
     <li
@@ -269,7 +273,7 @@ export default function TaskRow({
           ) : (
             <button
               type="button"
-              title="Due date"
+              title={effective?.adjustment ?? 'Due date'}
               className={`due-date quick-trigger${overdue ? ' overdue' : ''}`}
               aria-label={`Edit due date for ${task.title}`}
               aria-description={overdue ? 'Overdue, ' + deadline : deadline}
@@ -285,10 +289,10 @@ export default function TaskRow({
               )}
               <span>
                 {dateLabel}
-                {task.due_time && (
+                {effective && (
                   <>
                     {' '}
-                    <time dateTime={task.due_time}>{timeLabel}</time>
+                    <time dateTime={effective.time}>{effective.label}</time>
                   </>
                 )}
               </span>

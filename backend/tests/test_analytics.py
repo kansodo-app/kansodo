@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 from api_helpers import create_token
 from kansodo.db.models import TaskActivity
-from sqlalchemy import select, update
+from sqlalchemy import event, select, text, update
 
 
 def test_transitions_and_deleted_history(client, headers, app):
@@ -25,6 +25,8 @@ def test_transitions_and_deleted_history(client, headers, app):
     finished = change(due_date="2099-01-01", completed=True)["completed_at"]
     assert finished and datetime.fromisoformat(finished) > datetime.fromisoformat(stamp)
     data = client.get("/api/analytics", headers=headers).json()
+    assert finished.endswith("Z")
+    assert data["tasks"][0]["completed_at"] == finished
     # The workflow can span midnight. Count transitions across the full interval.
     days = data["days"]
     expected = {
@@ -191,6 +193,11 @@ def test_history_paginates_tied_events_without_losing_tasks(client, headers, see
     ],
 )
 def test_local_day_report_matches_details(client, headers, app, zone, day, start, end, hours):
+    # Exercise non-UTC database sessions, including the repeated hour in New York.
+    @event.listens_for(app.state.session_factory, "after_begin")
+    def set_session_timezone(session, transaction, connection):
+        connection.execute(text("SELECT set_config('TimeZone', :zone, true)"), {"zone": zone})
+
     assert client.patch(
         "/api/account/preferences", headers=headers, json={"timezone": zone}
     ).is_success
@@ -222,6 +229,7 @@ def test_local_day_report_matches_details(client, headers, app, zone, day, start
                     kind="completed",
                     completed=True,
                     occurred_at=instant,
+                    on_time=instant < tomorrow,
                     created_at=midnight - timedelta(hours=1),
                     due_date=date.fromisoformat(day),
                 )
@@ -242,6 +250,7 @@ def test_local_day_report_matches_details(client, headers, app, zone, day, start
         },
     ).json()["hours"]
     assert len(hourly) == hours
+    assert all(row["start"].endswith("Z") for row in hourly)
     assert [datetime.fromisoformat(row["start"]) for row in hourly] == [
         midnight + timedelta(hours=i) for i in range(hours)
     ]
@@ -355,3 +364,78 @@ def test_deleted_open_task_history_is_private_and_excluded_from_current_statuses
         "page_size": 25,
         "items": [],
     }
+
+
+def test_timezone_changes_regroup_events_without_changing_punctuality(client, headers):
+    now = datetime.now(UTC)
+    window = {
+        "start": str(now.date() - timedelta(days=2)),
+        "end": str(now.date() + timedelta(days=2)),
+    }
+    # UTC-10 to UTC+14 moves even the all-day completion to a new local date.
+    prefs = "/api/account/preferences"
+    client.patch(prefs, headers=headers, json={"timezone": "Pacific/Honolulu"}).raise_for_status()
+    local = now - timedelta(hours=10)
+    for offset in (None, 2, -2):
+        due = local + timedelta(hours=offset or 0)
+        task = client.post(
+            "/api/tasks",
+            headers=headers,
+            json={
+                "title": "Finish",
+                "due_date": str(due.date()),
+                "due_time": due.strftime("%H:%M") if offset else None,
+                "recurrence": {"frequency": "day", "remaining": 1},
+            },
+        ).json()
+        client.patch(
+            "/api/tasks/" + task["id"], headers=headers, json={"completed": True}
+        ).raise_for_status()
+    pat, _ = create_token(client, headers)
+    for zone in ("Pacific/Honolulu", "Pacific/Kiritimati"):
+        client.patch(prefs, headers=headers, json={"timezone": zone}).raise_for_status()
+        for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+            report = client.get(prefix + "/analytics", headers=auth, params=window).json()
+            assert sum(day["on_time"] for day in report["days"]) == 2
+            assert sum(row["on_time"] for row in report["recurring"]["series"]) == 2
+            for kind, count in [("late", 1), ("on_time", 2)]:
+                assert (
+                    client.get(
+                        prefix + "/task-history", headers=auth, params={**window, "kind": kind}
+                    ).json()["total"]
+                    == count
+                )
+
+
+def test_deleted_history_uses_each_events_workspace_and_priority(
+    client, headers, create_workspace, today
+):
+    first, second = create_workspace("First")["id"], create_workspace("Second")["id"]
+    task = client.post(
+        "/api/tasks",
+        headers=headers,
+        json={"title": "Review", "priority": "low", "workspace_id": first},
+    ).json()
+    path = "/api/tasks/" + task["id"]
+    client.patch(
+        path, headers=headers, json={"priority": "high", "workspace_id": second, "completed": True}
+    ).raise_for_status()
+    window = {"start": str(today), "end": str(today)}
+
+    def events(workspace, priority, **extra):
+        params = {**window, "workspace_id": workspace, "priority": priority, **extra}
+        rows = client.get("/api/task-history", headers=headers, params=params).json()["items"]
+        days = client.get("/api/analytics", headers=headers, params=params).json()["days"]
+        for kind in ("created", "completed", "deleted"):
+            assert sum(d[kind] for d in days) == sum(row["kind"] == kind for row in rows)
+        return {row["kind"] for row in rows}
+
+    assert events(second, "high") == {"created", "completed"}
+    assert not events(first, "low")
+    client.delete(path, headers=headers).raise_for_status()
+    assert events(first, "low") == {"created"}
+    assert events(second, "high") == {"completed", "deleted"}
+    assert not events(second, "high", status="completed")
+    pat, _ = create_token(client, headers, workspace_ids=[first])
+    [created] = client.get("/api/v1/task-history", headers=pat, params=window).json()["items"]
+    assert created["kind"] == "created" and created["title"] is None

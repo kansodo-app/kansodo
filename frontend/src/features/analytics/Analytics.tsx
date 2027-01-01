@@ -4,8 +4,14 @@ import { useEffect, useState } from 'react';
 import { CalendarClock, CircleCheck, ListPlus, RotateCcw, Target } from 'lucide-react';
 import { api } from '../../shared/api';
 import { loadErrorMessage } from '../../shared/errors';
-import { prioritiesDescending, priorityLabels } from '../../shared/contracts';
-import type { Preferences, Report, TaskStatusFilter, Workspace } from '../../shared/contracts';
+import { prioritiesDescending, priorityLabels, taskTypeLabels } from '../../shared/contracts';
+import type {
+  Preferences,
+  Report,
+  TaskStatusFilter,
+  TaskTypeFilter,
+  Workspace,
+} from '../../shared/contracts';
 import { addDays, formatDate } from '../../shared/dates';
 import {
   chartInterval,
@@ -114,7 +120,7 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
   const [workspace, setWorkspace] = useState('');
   const [priority, setPriority] = useState('all');
   const [selection, setSelection] = useState<{ day: string; hour?: number }>();
-  const [taskType, setTaskType] = useState('all');
+  const [taskType, setTaskType] = useState<TaskTypeFilter>('all');
   const [status, setStatus] = useState<TaskStatusFilter>('all');
   const legend = useChartLegend();
   const selected = workspaces.find((w) => w.id === workspace);
@@ -218,10 +224,12 @@ export default function Analytics({ workspaces, preferences, today, refresh, onE
         </label>
         <label className="task-type-filter">
           Task type
-          <FieldSelect value={taskType} onChange={(e) => setTaskType(e.target.value)}>
+          <FieldSelect
+            value={taskType}
+            onChange={(e) => setTaskType(e.target.value as TaskTypeFilter)}
+          >
             <option value="all">All tasks</option>
-            <option value="one_time">One-time tasks</option>
-            <option value="recurring">Recurring tasks</option>
+            <SelectOptions labels={taskTypeLabels} />
           </FieldSelect>
         </label>
         {range === 'custom' && (
@@ -366,7 +374,7 @@ function Dashboard({
   legend,
 }: Omit<Props, 'refresh' | 'onEdit'> & {
   query: string;
-  taskType: string;
+  taskType: TaskTypeFilter;
   filtered: boolean;
   legend: ReturnType<typeof useChartLegend>;
   openDay: (day: string, hour?: number) => void;
@@ -401,7 +409,7 @@ function Dashboard({
     {
       label: 'Created',
       info:
-        'Tasks you created in this period. Automatic repeats are counted separately. "All statuses" includes deleted tasks.' +
+        'Tasks you created in this period. Automatic repeats are counted separately. History uses current status, workspace and priority. "All statuses" includes deleted tasks using each event’s workspace and priority. Task type reflects the event date.' +
         comparison,
       value: stats.created,
       icon: ListPlus,
@@ -429,7 +437,9 @@ function Dashboard({
     },
     {
       label: 'Punctuality',
-      info: 'On-time completion rate for tasks with a due date.' + (rateChange ? comparison : ''),
+      info:
+        'On-time completion rate for dated tasks. Later timezone changes can move an event to another day but keep its original result.' +
+        (rateChange ? comparison : ''),
       value: stats.rate === null ? '—' : formatChartPercent(stats.rate, 0),
       icon: Target,
       style: 'green',
@@ -651,7 +661,7 @@ function Dashboard({
             <section className="report-card">
               <ReportTitle
                 title="Deadlines"
-                info="Active tasks by due date, using your preferred start of the week."
+                info="Each active task appears once. Due later today includes all-day tasks and tasks whose deadline is still ahead today. Weeks use your preferred start day."
               />
               {load.active.length ? (
                 <>

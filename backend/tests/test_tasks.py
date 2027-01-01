@@ -363,6 +363,7 @@ def test_common_views_reuse_counts_and_writes_do_not_read_after_commit(
 
     for params, total in [
         ({"status": "active"}, 0),
+        ({"task_type": "all"}, 1),
         ({"status": "completed", "query": "  "}, 1),
         ({"view": "completed", "status": "active"}, 1),
     ]:
@@ -378,3 +379,35 @@ def test_common_views_reuse_counts_and_writes_do_not_read_after_commit(
         assert page["items"] == []
         assert page["total"] == total
         assert not any("as tag_ids" in sql for sql in statements)
+
+
+def test_json_scalars_and_text_limits_match_on_both_apis(client, headers):
+    pat, _ = create_token(client, headers, "full")
+    for path, auth in [("/api/tasks", headers), ("/api/v1/tasks", pat)]:
+        payload = {"title": "📝" * 200, "due_date": "2030-01-01"}
+        for invalid in [
+            {"title": payload["title"] + "a"},
+            {"due_date": 0},
+            {"due_date": "2026-01-01T00:00:00"},
+            {"recurrence": {"frequency": "day", "interval": True}},
+            {"recurrence": {"frequency": "day", "remaining": "2"}},
+            {"recurrence": {"frequency": "week", "weekdays": [True]}},
+            {"recurrence": {"frequency": "month", "last_day": 1}},
+            {
+                "recurrence": {
+                    "frequency": "month",
+                    "monthly_weekday": {"weekday": 1, "position": True},
+                }
+            },
+            {"recurrence": {"frequency": "year", "months": [1.0]}},
+        ]:
+            assert client.post(path, headers=auth, json={**payload, **invalid}).status_code == 422
+        task = client.post(path, headers=auth, json=payload).json()
+        assert task["title"] == payload["title"]
+        item = path + "/" + task["id"]
+        assert client.patch(item, headers=auth, json={"completed": "yes"}).status_code == 422
+        assert client.get(item, headers=auth).json() == task
+        assert (
+            client.get(path, headers=auth, params={"page": "1", "page_size": "10"}).status_code
+            == 200
+        )

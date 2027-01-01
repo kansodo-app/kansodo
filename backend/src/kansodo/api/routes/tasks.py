@@ -18,6 +18,7 @@ from kansodo.api.dependencies import (
     owned_count,
     resume,
     resumed_due,
+    sync_locked_schedules,
     sync_schedules,
 )
 from kansodo.api.recurring_activity import record_misses
@@ -33,9 +34,10 @@ from kansodo.db.task_queries import (
     task_rows,
     task_summary,
 )
-from kansodo.recurrence import following_dates
-from kansodo.reminders import reconcile, reminder_at, validate_reminder
+from kansodo.recurrence import following_dates, limit_to_calendar
+from kansodo.reminders import local_instant, reconcile, reminder_at, validate_reminder
 from kansodo.schemas import (
+    CalendarDate,
     PauseRequest,
     Recurrence,
     RecurrencePreview,
@@ -114,7 +116,7 @@ def schedule(payload: SchedulePreview, session: SessionDep, user: UserDep):
 
 
 @router.get("/counts", response_model=TaskSummary)
-def sidebar_counts(session: SessionDep, user: UserDep, workspace_id: UUID, today: date):
+def sidebar_counts(session: SessionDep, user: UserDep, workspace_id: UUID, today: CalendarDate):
     """Refresh sidebar badges without fetching task rows."""
     _, zone = sync_schedules(session, user)
     workspace = find_workspace(session, user, workspace_id)
@@ -162,7 +164,7 @@ def list_tasks(
             session,
             statement.offset(offset).limit(page_size),
             snoozed_until.label("snoozed_until"),
-            (Task.due_time.is_not(None) & conditions["overdue"]).label("overdue"),
+            func.coalesce(conditions["overdue"], False).label("overdue"),
         )
     items = []
     for row in rows:
@@ -175,7 +177,7 @@ def list_tasks(
             item.reminder_at = reminder_at(
                 item.due_date, item.due_time, row["reminder"], ZoneInfo(zone)
             )
-        if not item.completed and item.recurrence and item.recurrence.until:
+        if not item.completed and item.recurrence:
             item.final_occurrence = final_occurrence(
                 item.recurrence, item.scheduled_date, item.anchor_day, today
             )
@@ -192,6 +194,11 @@ def list_tasks(
 
 
 def check_quota(session, user):
+    # Only a full account needs to check whether a final automatic skip frees a slot.
+    # Creation, completion and undo all hold the account lock here.
+    if owned_count(session, user, Task) < TASK_QUOTA:
+        return
+    sync_locked_schedules(session, user)
     if owned_count(session, user, Task) >= TASK_QUOTA:
         raise HTTPException(
             status_code=409,
@@ -216,7 +223,20 @@ def set_schedule(task: Task, rule: Recurrence | None, *, preserve_anchor=False):
     if not preserve_anchor:
         task.scheduled_date = task.due_date
         task.anchor_day = task.due_date.day
+    rule = limit_to_calendar(rule, task.scheduled_date, task.anchor_day)
     task.recurrence = rule.model_dump(mode="json")
+
+
+def validate_deadline(session, owner, day, clock, zone=None):
+    if clock is None or day not in (date.min, date.max):
+        return
+    if zone is None:
+        prefs = session.get(AccountPreferences, owner)
+        zone = prefs.timezone if prefs else "UTC"
+    try:
+        local_instant(day, clock, ZoneInfo(zone))
+    except OverflowError:
+        raise HTTPException(422, "Choose a deadline within the supported UTC date range.") from None
 
 
 def commit_task(
@@ -227,6 +247,7 @@ def commit_task(
     *,
     had_reminder=False,
     schedule_changed=True,
+    require_delivery=False,
 ):
     """Commit task state, undo and any delivery changes together."""
     save_undo(session, undo, task, successor)
@@ -234,7 +255,12 @@ def commit_task(
         had_reminder or task.reminder is not None or (successor and successor.reminder is not None)
     ):
         session.flush()  # Assign IDs to new tasks and successors.
-        reconcile(session, task.owner_id, [task.id, successor.id] if successor else [task.id])
+        reconcile(
+            session,
+            task.owner_id,
+            [task.id, successor.id] if successor else [task.id],
+            require_delivery=task.id if require_delivery else None,
+        )
     session.commit()
 
 
@@ -261,11 +287,12 @@ def create_task(
             task.reminder = (
                 prefs.default_timed_reminder if task.due_time else prefs.default_all_day_reminder
             )
+    validate_deadline(session, user.id, task.due_date, task.due_time)
     validate_reminder(task.due_date, task.due_time, task.reminder)
     set_schedule(task, with_defaults(session, user, payload.recurrence))
     undo = capture_undo(session, task, undo_id)
     session.add(task)
-    commit_task(session, task, undo)
+    commit_task(session, task, undo, require_delivery=task.reminder is not None)
     return task
 
 
@@ -350,6 +377,7 @@ def apply_edits(session, user, task: Task, payload: TaskUpdate, today: date | No
     if task.scheduled_date and changes.get("due_date") == task.due_date == task.scheduled_date:
         del changes["due_date"]
     _apply_fields(task, changes, payload.scope)
+    validate_deadline(session, user.id, task.due_date, task.due_time)
     validate_reminder(task.due_date, task.due_time, task.reminder)
     if "recurrence" in payload.model_fields_set:
         rule = with_defaults(session, user, payload.recurrence, task.recurrence)
@@ -405,7 +433,6 @@ def update_task(
         user,
         workspace_id,
         expected_updated_at,
-        require_current=payload.completed is True,
     )
     return save_task_update(session, user, task, payload, undo_id)
 
@@ -435,6 +462,7 @@ def save_task_update(session, user, task: Task, payload: TaskUpdate, undo_id: UU
     undoable = completing or reopening or bool(payload.model_fields_set - {"scope", "completed"})
     undo = capture_undo(session, task, undo_id) if undoable else None
     successor = None
+    previous_due = (task.due_date, task.due_time)
     had_reminder = task.reminder is not None
     apply_edits(session, user, task, payload, today)
 
@@ -448,7 +476,18 @@ def save_task_update(session, user, task: Task, payload: TaskUpdate, undo_id: UU
         set_schedule(task, None)
         task.completed = False
     commit_task(
-        session, task, undo, successor, had_reminder=had_reminder, schedule_changed=schedule_changed
+        session,
+        task,
+        undo,
+        successor,
+        had_reminder=had_reminder,
+        schedule_changed=schedule_changed,
+        require_delivery=payload.reminder is not None
+        or (
+            task.reminder is not None
+            and not task.completed
+            and previous_due != (task.due_date, task.due_time)
+        ),
     )
     return task
 
@@ -457,9 +496,7 @@ def current_occurrence(
     session, user, task_id: UUID, scheduled_date: date, expected_updated_at: datetime | None
 ) -> Task:
     lock_account(session, user)
-    task = find_task(
-        session, task_id, user, expected_updated_at=expected_updated_at, require_current=True
-    )
+    task = find_task(session, task_id, user, expected_updated_at=expected_updated_at)
     if (
         task.completed
         or not task.recurrence
@@ -515,7 +552,7 @@ def resume_series(
 @router.post("/{task_id}/skip", status_code=204)
 def skip_occurrence(
     task_id: UUID,
-    scheduled_date: date,
+    scheduled_date: CalendarDate,
     session: SessionDep,
     user: UserDep,
     undo_id: UUID | None = None,

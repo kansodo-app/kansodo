@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import Select, case, func, select
@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from kansodo.db.models import Task, TaskTag, series_time
 from kansodo.recurrence import next_date
 from kansodo.schemas import (
+    MAX_INTERVAL,
     Recurrence,
     TaskCounts,
     TaskListQuery,
@@ -31,9 +32,18 @@ def task_page(session: Session, statement: Select, total: int, page: int, page_s
     return {"total": total, "items": items, "page": page, "page_size": page_size}
 
 
-def deadline(model, zone: str):
-    # PostgreSQL resolves local wall times using the account timezone, including DST.
-    return func.timezone(zone, model.due_date + model.due_time)
+def deadline(zone: str):
+    return func.task_deadline(Task.due_date + Task.due_time, zone)
+
+
+def readable_deadline(zone: str):
+    # PostgreSQL can compare instants outside Python's years. For a legacy or
+    # generated boundary date return the calendar date without that timestamp.
+    due = deadline(zone)
+    return case(
+        (Task.due_date.not_in((date.min, date.max)), due),
+        (due.between(datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC)), due),
+    )
 
 
 def status_conditions():
@@ -53,7 +63,7 @@ def view_conditions(today: date, zone: str, now: datetime):
         **statuses,
         "upcoming": active & (Task.due_date > today),
         "overdue": active
-        & ((Task.due_date < today) | ((Task.due_date == today) & (deadline(Task, zone) <= now))),
+        & ((Task.due_date < today) | ((Task.due_date == today) & (deadline(zone) <= now))),
         "due_today": active & (Task.due_date == today),
     }
 
@@ -63,7 +73,7 @@ def task_summary(
 ):
     conditions = view_conditions(today, zone, now)
     # The next deadline can be on another page or outside the current filter.
-    due = deadline(Task, zone)
+    due = readable_deadline(zone)
     next_due = func.min(due).filter(conditions["due_today"] & (due > now)).label("next_due")
     columns = [func.count().filter(condition).label(key) for key, condition in conditions.items()]
     statement = select(func.count().label("all"), *columns, next_due).where(
@@ -106,7 +116,6 @@ def search_tasks[T: Select](statement: T, query: str) -> T:
 
 
 def final_occurrence(recurrence: Recurrence, scheduled: date, anchor: int, today: date) -> bool:
-    # Only flag a date-limited task if even completing it today would end the series.
     return next_date(recurrence, scheduled, anchor, today) is None
 
 
@@ -189,12 +198,18 @@ def _ending_series(
     matches = remaining == 1
     candidates = statement.with_only_columns(
         Task.id, Task.recurrence, Task.scheduled_date, Task.anchor_day
-    ).where(until.is_not(None))
+    )
+    # The largest interval is 999 years. Near the end of the calendar even
+    # unbounded schedules can run out of representable dates.
+    check_dates = until.is_not(None)
     if cutoff is not None:
         limit = cutoff.isoformat()
         matches = (remaining <= 3) | (until <= limit)
         # A monthly or yearly series can be on its last date well before the cutoff.
-        candidates = candidates.where(until > limit)
+        check_dates = until > limit
+    boundary = date(date.max.year - MAX_INTERVAL, 1, 1)
+    if today < boundary:
+        candidates = candidates.where(check_dates | (Task.scheduled_date >= boundary))
 
     # Resolve date limits with the calendar engine before counting and paging.
     final_ids = [

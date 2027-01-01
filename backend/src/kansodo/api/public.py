@@ -168,7 +168,7 @@ def install(app: FastAPI, health):
         "If you omit `workspace_id`, the task goes to the primary workspace or, if your token excludes it, "
         "the oldest accessible workspace.\n\n"
         "Omit `priority` to use the account's default priority. "
-        "Provide `due_date` when setting `due_time`, `recurrence` or an [email reminder](#section/Guides/Email-reminders). Omitting `reminder` uses the account default. The limit is 10,000 tasks across all workspaces, including completed tasks.",
+        "Provide `due_date` when setting `due_time`, `recurrence` or an [email reminder](#section/Guides/Email-reminders). Omitting `reminder` uses the account default. The example requires enabled email and a future delivery time. The limit is 10,000 tasks across all workspaces, including completed tasks.",
         schemas.TaskRead,
         201,
     )
@@ -180,7 +180,7 @@ def install(app: FastAPI, health):
         "read",
         "Recurring tasks",
         "Preview next dates",
-        "Preview up to three upcoming occurrences without creating a task. Use `anchor_day` to preserve the intended day across shorter months.",
+        "Preview up to three following dates without creating a task. With `catch_up`, dates can be in the past. Use `anchor_day` to preserve the intended day across shorter months.",
         list[date],
     )
     add(
@@ -191,7 +191,7 @@ def install(app: FastAPI, health):
         "read",
         "Recurring tasks",
         "Preview a schedule",
-        "Preview up to ten dates, starting with the current occurrence unless `auto_skip` has already skipped it. The response includes `final` and `remaining` when known.",
+        "Preview up to ten dates, starting with the current occurrence unless `auto_skip` has already skipped it. Completion-based dates are estimates.",
         responses.Schedule,
     )
     task = "/tasks/{task_id}"
@@ -214,11 +214,11 @@ def install(app: FastAPI, health):
         "write",
         "Tasks",
         "Update or complete a task",
-        "Send only the fields you want to change. Set `reminder` to `null` to remove an [email reminder](#section/Guides/Email-reminders). Use `completed` to finish or reopen a task. "
-        "Pass `expected_updated_at` to detect concurrent edits.\n\n"
+        "Send only changed top-level fields. Set `reminder` to `null` to remove an [email reminder](#section/Guides/Email-reminders). Use `completed` to finish or reopen a task. "
+        "Pass `expected_updated_at` from your read to guard against edits and skips.\n\n"
         "For recurring tasks, set `scope` to `one` (the default) to edit the current occurrence "
         "or `future` to apply changes to this and subsequent occurrences. "
-        "**Changes to `recurrence` always affect the series**, regardless of `scope`. "
+        "**Supplying `recurrence` replaces the entire rule**, regardless of `scope`. Include all options you want to keep, including end conditions. "
         "Set `recurrence` to `null` to stop the series.\n\n"
         "Reopening a completed occurrence with `completed: false` turns it into a standalone task. "
         "The next occurrence stays unchanged.",
@@ -232,7 +232,7 @@ def install(app: FastAPI, health):
         "full",
         "Tasks",
         "Delete a task",
-        "Permanently removes this task. Deleting the open occurrence stops future occurrences, even when paused. Completed history stays in place.",
+        "Permanently removes this task. Deleting the open occurrence stops future occurrences, even when paused. Completed history stays in place. Use `expected_updated_at` because a skip can reuse the task ID.",
         status=204,
     )
     add(
@@ -243,7 +243,7 @@ def install(app: FastAPI, health):
         "write",
         "Recurring tasks",
         "Pause a series",
-        "Send the current `scheduled_date` and optionally a future `resume_on` date. Omit `resume_on` for an indefinite pause.",
+        "Pause the active occurrence using its `scheduled_date`. Resume before editing, completing or skipping. You can still stop the series or delete the task.",
         schemas.TaskRead,
     )
     add(
@@ -254,7 +254,7 @@ def install(app: FastAPI, health):
         "write",
         "Recurring tasks",
         "Resume a series",
-        "Resume a paused task immediately. Refresh the series after a conflict.",
+        "Keep a due date on or after resumption. Otherwise, fixed schedules advance to the first eligible date and completion-based tasks become due on resumption. The break consumes no occurrences.",
         schemas.TaskRead,
     )
     add(
@@ -265,7 +265,7 @@ def install(app: FastAPI, health):
         "full",
         "Recurring tasks",
         "Skip an occurrence",
-        "Supply the current `scheduled_date`. Skipping the last occurrence can remove the task.",
+        "Supply the current `scheduled_date`. A skip reuses the ID or removes the last occurrence.",
         status=204,
     )
     add(
@@ -310,7 +310,7 @@ def install(app: FastAPI, health):
         "full",
         "Workspaces",
         "Delete a workspace",
-        "Moves every task to the workspace specified by `destination_workspace_id` or to the primary workspace if omitted. You cannot delete the primary workspace.",
+        "Move tasks, future assignments and any preference for this workspace to the destination (default primary). You cannot delete the primary workspace. Deletion clears web Undo history and can change task versions.",
         status=204,
     )
     add(
@@ -321,7 +321,7 @@ def install(app: FastAPI, health):
         "read",
         "Tags",
         "List tags",
-        "Tags belong to the account and can be used in multiple workspaces.",
+        "Tags span workspaces. Restricted tokens see only tags used in their selected workspaces.",
         list[schemas.TagRead],
     )
     add(
@@ -332,7 +332,7 @@ def install(app: FastAPI, health):
         "read",
         "Tags",
         "List tasks with a tag",
-        "Search across workspaces. Defaults to 25 tasks per page.",
+        "Search accessible workspaces. Incomplete tasks come first, then results sort by due date, time (missing values last), title and ID.",
         responses.TaggedTasks,
     )
     add(
@@ -366,7 +366,7 @@ def install(app: FastAPI, health):
         "full",
         "Tags",
         "Delete a tag",
-        "Detaches the tag from tasks and schedules without deleting tasks.",
+        "Detach the tag from current and future tasks without deleting them. This clears web Undo history and can change task versions.",
         status=204,
     )
     add(
@@ -388,7 +388,7 @@ def install(app: FastAPI, health):
         "read",
         "Analytics",
         "Browse task history",
-        "Filter events by kind and current task status over an inclusive date range. Defaults to 25 events per page.",
+        "Filter events by kind and current task status over an inclusive date range. Events appear newest first. New events can shift page boundaries.",
         responses.TaskHistory,
     )
     add(

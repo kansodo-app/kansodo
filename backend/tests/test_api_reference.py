@@ -1,6 +1,7 @@
 import json
 import re
 from datetime import date
+from urllib.parse import parse_qs
 from uuid import uuid4
 
 import pytest
@@ -116,6 +117,27 @@ def test_reference_uses_matching_resource_ids(spec):
     assert "is_primary" in spec["components"]["schemas"]["WorkspaceRead"]["required"]
     assert task["tag_ids"] == recurring["tag_ids"] == [tag["id"]]
     assert len({item["id"] for item in (task, recurring, tag, workspace)}) == 4
+    assert example("/tasks/{task_id}") == {k: v for k, v in task.items() if k != "reminder_at"}
+    assert task["due_time"] < recurring["due_time"]
+    assert [row["id"] for row in example("/tags/{tag_id}/tasks")["items"]] == [
+        task["id"],
+        recurring["id"],
+    ]
+    assert (
+        example("/tags/{tag_id}", "patch")["task_count"] == example("/tags")[0]["task_count"] == 2
+    )
+    assert (
+        example("/workspaces/{workspace_id}", "patch")["open_count"] == workspace["open_count"] + 2
+    )
+    paused = example("/tasks/{task_id}/pause", "post")
+    resumed = example("/tasks/{task_id}/resume", "post")
+    assert recurring["updated_at"] < paused["updated_at"] < resumed["updated_at"]
+    history = example("/task-history")["items"]
+    report = example("/analytics")
+    assert report["days"][0]["completed"] == len(history) == 1
+    assert report["days"][0]["day"] == history[0]["occurred_at"][:10]
+    assert history[0]["occurred_at"] == example("/tasks/{task_id}", "patch")["completed_at"]
+    assert report["recurring"]["series"][0]["id"] == recurring["series_id"]
 
     for path, methods in paths.items():
         if "{" not in path:
@@ -132,14 +154,78 @@ def test_reference_uses_matching_resource_ids(spec):
                 assert example(path, method)["id"] == resource["id"]
 
 
+def test_guarded_task_samples_use_the_version_of_the_intended_occurrence(spec):
+    from kansodo.api.reference import QUERIES
+
+    paths = spec["paths"]
+    items = paths["/tasks"]["get"]["responses"]["200"]["content"]["application/json"]["example"][
+        "items"
+    ]
+    paused = paths["/tasks/{task_id}/pause"]["post"]["responses"]["200"]["content"][
+        "application/json"
+    ]["example"]
+    for path, method, task in [
+        ("/tasks/{task_id}", "patch", items[0]),
+        ("/tasks/{task_id}", "delete", items[0]),
+        ("/tasks/{task_id}/pause", "post", items[1]),
+        ("/tasks/{task_id}/resume", "post", paused),
+        ("/tasks/{task_id}/skip", "post", items[1]),
+    ]:
+        operation = paths[path][method]
+        query = QUERIES[operation["operationId"]]
+        assert parse_qs(query[1:])["expected_updated_at"] == [task["updated_at"]]
+        for sample in operation["x-codeSamples"]:
+            assert query in sample["source"]
+
+
+def test_weekly_guide_preserves_the_rule_and_guards_against_skips(client, headers, spec):
+    guide = (
+        spec["info"]["description"]
+        .split("## Automate a weekly review")[1]
+        .split("## Activity reports")[0]
+    )
+    replacement = json.loads(re.search(r'`(\{"recurrence":\{.*?\}\})`', guide).group(1))
+    token, _ = create_token(client, headers, "full")
+    original = client.post(
+        TASKS,
+        headers=token,
+        json={
+            "title": "Weekly review",
+            "due_date": "2030-01-07",
+            "reminder": None,
+            "recurrence": {"frequency": "week", "weekdays": [0], "remaining": 12},
+        },
+    ).json()
+    path = f"{TASKS}/{original['id']}"
+    updated = client.patch(path, headers=token, json=replacement).json()
+    assert updated["recurrence"] == {**original["recurrence"], "interval": 2}
+    version = {"expected_updated_at": updated["updated_at"]}
+    client.post(
+        path + "/skip",
+        headers=token,
+        params={**version, "scheduled_date": updated["scheduled_date"]},
+    ).raise_for_status()
+    assert (
+        client.patch(path, headers=token, params=version, json={"completed": True}).status_code
+        == 409
+    )
+    assert client.delete(path, headers=token, params=version).status_code == 409
+
+    # PATCH is partial at the task level only. Omitting options in the rule resets them.
+    result = client.patch(path, headers=token, json={"recurrence": {"frequency": "week"}}).json()
+    assert result["recurrence"]["weekdays"] == []
+    assert result["recurrence"]["remaining"] is None
+
+
 def test_reference_explains_query_parameters(spec):
     queries = {}
     for methods in spec["paths"].values():
         for op in methods.values():
             for param in op["parameters"]:
+                assert param.get("description"), param["name"]
                 if param["in"] == "query":
+                    assert {"type": "null"} not in param["schema"].get("anyOf", [])
                     key = op["operationId"], param["name"]
-                    assert param.get("description"), key
                     queries[key] = param["description"]
     assert "request body" in queries["update_task", "workspace_id"]
     assert "409" in queries["update_task", "expected_updated_at"]
@@ -148,15 +234,17 @@ def test_reference_explains_query_parameters(spec):
 
 
 def test_reference_documents_time_weekdays_and_authentication(spec):
-
+    assert "UTC with a `Z` suffix" in spec["info"]["description"]
     assert "localhost" not in spec["info"]["description"]
     scheme = spec["components"]["securitySchemes"]["HTTPBearer"]
     assert scheme["x-displayName"] == "Bearer token"
     assert "personal access token" in scheme["description"]
     parameters = spec["paths"]["/task-history"]["get"]["parameters"]
     weekday = next(p for p in parameters if p["name"] == "weekday")
-    assert {"type": "integer", "minimum": 0, "maximum": 6} in weekday["schema"]["anyOf"]
+    assert weekday["schema"] == {"type": "integer", "minimum": 0, "maximum": 6}
     schemas = spec["components"]["schemas"]
+    for name in ("RecurrencePreview", "SchedulePreview"):
+        assert schemas[name]["additionalProperties"] is False
     for field in [
         weekday,
         schemas["Recurrence"]["properties"]["weekdays"],
@@ -238,10 +326,16 @@ def test_reference_errors_match_public_operations(client, headers, spec):
     for path, methods in paths.items():
         for method, op in methods.items():
             responses = op["responses"]
+            assert "text/plain" in responses["500"]["content"]
             if path == "/health":
-                assert set(responses) == {"200", "422", "503"}
+                assert set(responses) == {"200", "422", "500", "503"}
                 continue
             assert {"401", "403", "429", "503"} <= responses.keys()
+            assert responses["401"]["headers"]["WWW-Authenticate"]["example"] == "Bearer"
+            for case in (
+                responses["422"]["content"]["application/json"].get("examples", {}).values()
+            ):
+                assert case["description"]
             assert ("413" in responses) == ("requestBody" in op)
             if "413" in responses:
                 content = responses["413"]["content"]
@@ -273,6 +367,25 @@ def test_reference_errors_match_public_operations(client, headers, spec):
     check("get", "/tasks/{task_id}", 404, str(uuid4()))
     check("get", "/analytics", 422, params={"start": "2030-01-01"})
     check("get", "/analytics", 422, params={"priorty": "high"})
+    check("get", "/analytics", 422, params={"series_start": "2030-01-01"})
+    check("get", "/analytics", 422, params={"hourly": True})
+    check(
+        "get",
+        "/task-history",
+        422,
+        params={"start": "2030-01-01", "end": "2030-01-02", "hour_index": 1},
+    )
+    check("post", "/tasks", 422, json={"title": "Review", "tag_ids": [str(uuid4())]})
+    check(
+        "post",
+        "/tasks",
+        422,
+        json={
+            "title": "Review",
+            "due_date": "2030-01-02",
+            "recurrence": {"frequency": "day", "until": "2030-01-01"},
+        },
+    )
     check("get", "/health", 422, params={"typo": "x"})
     check("post", "/tasks", 413, content=b" " * 65537)
     check("post", "/tasks", 422, json={"title": "Review", "reminder": 15})
@@ -441,6 +554,19 @@ def test_priority_contract_is_consistent(spec):
         assert "Repeat" in param["description"]
 
 
+def test_task_type_and_list_flags(spec):
+    for path in ("/tasks", "/analytics", "/task-history"):
+        params = spec["paths"][path]["get"]["parameters"]
+        task_type = next(p for p in params if p["name"] == "task_type")
+        assert task_type["schema"]["enum"] == ["all", "one_time", "recurring"]
+        assert task_type["schema"]["default"] == "all"
+        assert "`all`" in task_type["description"]
+    item = spec["components"]["schemas"]["TaskListItem"]["properties"]
+    assert "view=overdue" in item["overdue"]["description"]
+    assert "series_status=final" in item["final_occurrence"]["description"]
+    assert "first valid minute" in item["due_time"]["description"]
+
+
 def test_status_contract_is_consistent(spec):
     for path in ("/tasks", "/analytics", "/task-history"):
         params = {p["name"]: p for p in spec["paths"][path]["get"]["parameters"]}
@@ -529,3 +655,34 @@ def test_pagination_on_all_task_collections(client, headers, create_tag, today):
                 assert (
                     client.get(url, headers=auth, params={**filters, **invalid}).status_code == 422
                 )
+
+
+def test_saved_rule_and_timed_examples_match_live_responses(spec, client, headers):
+    schemas = spec["components"]["schemas"]
+    assert schemas["Recurrence"]["required"] == ["frequency"]
+    saved = schemas["SavedRecurrence"]
+    assert set(saved["required"]) == set(saved["properties"])
+    pat, _ = create_token(client, headers, "full")
+    paths = spec["paths"]
+
+    def example(path, method):
+        return paths[path][method]["responses"]["200"]["content"]["application/json"]["example"]
+
+    recurring = example("/tasks", "get")["items"][1]
+    task = client.post(
+        TASKS,
+        headers=pat,
+        json={
+            "title": "Series",
+            "due_date": recurring["due_date"],
+            "due_time": recurring["due_time"],
+            "recurrence": {"frequency": "week", "weekdays": [0, 2, 4]},
+        },
+    ).json()
+    for row in [
+        recurring,
+        example("/tasks/{task_id}/pause", "post"),
+        example("/tasks/{task_id}/resume", "post"),
+    ]:
+        assert row["recurrence"] == task["recurrence"]
+        assert row["series_time"] == task["series_time"] == task["due_time"]

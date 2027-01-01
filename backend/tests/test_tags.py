@@ -260,3 +260,40 @@ def test_list_and_export_read_ordered_tags_with_tasks(
     assert page[1]["tag_ids"] == []
     assert len(exported) == 501
     assert exported[-1] == {**edited, "future_values": {"due_time": "12:00"}}
+
+
+def test_delete_tag_invalidates_only_linked_task_versions(client, headers, create_tag):
+    pat, _ = create_token(client, headers, "full")
+    removed, kept = create_tag("Old"), create_tag("Keep")
+
+    def create(ids):
+        return client.post(
+            "/api/tasks", headers=headers, json={"title": "Tagged", "tag_ids": ids}
+        ).json()
+
+    linked, other = create([removed, kept]), create([kept])
+    client.delete("/api/tags/" + removed, headers=headers).raise_for_status()
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        path = prefix + "/tasks/" + linked["id"]
+        latest = client.get(path, headers=auth).json()
+        assert latest["tag_ids"] == [kept]
+        assert latest["updated_at"] != linked["updated_at"]
+        assert (
+            client.patch(
+                path,
+                headers=auth,
+                params={"expected_updated_at": linked["updated_at"]},
+                json={"title": "Stale"},
+            ).status_code
+            == 409
+        )
+    client.patch(
+        path,
+        headers=pat,
+        params={"expected_updated_at": latest["updated_at"]},
+        json={"title": "Current"},
+    ).raise_for_status()
+    assert (
+        client.get("/api/tasks/" + other["id"], headers=headers).json()["updated_at"]
+        == other["updated_at"]
+    )
