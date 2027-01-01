@@ -275,7 +275,7 @@ export function useAppTasks({
       ),
     onDelete: setDeleting,
   };
-  const taskDialogs = (
+  const taskDialogs = (editor || quickEdit || deleting) && (
     <>
       {editor && (
         <TaskEditor

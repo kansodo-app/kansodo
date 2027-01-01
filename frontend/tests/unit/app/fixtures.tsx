@@ -1,11 +1,11 @@
-import { beforeEach, expect, onTestFinished, vi } from 'vitest';
+import { beforeEach, expect, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
 import { defaultPreferences } from '../../../src/shared/contracts';
 import type { Task, TaskListQuery, TaskPage, Workspace } from '../../../src/shared/contracts';
-import { selectTasks } from '../tasks';
+import { selectTasks, task as baseTask } from '../tasks';
 import { keycloak, register, signIn } from '../../../src/shared/auth';
 
 vi.mock('../../../src/shared/auth', () => ({
@@ -13,11 +13,6 @@ vi.mock('../../../src/shared/auth', () => ({
     authenticated: true,
     clearToken: vi.fn(),
     updateToken: vi.fn(),
-    tokenParsed: {
-      given_name: 'Alex',
-      name: 'Alex Green',
-      email: 'alex@example.com',
-    },
   },
   signIn: vi.fn(),
   register: vi.fn(),
@@ -48,21 +43,10 @@ export const workWorkspace: Workspace = {
 };
 
 export const task: Task = {
-  completed_at: null,
-  series_id: null,
-  tag_ids: [],
-  due_time: null,
-  paused: false,
-  resume_on: null,
-  recurrence: null,
-  scheduled_date: null,
-  anchor_day: null,
+  ...baseTask,
   id: 'one',
-  workspace_id: 'personal',
   title: 'Plan a quiet morning',
   description: 'Tea and a little reading',
-  completed: false,
-  priority: 'high',
   due_date: '2099-01-01',
   created_at: '2026-10-31T12:00:00Z',
   updated_at: '2026-10-31T12:00:00Z',
@@ -202,6 +186,7 @@ beforeEach(() => {
   vi.mocked(api.account).mockResolvedValue(profile);
   vi.mocked(api.workspaces).mockResolvedValue([personalWorkspace]);
   keycloak.authenticated = true;
+  keycloak.tokenParsed = { given_name: 'Alex', name: 'Alex Green', email: profile.email };
   window.history.replaceState(null, '', '/');
   serveTasks([task, done]);
   vi.mocked(api.preferences).mockResolvedValue({
@@ -212,8 +197,5 @@ beforeEach(() => {
 
 export function freezeDate(instant: string) {
   vi.useFakeTimers({ toFake: ['Date'] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
   vi.setSystemTime(new Date(instant));
 }

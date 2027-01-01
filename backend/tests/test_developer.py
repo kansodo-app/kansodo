@@ -6,8 +6,9 @@ import pytest
 from api_helpers import MANAGE, TASKS, create_token
 from fastapi.testclient import TestClient
 from kansodo.api.rate_limits import RATE_LIMITS
-from kansodo.db.models import PersonalToken, Task, TokenUsage
-from sqlalchemy import insert
+from kansodo.db.models import PersonalToken, Task, TokenActivity, TokenUsage
+from sqlalchemy import event, insert
+from sqlalchemy.exc import SQLAlchemyError
 
 
 def test_personal_token_is_disclosed_once_and_invalidated_on_rotation_and_revocation(
@@ -366,6 +367,33 @@ def test_activity_records_resource_ids_without_raw_input(
     assert sum(d["endpoints"].get("GET /tasks/{task_id}", 0) for d in usage["daily"].values()) == 2
 
 
+def test_activity_storage_failure_does_not_hide_a_committed_task(app, client, headers, caplog):
+    pat, _ = create_token(client, headers, "write")
+    factory = app.state.session_factory
+
+    def fail_activity_insert(session, _context):
+        if any(isinstance(row, TokenActivity) for row in session.new):
+            raise SQLAlchemyError("private database details")
+
+    event.listen(factory, "after_flush", fail_activity_insert)
+    try:
+        result = client.post(TASKS, headers=pat, json={"title": "Keep this task"})
+    finally:
+        event.remove(factory, "after_flush", fail_activity_insert)
+
+    assert result.status_code == 201
+    assert "private database details" not in result.text + caplog.text
+    assert client.get("/api/tasks", headers=headers).json()["items"] == [result.json()]
+    assert client.get(MANAGE + "/activity", headers=headers).json() == []
+    assert client.get(MANAGE + "/usage/history", headers=headers).json()["series"] == []
+
+    assert client.get(TASKS, headers=pat).status_code == 200
+    [record] = client.get(MANAGE + "/activity", headers=headers).json()
+    assert record["method"] == "GET" and record["status"] == 200
+    [usage] = client.get(MANAGE + "/usage/history", headers=headers).json()["series"]
+    assert sum(usage["days"]) == 1
+
+
 def test_edit_permission_in_place(client, headers, token):
     pat, info = create_token(client, headers)
     path = MANAGE + "/" + info["id"]
@@ -483,19 +511,33 @@ def test_usage_history_combines_multiple_cursor_batches(
     assert sum(row["durations"]["20"] for row in series["daily"].values()) == 1002
 
 
-@pytest.mark.parametrize("age", [300, 3600, -600, None, "invalid", True])
-def test_token_creation_requires_recent_authentication(client, token, age):
-    auth_time = int(datetime.now(UTC).timestamp()) - age if type(age) is int else age
-    headers = {"Authorization": "Bearer " + token(auth_time=auth_time)}
-    result = client.post(MANAGE, headers=headers, json={"name": "test", "expires_at": None})
-    assert result.status_code == 403
-    assert result.json()["detail"]["code"] == "reauthentication_required"
-    assert client.get(MANAGE, headers=headers).json() == []
+@pytest.fixture
+def login_clock(monkeypatch):
+    # Freeze only the interactive login check. JWT issuance and expiry use the real clock.
+    now = 1_800_000_000
+    monkeypatch.setattr("kansodo.api.routes.tokens.time", lambda: now)
+    return now
 
 
-def test_token_reauthentication_matrix(client, token, create_workspace):
-    now = int(datetime.now(UTC).timestamp())
-    recent = {"Authorization": "Bearer " + token(auth_time=now - 250)}
+def test_token_creation_requires_recent_authentication(client, token, login_clock, subtests):
+    now = login_clock
+    for auth_time in (now - 300, now - 3600, now + 1, None, "invalid", True):
+        with subtests.test(auth_time=auth_time):
+            headers = {"Authorization": "Bearer " + token(auth_time=auth_time)}
+            result = client.post(MANAGE, headers=headers, json={"name": "test", "expires_at": None})
+            assert result.status_code == 403
+            assert result.json()["detail"] == {"code": "reauthentication_required"}
+            assert client.get(MANAGE, headers=headers).json() == []
+
+    recent = {"Authorization": "Bearer " + token(auth_time=now - 299)}
+    create_token(client, recent, expires_at=None)
+
+
+def test_expanding_or_rotating_a_token_requires_fresh_login(
+    client, token, create_workspace, login_clock
+):
+    now = login_clock
+    recent = {"Authorization": "Bearer " + token(auth_time=now)}
     stale = {"Authorization": "Bearer " + token(auth_time=now - 600)}
     work = create_workspace()["id"]
     home = client.get("/api/workspaces", headers=recent).json()[0]["id"]
@@ -528,8 +570,12 @@ def test_token_reauthentication_matrix(client, token, create_workspace):
         {"ip_allowlist": ["192.0.2.0/24"]},
         {"ip_allowlist": ["192.0.2.1", "::1"]},
     ]:
-        assert edit(stale, **change).status_code == 403
-    assert client.post(path + "/regenerate", headers=stale, json={}).status_code == 403
+        denied = edit(stale, name="Must not persist", **change)
+        assert denied.status_code == 403, change
+        assert denied.json()["detail"] == {"code": "reauthentication_required"}
+    denied = client.post(path + "/regenerate", headers=stale, json={})
+    assert denied.status_code == 403
+    assert denied.json()["detail"] == {"code": "reauthentication_required"}
     assert client.get(MANAGE, headers=stale).json() == saved
     assert edit(recent, permission="full", workspace_ids=None, ip_allowlist=None).status_code == 200
     assert client.get(TASKS, headers=pat).status_code == 200

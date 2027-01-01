@@ -23,36 +23,25 @@ it('allows only one action until the pending submission finishes', async () => {
   expect(onNotice).toHaveBeenCalledExactlyOnceWith('Saved.');
 });
 
-it('clears errors on retry and allows a new submission after failure', async () => {
-  const onNotice = vi.fn();
-  const { result } = renderHook(() => useActionFeedback(onNotice));
-  await act(async () => {
-    await result.current.perform(async () => {
-      throw new Error('Unavailable.');
+it.each([
+  { failure: new Error('Unavailable.'), message: 'Unavailable.' },
+  { failure: null, message: "We couldn't save." },
+])(
+  'shows "$message" until the next attempt and announces only a successful save',
+  async ({ failure, message }) => {
+    const onNotice = vi.fn();
+    const { result } = renderHook(() => useActionFeedback(onNotice));
+    await act(async () => {
+      await result.current.perform(() => Promise.reject(failure), 'Saved.', "We couldn't save.");
     });
-  });
-  expect(result.current.error).toBe('Unavailable.');
-  expect(result.current.busy).toBe(false);
-  await act(async () => {
-    await result.current.perform(async () => {}, 'Saved.');
-  });
-  expect(result.current.error).toBe('');
-  expect(onNotice).toHaveBeenCalledExactlyOnceWith('Saved.');
-});
+    expect(result.current.error).toBe(message);
+    expect(result.current.busy).toBe(false);
+    expect(onNotice).not.toHaveBeenCalled();
 
-it('uses the supplied fallback for non-Error failures', async () => {
-  const onNotice = vi.fn();
-  const { result } = renderHook(() => useActionFeedback(onNotice));
-  await act(async () => {
-    await result.current.perform(
-      async () => {
-        throw null;
-      },
-      '',
-      "We couldn't save.",
-    );
-  });
-  expect(result.current.error).toBe("We couldn't save.");
-  expect(onNotice).not.toHaveBeenCalled();
-  expect(result.current.busy).toBe(false);
-});
+    await act(async () => {
+      await result.current.perform(() => Promise.resolve(), 'Saved.');
+    });
+    expect(result.current.error).toBe('');
+    expect(onNotice).toHaveBeenCalledExactlyOnceWith('Saved.');
+  },
+);

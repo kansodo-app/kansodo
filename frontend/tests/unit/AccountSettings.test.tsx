@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import AccountSettings from '../../src/features/account/AccountSettings';
 import { api } from '../../src/shared/api';
 import { defaultPreferences } from '../../src/shared/contracts';
-import { requestError } from '../../src/shared/errors';
+import { ReauthenticationRequired, requestError } from '../../src/shared/errors';
 import { keycloak } from '../../src/shared/auth';
 import { deferred } from './setup';
 
@@ -53,6 +53,7 @@ const profile = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
+  delete keycloak.tokenParsed;
   vi.mocked(keycloak.updateToken).mockResolvedValue(true);
   vi.mocked(api.account).mockResolvedValue(profile);
 });
@@ -417,20 +418,16 @@ it('downloads the exported JSON and releases its temporary URL', async () => {
   expect(screen.getByRole('button', { name: 'Exporting…' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Permanently delete account' })).toBeDisabled();
   vi.useFakeTimers();
-  try {
-    await act(async () => request.resolve(data));
-    expect(accountProps.onNotice).toHaveBeenLastCalledWith('Tasks exported.');
-    expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(expect.any(Blob));
-    const [blob] = createObjectURL.mock.calls[0];
-    expect(blob.type).toBe('application/json');
-    expect(JSON.parse(await blob.text())).toEqual(data);
-    expect(click).toHaveBeenCalledOnce();
-    expect(revokeObjectURL).not.toHaveBeenCalled();
-    vi.runOnlyPendingTimers();
-    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:tasks');
-  } finally {
-    vi.useRealTimers();
-  }
+  await act(async () => request.resolve(data));
+  expect(accountProps.onNotice).toHaveBeenLastCalledWith('Tasks exported.');
+  expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(expect.any(Blob));
+  const [blob] = createObjectURL.mock.calls[0];
+  expect(blob.type).toBe('application/json');
+  expect(JSON.parse(await blob.text())).toEqual(data);
+  expect(click).toHaveBeenCalledOnce();
+  expect(revokeObjectURL).not.toHaveBeenCalled();
+  vi.runOnlyPendingTimers();
+  expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:tasks');
 });
 
 it('protects a password draft until it is cleared or explicitly discarded', async () => {
@@ -881,7 +878,7 @@ it('loads current account usage on demand and retries failed requests', async ()
   expect(within(region).queryByRole('link')).not.toBeInTheDocument();
 });
 
-it('requires verification only while a token edit expands access', async () => {
+async function openTokenEditor() {
   const user = userEvent.setup();
   keycloak.tokenParsed = { auth_time: Math.floor(Date.now() / 1000) - 301 };
   const calendar = {
@@ -903,7 +900,11 @@ it('requires verification only while a token edit expands access', async () => {
   await user.click(screen.getByRole('button', { name: 'Developer' }));
   await user.click(await screen.findByLabelText('Actions for Calendar'));
   await user.click(screen.getByRole('button', { name: 'Edit' }));
-  const form = within(screen.getByRole('dialog'));
+  return { user, calendar, form: within(screen.getByRole('dialog')) };
+}
+
+it('requires verification only while a token edit expands access', async () => {
+  const { user, calendar, form } = await openTokenEditor();
   const permission = form.getByLabelText('Permission');
   const verify = () => form.queryByRole('button', { name: 'Verify identity' });
   await user.selectOptions(permission, 'full');
@@ -921,6 +922,30 @@ it('requires verification only while a token edit expands access', async () => {
   expect(api.editToken).not.toHaveBeenCalled();
   await user.click(form.getByRole('button', { name: 'Save changes' }));
   expect(api.editToken).toHaveBeenCalledWith(calendar.id, { permission: 'read' });
+});
+
+it('keeps a challenged IP edit until the user restores the narrower scope', async () => {
+  const { user, calendar, form } = await openTokenEditor();
+  vi.mocked(api.editToken).mockRejectedValueOnce(new ReauthenticationRequired());
+  await user.selectOptions(form.getByLabelText('Permission'), 'read');
+  const networks = form.getByLabelText('Allowed IP addresses and networks');
+  fireEvent.change(networks, { target: { value: '192.0.2.0/24' } });
+  await user.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(api.editToken).toHaveBeenCalledExactlyOnceWith(calendar.id, {
+    permission: 'read',
+    ip_allowlist: ['192.0.2.0/24'],
+  });
+  expect(form.getByRole('button', { name: 'Verify identity' })).toBeEnabled();
+  expect(networks).toHaveValue('192.0.2.0/24');
+  expect(accountProps.onNotice).not.toHaveBeenCalled();
+
+  fireEvent.change(networks, { target: { value: calendar.ip_allowlist[0] } });
+  expect(form.queryByRole('button', { name: 'Verify identity' })).not.toBeInTheDocument();
+  await user.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(api.editToken).toHaveBeenCalledTimes(2);
+  expect(api.editToken).toHaveBeenLastCalledWith(calendar.id, { permission: 'read' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(accountProps.onNotice).toHaveBeenCalledExactlyOnceWith('Token updated.');
 });
 
 it.each(['pending', 'unknown'] as const)(

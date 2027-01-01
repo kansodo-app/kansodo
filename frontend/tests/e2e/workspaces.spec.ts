@@ -83,7 +83,7 @@ test('private workspaces isolate tasks and remain usable on desktop and mobile',
     ).toHaveCount(0);
     const info = analytics.getByRole('button', { name: 'About Punctuality' });
     await info.hover();
-    await expect(analytics.getByRole('tooltip')).toContainText('due date');
+    await expect(analytics.getByRole('tooltip')).toContainText('On-time completion rate');
     await page.keyboard.press('Escape');
     await expect(analytics.getByRole('tooltip')).toHaveCount(0);
     await expect(

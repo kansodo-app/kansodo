@@ -91,7 +91,8 @@ export function useAppPreferences(
     preferences,
     preferencesLoading,
     preferencesFailure,
-    dismissPreferencesError: () => setPreferencesFailure('inline'),
+    dismissPreferencesError: () =>
+      setPreferencesFailure(preferencesLoaded.current ? null : 'inline'),
     preferencesCurrent: settledPreferencesVersion === refreshVersion,
     preferencesSaved,
     replacePreferredWorkspace,

@@ -11,13 +11,20 @@ from kansodo.db.models import AccountDeletion, ReminderDelivery
 from sqlalchemy import create_engine, inspect, select
 
 
-def test_schema_migration_round_trip(test_database_url):
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    engine = create_engine(test_database_url)
+@pytest.fixture
+def migration_config():
+    return Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+
+
+def test_schema_migration_round_trip(app, migration_config):
+    # The app fixture clears pending deletion jobs left by other tests. Downgrades
+    # intentionally refuse to run while even one such job exists.
+    with app.state.session_factory() as session:
+        engine = session.get_bind()
     try:
-        command.downgrade(config, "base")
+        command.downgrade(migration_config, "base")
         assert inspect(engine).get_table_names() == ["alembic_version"]
-        command.upgrade(config, "head")
+        command.upgrade(migration_config, "head")
         assert set(inspect(engine).get_table_names()) == {
             "alembic_version",
             "personal_tokens",
@@ -36,21 +43,19 @@ def test_schema_migration_round_trip(test_database_url):
         }
         with engine.connect() as connection:
             revision = MigrationContext.configure(connection).get_current_revision()
-            assert revision == ScriptDirectory.from_config(config).get_current_head()
+            assert revision == ScriptDirectory.from_config(migration_config).get_current_head()
     finally:
-        command.upgrade(config, "head")
-        engine.dispose()
+        command.upgrade(migration_config, "head")
 
 
-def test_downgrade_preserves_pending_deletions(app, owner_id):
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+def test_downgrade_preserves_pending_deletions(app, owner_id, migration_config):
     factory = app.state.session_factory
     with factory.begin() as session:
         job = AccountDeletion(owner_id=owner_id, source="self_service", state="authorized")
         session.add(job)
     try:
         with pytest.raises(RuntimeError, match="account deletions are pending"):
-            command.downgrade(config, "base")
+            command.downgrade(migration_config, "base")
         with factory() as session:
             assert session.get(AccountDeletion, job.operation_id).state == "authorized"
     finally:
@@ -58,8 +63,9 @@ def test_downgrade_preserves_pending_deletions(app, owner_id):
             session.delete(session.get(AccountDeletion, job.operation_id))
 
 
-def test_repeated_migration_upgrade_preserves_data(client, headers):
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+def test_repeated_upgrade_preserves_preferences_tasks_and_pending_reminders(
+    app, client, headers, create_workspace, migration_config
+):
     preferences = client.patch(
         "/api/account/preferences",
         headers=headers,
@@ -75,18 +81,24 @@ def test_repeated_migration_upgrade_preserves_data(client, headers):
             "show_description_preview": False,
             "hidden_sidebar_views": ["completed", "analytics"],
             "hidden_task_counts": ["today"],
+            "email_workspace": False,
         },
     ).json()
-    workspace = client.post(
-        "/api/workspaces",
-        headers=headers,
-        json={"name": "New choices", "color": "teal", "icon": "nature"},
-    ).json()
+    assert preferences["email_workspace"] is False
+    workspace = create_workspace("New choices", color="teal", icon="nature")
     task = client.post(
         "/api/tasks",
         headers=headers,
-        json={"title": "Keep my work", "workspace_id": workspace["id"]},
+        json={
+            "title": "Keep my work",
+            "workspace_id": workspace["id"],
+            "due_date": "2099-01-01",
+            "due_time": "10:00",
+            "reminder": 0,
+        },
     ).json()
+    with app.state.session_factory() as session:
+        delivery = session.scalars(select(ReminderDelivery.id)).one()
     response = client.patch(
         "/api/account/preferences",
         headers=headers,
@@ -96,33 +108,14 @@ def test_repeated_migration_upgrade_preserves_data(client, headers):
     preferences = {**preferences, "preferred_workspace_id": workspace["id"]}
     assert response.json() == preferences
     for _ in range(2):
-        command.upgrade(config, "head")
+        command.upgrade(migration_config, "head")
         assert {**workspace, "open_count": 1} in client.get(
             "/api/workspaces", headers=headers
         ).json()
         assert client.get("/api/account/preferences", headers=headers).json() == preferences
         assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
-
-
-def test_repeated_upgrade_preserves_pending_reminders_and_privacy(client, headers, app):
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    preferences = client.patch(
-        "/api/account/preferences", headers=headers, json={"email_workspace": False}
-    ).json()
-    assert preferences["email_workspace"] is False
-    task = client.post(
-        "/api/tasks",
-        headers=headers,
-        json={"title": "Invoices", "due_date": "2099-01-01", "due_time": "10:00", "reminder": 0},
-    ).json()
-    with app.state.session_factory() as session:
-        delivery = session.scalar(select(ReminderDelivery.id))
-    assert delivery is not None
-    command.upgrade(config, "head")
-    with app.state.session_factory() as session:
-        assert session.get(ReminderDelivery, delivery).status == "pending"
-    assert client.get("/api/account/preferences", headers=headers).json() == preferences
-    assert client.get(f"/api/tasks/{task['id']}", headers=headers).json() == task
+        with app.state.session_factory() as session:
+            assert session.get(ReminderDelivery, delivery).status == "pending"
 
 
 def test_migration_matches_models(test_database_url):

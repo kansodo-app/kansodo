@@ -25,11 +25,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_800_000_000_000);
   keycloak.subject = 'owner';
+  delete keycloak.tokenParsed;
+  keycloak.timeSkew = null;
   vi.mocked(keycloak.login).mockReset();
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   history.replaceState(null, '', '/');
 });
 
@@ -63,7 +64,27 @@ it("restores only the same user's unexpired draft and distinguishes cancellation
   expect(location.hash).toBe('');
   expect(readTokenDraft()).toBeUndefined();
   await verifyTokenAction(draft);
-  vi.advanceTimersByTime(901_000);
+  vi.advanceTimersByTime(899_999);
+  expect(readTokenDraft()).toEqual({ ...draft, returned: false });
+  vi.advanceTimersByTime(2);
+  expect(readTokenDraft()).toBeUndefined();
+});
+
+it('rejects a corrupt or incomplete token draft even on the verification callback', async () => {
+  await verifyTokenAction(draft);
+  history.replaceState(null, '', '/account#token-verification');
+  const key = 'kansodo.tokenDraft';
+  const saved = JSON.parse(sessionStorage.getItem(key)!);
+  for (const invalid of [
+    { type: 'regenerate' },
+    { permission: 'admin' },
+    { ids: ['personal', null] },
+    { period: 'invalid' },
+  ]) {
+    sessionStorage.setItem(key, JSON.stringify({ ...saved, draft: { ...draft, ...invalid } }));
+    expect(readTokenDraft()).toBeUndefined();
+  }
+  sessionStorage.setItem(key, '{');
   expect(readTokenDraft()).toBeUndefined();
 });
 

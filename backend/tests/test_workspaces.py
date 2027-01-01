@@ -221,9 +221,8 @@ def test_editing_a_task_can_move_it_between_owned_workspaces(client, headers, cr
         client.get("/api/tasks", headers=headers, params={"workspace_id": source}).json()["total"]
         == 0
     )
-    assert client.get("/api/tasks", headers=headers, params={"workspace_id": work["id"]}).json()[
-        "items"
-    ] == [moved]
+    destination = {"workspace_id": work["id"], "today": task["due_date"]}
+    assert client.get("/api/tasks", headers=headers, params=destination).json()["items"] == [moved]
     counts = {
         item["id"]: item["open_count"]
         for item in client.get("/api/workspaces", headers=headers).json()

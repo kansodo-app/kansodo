@@ -293,6 +293,43 @@ it('preserves an untouched API description when editing priority', async () => {
   );
 });
 
+it('enforces the ten-tag limit for keyboard selection and saves a replacement', async () => {
+  const user = userEvent.setup();
+  const ids = Array.from({ length: 10 }, (_, i) => 'Tag ' + i);
+  const tagged = { ...task, tag_ids: ids };
+  const replacement = [...ids.slice(1), 'Travel'];
+  vi.mocked(api.tags).mockResolvedValue(
+    [...ids, 'Travel'].map((id) => ({
+      id,
+      name: id,
+      color: 'sage',
+      task_count: ids.includes(id) ? 1 : 0,
+    })),
+  );
+  vi.mocked(api.update).mockResolvedValue({ ...tagged, tag_ids: replacement });
+  serveTasks([tagged]);
+  await renderTaskList();
+  await user.click(screen.getByRole('button', { name: task.title }));
+  const dialog = within(screen.getByRole('dialog'));
+  const input = dialog.getByRole('textbox', { name: 'Tags' });
+  const save = dialog.getByRole('button', { name: 'Save changes' });
+  await user.type(input, 'trav{Enter}');
+  expect(dialog.getByRole('button', { name: 'Travel' })).toBeDisabled();
+  expect(dialog.queryByRole('button', { name: 'Create new tag' })).toBeNull();
+  expect(save).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'Remove tag Tag 0' }));
+  await user.type(input, 'trav{Enter}{Escape}');
+  expect(dialog.getByRole('button', { name: 'Remove tag Travel' })).toBeVisible();
+  expect(input).toHaveValue('');
+  expect(api.update).not.toHaveBeenCalled();
+  await user.click(save);
+  expect(api.update).toHaveBeenCalledExactlyOnceWith(
+    tagged,
+    { tag_ids: replacement },
+    expect.any(String),
+  );
+});
+
 it('assigns a deadline from No date and requires a date before saving a time', async () => {
   const user = userEvent.setup();
   const undated = { ...task, due_date: null };

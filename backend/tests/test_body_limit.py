@@ -145,3 +145,28 @@ def test_disconnected_upload_does_not_start_application_work():
     asyncio.run(RequestBodyLimitMiddleware(inner)({"type": "http", "headers": []}, receive, send))
     inner.assert_not_awaited()
     send.assert_not_awaited()
+
+
+def test_stalled_partial_upload_times_out_before_routing(monkeypatch):
+    monkeypatch.setattr("kansodo.api.middleware.BODY_TIMEOUT_SECONDS", 0.01)
+    inner = AsyncMock()
+    send = AsyncMock()
+    started = False
+
+    async def receive():
+        nonlocal started
+        if not started:
+            started = True
+            return {"type": "http.request", "body": b"private draft", "more_body": True}
+        await asyncio.Event().wait()
+
+    async def upload():
+        async with asyncio.timeout(1):
+            await RequestBodyLimitMiddleware(inner)({"type": "http", "headers": []}, receive, send)
+
+    asyncio.run(upload())
+    inner.assert_not_awaited()
+    start, body = [call.args[0] for call in send.await_args_list]
+    assert start["status"] == 408
+    assert (b"cache-control", b"no-store") in start["headers"]
+    assert b"private draft" not in body["body"]

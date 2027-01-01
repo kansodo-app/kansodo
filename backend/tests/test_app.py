@@ -77,3 +77,17 @@ def test_downloads_release_database_connection_before_sending(app, headers, seed
         for path in ("/api/account/export", "/api/analytics"):
             client.get(path, headers=headers).raise_for_status()
     assert checked_out == [0, 0]
+
+
+def test_access_log_uses_route_templates_without_query_or_path_values(client, caplog):
+    caplog.set_level("INFO", logger="uvicorn")
+    client.get("/api/health").raise_for_status()
+    client.get("/api/tasks?query=private-search")
+    client.post("/api/reminders/private-task/private-receipt/snooze")
+    client.get("/api/v1/tasks/private-task")
+    client.get("/private-path")
+    messages = [record.message for record in caplog.records if record.name == "uvicorn"]
+    assert any("GET /api/tasks 401" in msg for msg in messages)
+    assert any("POST /api/reminders/{task_id}/{receipt}/snooze 401" in msg for msg in messages)
+    assert any("GET /api/v1/tasks/{task_id} 401" in msg for msg in messages)
+    assert all("private" not in msg and "health" not in msg for msg in messages)

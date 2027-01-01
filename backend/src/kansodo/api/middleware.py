@@ -1,8 +1,14 @@
+import asyncio
+import logging
+from time import perf_counter
+
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MAX_REQUEST_BODY_BYTES = 64 * 1024
+BODY_TIMEOUT_SECONDS = 15
+access_log = logging.getLogger("uvicorn")
 
 
 class NoStoreMiddleware:
@@ -16,8 +22,22 @@ class NoStoreMiddleware:
             await self.app(scope, receive, send)
             return
 
+        started = perf_counter()
+
         async def send_no_store(message: Message) -> None:
             if message["type"] == "http.response.start":
+                # Uvicorn's default access log includes raw searches, session IDs
+                # and reminder receipts. Use the matched route template instead.
+                path = getattr(scope.get("route"), "path", "<unmatched>")
+                if message["status"] != 200 or path not in {"/api/health", "/health"}:
+                    access_log.info(
+                        "%s %s%s %d time_to_headers_ms=%.1f",
+                        scope["method"],
+                        scope.get("root_path", ""),
+                        path,
+                        message["status"],
+                        (perf_counter() - started) * 1000,
+                    )
                 headers = MutableHeaders(scope=message)
                 headers["Cache-Control"] = "no-store"
                 # Explicit 204 and error responses bypass FastAPI's response dependency.
@@ -61,17 +81,31 @@ class RequestBodyLimitMiddleware:
         # Buffer at most the limit, independent of the number of ASGI chunks.
         # Check before appending so an oversized chunk is never copied here.
         body = bytearray()
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            chunk = message.get("body", b"")
-            if len(body) + len(chunk) > MAX_REQUEST_BODY_BYTES:
-                await reject()
-                return
-            body.extend(chunk)
-            if not message.get("more_body", False):
-                break
+        # One deadline for the entire upload, independent of chunk frequency.
+        try:
+            async with asyncio.timeout(BODY_TIMEOUT_SECONDS):
+                while True:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return
+                    chunk = message.get("body", b"")
+                    if len(body) + len(chunk) > MAX_REQUEST_BODY_BYTES:
+                        body = None
+                        break
+                    body.extend(chunk)
+                    if not message.get("more_body", False):
+                        break
+        except TimeoutError:
+            response = JSONResponse(
+                status_code=408,
+                content={"detail": "The request body took too long to arrive."},
+                headers={"Cache-Control": "no-store"},
+            )
+            await response(scope, receive, send)
+            return
+        if body is None:
+            await reject()
+            return
 
         buffered_body = bytes(body)
         del body

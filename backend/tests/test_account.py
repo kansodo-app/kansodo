@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
+from api_helpers import MANAGE, create_token
 from fastapi import HTTPException
 from kansodo.account_service import AccountService
 from kansodo.config import Settings
@@ -306,28 +307,25 @@ def test_profile_outage_cannot_hide_an_already_sent_confirmation(
 
 
 def test_account_limits_count_only_owned_resources(
-    client, headers, token, create_workspace, create_tag, seed_tasks
+    client, headers, token, create_workspace, create_tag, seed_tasks, capture_sql
 ):
     path = "/api/account/limits"
     other = {"Authorization": "Bearer " + token("bob")}
-    assert client.get(path).status_code == 401
     create_workspace()
     create_tag("Home")
     seed_tasks(2, completed=True)
     seed_tasks(1)
-    issued = client.post(
-        "/api/account/tokens", headers=headers, json={"name": "Planner", "permission": "read"}
-    ).json()
-    assert (
-        client.get(path, headers={"Authorization": "Bearer " + issued["secret"]}).status_code == 401
-    )
+    personal, issued = create_token(client, headers)
+    assert client.get(path, headers=personal).status_code == 401
     assert client.get(path, headers=other).json() == {
         "workspaces": {"used": 1, "limit": 10},
         "tasks": {"used": 0, "limit": 10_000},
         "tags": {"used": 0, "limit": 100},
         "tokens": {"used": 0, "limit": 10},
     }
-    response = client.get(path, headers=headers)
+    with capture_sql() as statements:
+        response = client.get(path, headers=headers)
+    assert sum("count(" in sql for sql in statements) == 1
     assert response.headers["cache-control"] == "no-store"
     assert response.json() == {
         "workspaces": {"used": 2, "limit": 10},
@@ -335,5 +333,5 @@ def test_account_limits_count_only_owned_resources(
         "tags": {"used": 1, "limit": 100},
         "tokens": {"used": 1, "limit": 10},
     }
-    client.delete("/api/account/tokens/" + issued["token"]["id"], headers=headers)
+    assert client.delete(f"{MANAGE}/{issued['id']}", headers=headers).status_code == 204
     assert client.get(path, headers=headers).json()["tokens"]["used"] == 0

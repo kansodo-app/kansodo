@@ -74,7 +74,12 @@ export function useTaskPage(
       onCountsLoaded(counts);
       // A deadline can change the badges even when no task rows are displayed.
       if (refresh_after != null) {
-        deadlineTimer = window.setTimeout(reload, Math.max(100, Math.ceil(refresh_after * 1000)));
+        // Hidden tabs refresh on visibility change. Cap clock skew at the
+        // browser timer limit so a far-future deadline cannot cause a reload loop.
+        const delay = Math.min(2_147_483_647, Math.max(100, Math.ceil(refresh_after * 1000)));
+        deadlineTimer = window.setTimeout(() => {
+          if (!document.hidden) reload();
+        }, delay);
       }
     }
 
@@ -107,7 +112,12 @@ export function useTaskPage(
         const lastPage = pageCount(data.total, data.page_size);
         if (page > lastPage) setPage(lastPage);
       } catch {
-        if (signal.aborted || countsOnly) return;
+        if (signal.aborted) return;
+        if (countsOnly) {
+          // Fall back to the workspace total and reload stale rows on return.
+          clearResults();
+          return;
+        }
         loadedPage.current = '';
         setLoadStatus('failed');
       }

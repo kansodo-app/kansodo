@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { initializeAuth, keycloak } from '../../src/shared/auth';
 
 vi.mock('keycloak-js', () => ({
@@ -11,18 +11,18 @@ vi.mock('keycloak-js', () => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.mocked(keycloak.init).mockReset();
+  vi.resetAllMocks();
+  delete keycloak.onTokenExpired;
   history.replaceState(null, '', '/');
 });
-afterEach(() => vi.useRealTimers());
 
 it('registers refresh before the first token and only clears a rejected session', async () => {
-  delete keycloak.onTokenExpired;
   vi.mocked(keycloak.init).mockImplementationOnce(async () => {
     expect(keycloak.onTokenExpired).toBeTypeOf('function');
     return true;
   });
-  await initializeAuth();
+  await expect(initializeAuth()).resolves.toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
   vi.mocked(keycloak.updateToken)
     .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockRejectedValueOnce(new Error('Invalid session'));
@@ -43,12 +43,6 @@ it('bounds the wait for a stalled sign-in', async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('clears the deadline when sign-in succeeds', async () => {
-  vi.mocked(keycloak.init).mockResolvedValueOnce(true);
-  await expect(initializeAuth()).resolves.toBe(true);
-  expect(vi.getTimerCount()).toBe(0);
-});
-
 it('preserves the sign-in error and cancels the deadline on rejection', async () => {
   const failure = new Error('Unable to verify sign-in');
   vi.mocked(keycloak.init).mockRejectedValueOnce(failure);
@@ -64,6 +58,8 @@ const complete = snooze.replace('snooze=', 'complete=');
 it.each([
   [snooze, snooze],
   [complete, complete],
+  [snooze + '&complete=5062781c-f36b-4324-99b0-8b77c7aed041', '/'],
+  ['/?task=invalid', '/'],
   [task + '&complete=invalid', '/'],
   [task + '&unrelated=value', task],
   ['/account?section=reminders', '/account?section=reminders'],
@@ -81,4 +77,13 @@ it.each([
   history.replaceState(null, '', '/');
   await initializeAuth();
   expect(location.pathname + location.search).toBe('/');
+});
+
+it('keeps an authenticated reminder link usable when session storage is blocked', async () => {
+  history.replaceState(null, '', complete);
+  vi.stubGlobal('sessionStorage', undefined);
+  vi.mocked(keycloak.init).mockResolvedValueOnce(true);
+  await expect(initializeAuth()).resolves.toBe(true);
+  expect(location.pathname + location.search).toBe(complete);
+  expect(keycloak.clearToken).not.toHaveBeenCalled();
 });

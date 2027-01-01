@@ -67,6 +67,7 @@ def test_no_token_is_unauthorized(client, subtests):
         ("POST", "/api/account/preferences", {"json": {"timezone": "UTC"}}),
         ("PATCH", "/api/account/preferences", {"json": {}}),
         ("GET", "/api/account/export", {}),
+        ("GET", "/api/account/limits", {}),
         ("GET", "/api/account/tokens", {}),
         ("GET", "/api/account/tokens/activity", {}),
         ("GET", "/api/account/tokens/usage", {}),

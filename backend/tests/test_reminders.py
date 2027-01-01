@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
-from api_helpers import create_token
+from api_helpers import create_token, request_deletion
 from kansodo.config import Settings
 from kansodo.db.models import ReminderDelivery, Task
 from kansodo.reminder_email import deliver
@@ -166,6 +166,7 @@ def test_send_retry_snooze_and_cancel(app, client, headers, token, settings):
         client.post(url, headers={"Authorization": "Bearer " + token("other")}).status_code == 404
     )
     with patch("kansodo.api.routes.account.utc_now", return_value=WHEN + timedelta(minutes=1)):
+        assert client.post(url, headers=headers, params={"minutes": 15}).status_code == 422
         assert client.post(url, headers=headers).status_code == 204
         duplicate = client.post(url, headers=headers)
         assert duplicate.status_code == 404
@@ -301,13 +302,19 @@ def test_reminder_message_escapes_title_and_excludes_private_notes(
         assert f"{label}:\n{settings.app_url}/" in plain
 
 
-def test_dst():
-    zone = ZoneInfo("America/New_York")
-    for day, hour, minute in [("2027-03-14T02:30", 7, 0), ("2027-11-07T01:30", 5, 30)]:
-        local = datetime.fromisoformat(day)
-        assert reminder_at(local.date(), local.time(), 0, zone) == local.replace(
-            hour=hour, minute=minute, tzinfo=UTC
-        )
+@pytest.mark.parametrize(
+    "zone, wall_time, expected",
+    [
+        ("America/New_York", "2027-03-14T02:30", "2027-03-14T07:00Z"),
+        ("America/New_York", "2027-11-07T01:30", "2027-11-07T05:30Z"),
+        ("Australia/Lord_Howe", "2027-10-03T02:10", "2027-10-02T15:30Z"),
+    ],
+)
+def test_reminders_use_first_valid_minute_after_gap_or_first_fold(zone, wall_time, expected):
+    local = datetime.fromisoformat(wall_time)
+    assert reminder_at(local.date(), local.time(), 0, ZoneInfo(zone)) == datetime.fromisoformat(
+        expected
+    )
 
 
 def test_no_backlog_after_disable_or_temporary_outage(app, client, headers, settings):
@@ -511,14 +518,19 @@ def test_malformed_recipient_result_retries_without_logging_response(
 ):
     create(client, headers)
     settings.reminder_client_secret = SecretStr("test")
-    http = Mock()
-    http.post.return_value.json.return_value = ["private@example.test"]
+    lookup = httpx2.MockTransport(
+        lambda request: httpx2.Response(200, json=["private@example.test"])
+    )
     with (
-        patch("kansodo.reminder_email.recipient_client") as connect,
+        httpx2.Client(transport=lookup) as http,
         patch("kansodo.reminder_email.ReminderSMTP") as smtp,
     ):
-        connect.return_value.__enter__.return_value = http
-        assert dispatch_one(app.state.session_factory, settings, clock=lambda: WHEN)
+        assert dispatch_one(
+            app.state.session_factory,
+            settings,
+            clock=lambda: WHEN,
+            send=partial(deliver, http=http),
+        )
         smtp.assert_not_called()
     [job] = pending(app)
     assert job.next_attempt == WHEN + timedelta(seconds=30)
@@ -549,12 +561,7 @@ def test_deletion_after_claim_does_not_interrupt_dispatch(
     deletion_transport("approved", "approved", "completed", "absent", run_worker=True)
 
     def delete_before_lock(session, user):
-        client.request(
-            "DELETE",
-            "/api/account",
-            headers=headers,
-            json={"current_password": "private", "confirmation": "DELETE"},
-        ).raise_for_status()
+        request_deletion(client, headers).raise_for_status()
         lock_account(session, user)
 
     sender = Mock()
@@ -562,6 +569,29 @@ def test_deletion_after_claim_does_not_interrupt_dispatch(
         assert dispatch_one(app.state.session_factory, settings, send=sender, clock=lambda: WHEN)
     sender.assert_not_called()
     assert not dispatch_one(app.state.session_factory, settings, send=sender, clock=lambda: WHEN)
+
+
+def test_rescheduling_a_claimed_reminder_sends_only_the_replacement(app, client, headers, settings):
+    from kansodo.api.dependencies import lock_account
+
+    task = create(client, headers)
+    factory = app.state.session_factory
+    sender = Mock(return_value="sent")
+
+    def reschedule_before_lock(session, user):
+        client.patch(
+            "/api/tasks/" + task["id"], headers=headers, json={"due_time": "11:00"}
+        ).raise_for_status()
+        lock_account(session, user)
+
+    with patch("kansodo.reminder_worker.lock_account", side_effect=reschedule_before_lock):
+        assert dispatch_one(factory, settings, send=sender, clock=lambda: WHEN)
+    sender.assert_not_called()
+    [replacement] = pending(app)
+    assert replacement.scheduled_at == WHEN + timedelta(hours=1)
+    assert dispatch_one(factory, settings, send=sender, clock=lambda: replacement.scheduled_at)
+    assert not dispatch_one(factory, settings, send=sender, clock=lambda: replacement.scheduled_at)
+    sender.assert_called_once()
 
 
 def test_undo_preserves_future_snooze_after_original_time(app, client, headers, settings):
@@ -601,8 +631,7 @@ def test_snooze_duration_and_list_indicator(app, client, headers, settings, minu
     detail = f"/api/tasks/{task['id']}?snooze_receipt={job.receipt}"
     assert client.get(detail, headers=headers).json()["snooze_available"] is True
     with patch("kansodo.api.routes.account.utc_now", return_value=WHEN):
-        assert client.post(path, headers=headers, params={"minutes": 15}).status_code == 422
-        client.post(path, headers=headers, params={"minutes": minutes}).raise_for_status()
+        assert client.post(path, headers=headers, params={"minutes": minutes}).status_code == 204
         assert client.post(path, headers=headers).status_code == 404
     until = WHEN + timedelta(minutes=minutes)
     with patch("kansodo.api.routes.tasks.utc_now", return_value=WHEN):
@@ -645,7 +674,7 @@ def test_complete_from_email_after_snooze_and_undo(app, client, headers, setting
     assert restored.scheduled_at == WHEN + timedelta(minutes=10)
 
 
-def test_previous_email_cannot_complete_next_occurrence(app, client, headers, settings):
+def test_previous_email_cannot_complete_or_snooze_next_occurrence(app, client, headers, settings):
     task = create(client, headers, recurrence={"frequency": "day"})
     [job] = pending(app)
     assert dispatch_one(
@@ -660,7 +689,13 @@ def test_previous_email_cannot_complete_next_occurrence(app, client, headers, se
         params={"expected_updated_at": current["updated_at"]},
     )
     assert result.status_code == 409
-    assert not client.get(path, headers=headers).json()["completed"]
+    snooze = client.post(f"/api/reminders/{task['id']}/{job.receipt}/snooze", headers=headers)
+    assert snooze.status_code == 409
+    assert snooze.json()["detail"] == "This reminder is no longer active."
+    assert not current["completed"]
+    assert client.get(path, headers=headers).json() == current
+    [next_job] = pending(app)
+    assert next_job.scheduled_at == WHEN + timedelta(days=1)
 
 
 def test_reminder_uses_current_privacy_choices_for_both_formats(
@@ -754,3 +789,55 @@ def test_undeliverable_reminders_rejected_atomically_on_both_apis(app, client, h
         client.patch(item, headers=auth, json={"reminder": None}).raise_for_status()
         client.post(path, headers=auth, json={**payload, "reminder": None}).raise_for_status()
         assert not pending(app)
+
+
+def test_blocked_account_stops_deferring_after_grace(app, client, headers, settings, owner_id):
+    from kansodo.db.models import AccountDeletion
+
+    create(client, headers)
+    factory = app.state.session_factory
+    with factory.begin() as session:
+        session.add(AccountDeletion(owner_id=owner_id, source="self_service", state="review"))
+    send = Mock()
+    assert dispatch_one(factory, settings, send=send, clock=lambda: WHEN)
+    [retry] = pending(app)
+    assert retry.attempts == 0 and retry.next_attempt == WHEN + timedelta(seconds=30)
+    assert dispatch_one(factory, settings, send=send, clock=lambda: WHEN + timedelta(minutes=16))
+    send.assert_not_called()
+    with factory() as session:
+        expired = session.get(ReminderDelivery, retry.id)
+        assert expired.status == "expired" and expired.next_attempt is None
+
+
+def test_failed_series_scan_does_not_stop_queued_reminders(app, client, headers, settings, caplog):
+    from kansodo.reminder_worker import run_worker
+
+    create(client, headers)
+    factory = app.state.session_factory
+    send = Mock(return_value="sent")
+    with (
+        patch("kansodo.reminder_worker.advance_series", side_effect=RuntimeError("private")),
+        patch("kansodo.reminder_worker.dispatch_one", partial(dispatch_one, clock=lambda: WHEN)),
+        patch("kansodo.reminder_worker.time.sleep", side_effect=SystemExit),
+        pytest.raises(SystemExit),
+    ):
+        run_worker(factory, settings, send)
+    send.assert_called_once()
+    assert "RuntimeError" in caplog.text and "private" not in caplog.text
+
+
+def test_dispatch_after_midnight_skips_obsolete_occurrence(app, client, headers, settings):
+    create(
+        client,
+        headers,
+        due_time="23:59",
+        reminder=0,
+        recurrence={"frequency": "day", "overdue": "auto_skip"},
+    )
+    factory = app.state.session_factory
+    send = Mock(return_value="sent")
+    midnight = datetime(2098, 1, 15, tzinfo=UTC)
+    assert dispatch_one(factory, settings, send=send, clock=lambda: midnight)
+    send.assert_not_called()
+    with factory() as session:
+        assert session.scalar(select(ReminderDelivery.status)) == "cancelled"

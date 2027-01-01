@@ -546,15 +546,10 @@ export const api = {
   create: (task: TaskCreate, undoId?: string) =>
     requestTask(undoId ? `/tasks?undo_id=${undoId}` : '/tasks', json('POST', task)),
   update: (task: Task, changes: TaskUpdate, undoId?: string) => {
-    // Clearing or moving a deadline can also remove or reschedule a reminder
-    // that another tab added after this editor opened.
+    // The original workspace already guards a simple move. Other edits can
+    // overwrite newer content, including a complete tag list from another tab.
     const checkVersion =
-      !!task.recurrence ||
-      'recurrence' in changes ||
-      'completed' in changes ||
-      'reminder' in changes ||
-      'due_date' in changes ||
-      'due_time' in changes;
+      !!task.recurrence || Object.keys(changes).some((key) => key !== 'workspace_id');
     return requestTask(taskPath(task, checkVersion, undoId), json('PATCH', changes));
   },
   undo: (undoId: string) => requestEmpty(`/tasks/undo/${undoId}`, { method: 'POST' }),

@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date
+from datetime import UTC, datetime
 from urllib.parse import parse_qs
 from uuid import uuid4
 
@@ -41,13 +41,44 @@ def test_public_reference_excludes_account_routes_and_documents_authentication(c
                 assert client.request(method, "/api/v1" + path).status_code == 401
 
 
-def test_public_api_examples_perform_the_documented_operations(client, headers, monkeypatch):
-    from kansodo.api.reference import BODIES, QUERIES, WORKSPACE_ID
+@pytest.fixture
+def request_examples(spec):
+    return {
+        operation["operationId"]: operation["requestBody"]["content"]["application/json"]["example"]
+        for methods in spec["paths"].values()
+        for operation in methods.values()
+        if "requestBody" in operation
+    }
 
+
+def sample_query(operation):
+    # All three published languages must use the same query.
+    queries = set()
+    for sample in operation["x-codeSamples"]:
+        match = re.search(r"""\?[^"'\s]+""", sample["source"])
+        assert match, sample["lang"]
+        queries.add(match.group())
+    assert len(queries) == 1
+    return queries.pop()
+
+
+@pytest.fixture
+def example_clock(monkeypatch):
+    # The published January 2030 schedules and reminders must be in the future.
+    now = datetime(2030, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr("kansodo.api.routes.tasks.local_today", lambda *_: now.date())
+    monkeypatch.setattr("kansodo.api.dependencies.local_today", lambda *_: now.date())
+    monkeypatch.setattr("kansodo.reminders.utc_now", lambda: now)
+
+
+@pytest.mark.usefixtures("example_clock")
+def test_public_api_examples_perform_the_documented_operations(
+    client, headers, spec, request_examples
+):
     pat, _ = create_token(client, headers, "full")
 
     def call(method, path, example=None, **overrides):
-        kwargs = {"json": {**BODIES[example], **overrides}} if example else {}
+        kwargs = {"json": {**request_examples[example], **overrides}} if example else {}
         response = client.request(method, "/api/v1/" + path, headers=pat, **kwargs)
         assert response.is_success, response.text
         assert "x-ratelimit-remaining" in response.headers
@@ -55,28 +86,31 @@ def test_public_api_examples_perform_the_documented_operations(client, headers, 
         if response.status_code != 204:
             return response.json()
 
-    # Keep the examples' January 2030 schedule in the future.
-    monkeypatch.setattr("kansodo.api.routes.tasks.local_today", lambda *_: date(2030, 1, 1))
-    monkeypatch.setattr("kansodo.api.dependencies.local_today", lambda *_: date(2030, 1, 1))
     preview = call("POST", "tasks/preview", "preview_recurrence")
     assert preview == ["2030-01-09", "2030-01-11", "2030-01-14"]
     schedule = call("POST", "tasks/schedule", "preview_schedule")
     assert schedule["dates"] == ["2030-01-07", preview[0]]
     assert schedule["remaining"] == 2 and schedule["final"] == preview[0]
     assert call("GET", "analytics")["tasks"] == []
-    assert call("GET", "task-history" + QUERIES["list_task_history"])["total"] == 0
+    history_query = sample_query(spec["paths"]["/task-history"]["get"])
+    assert call("GET", "task-history" + history_query)["total"] == 0
     workspace = call("POST", "workspaces", "create_workspace")
     ws = "workspaces/" + workspace["id"]
-    assert call("PATCH", ws, "update_workspace")["name"] == BODIES["update_workspace"]["name"]
+    assert (
+        call("PATCH", ws, "update_workspace")["name"]
+        == request_examples["update_workspace"]["name"]
+    )
     tag = "tags/" + call("POST", "tags", "create_tag")["id"]
     edited = call("PATCH", tag, "update_tag")
-    assert edited["color"] == BODIES["update_tag"]["color"]
-    assert edited["name"] == BODIES["create_tag"]["name"]
+    assert edited["color"] == request_examples["update_tag"]["color"]
+    assert edited["name"] == request_examples["create_tag"]["name"]
     assert call("GET", tag + "/tasks") == {"total": 0, "items": [], "page": 1, "page_size": 25}
     call("DELETE", tag)
     created = call("POST", "tasks", "create_task", workspace_id=workspace["id"])
     assert created["workspace_id"] == workspace["id"]
-    query = QUERIES["list_tasks"].replace(WORKSPACE_ID, workspace["id"])
+    query = sample_query(spec["paths"]["/tasks"]["get"]).replace(
+        request_examples["create_task"]["workspace_id"], workspace["id"]
+    )
     assert call("GET", "tasks" + query)["items"][0]["id"] == created["id"]
     task = "tasks/" + created["id"]
     assert call("PATCH", task, "update_task")["completed"] is True
@@ -155,8 +189,6 @@ def test_reference_uses_matching_resource_ids(spec):
 
 
 def test_guarded_task_samples_use_the_version_of_the_intended_occurrence(spec):
-    from kansodo.api.reference import QUERIES
-
     paths = spec["paths"]
     items = paths["/tasks"]["get"]["responses"]["200"]["content"]["application/json"]["example"][
         "items"
@@ -171,11 +203,8 @@ def test_guarded_task_samples_use_the_version_of_the_intended_occurrence(spec):
         ("/tasks/{task_id}/resume", "post", paused),
         ("/tasks/{task_id}/skip", "post", items[1]),
     ]:
-        operation = paths[path][method]
-        query = QUERIES[operation["operationId"]]
+        query = sample_query(paths[path][method])
         assert parse_qs(query[1:])["expected_updated_at"] == [task["updated_at"]]
-        for sample in operation["x-codeSamples"]:
-            assert query in sample["source"]
 
 
 def test_weekly_guide_preserves_the_rule_and_guards_against_skips(client, headers, spec):
@@ -336,7 +365,10 @@ def test_reference_errors_match_public_operations(client, headers, spec):
                 responses["422"]["content"]["application/json"].get("examples", {}).values()
             ):
                 assert case["description"]
-            assert ("413" in responses) == ("requestBody" in op)
+            for code in ("408", "413"):
+                assert (code in responses) == ("requestBody" in op)
+                if code in responses:
+                    assert "headers" not in responses[code]
             if "413" in responses:
                 content = responses["413"]["content"]
                 assert content["text/plain"]["example"] == "Request Entity Too Large"
@@ -442,9 +474,9 @@ def test_patch_schemas_distinguish_omission_from_null(spec):
     assert "current policy" in overdue["description"]
 
 
-def test_reference_response_shapes(client, headers, create_workspace, spec):
+@pytest.mark.usefixtures("example_clock")
+def test_reference_response_shapes(client, headers, create_workspace, spec, request_examples):
     from kansodo.api import responses
-    from kansodo.api.reference import BODIES
     from pydantic import TypeAdapter
 
     pat, _ = create_token(client, headers, "full")
@@ -471,10 +503,10 @@ def test_reference_response_shapes(client, headers, create_workspace, spec):
         return response.json()
 
     check("get", "/health")
-    check("post", "/tasks/schedule", json=BODIES["preview_schedule"])
-    tag = client.post("/api/v1/tags", headers=pat, json=BODIES["create_tag"]).json()
+    check("post", "/tasks/schedule", json=request_examples["preview_schedule"])
+    tag = client.post("/api/v1/tags", headers=pat, json=request_examples["create_tag"]).json()
     payload = {
-        **BODIES["create_task"],
+        **request_examples["create_task"],
         "workspace_id": create_workspace()["id"],
         "tag_ids": [tag["id"]],
     }
@@ -491,8 +523,8 @@ def test_reference_response_shapes(client, headers, create_workspace, spec):
     assert history["items"][0]["id"] is None
 
 
+@pytest.mark.usefixtures("example_clock")
 def test_guide_reminder_examples(client, headers, spec):
-
     pat, _ = create_token(client, headers, "write")
     section = spec["info"]["description"].split("## Email reminders")[1].split("## ")[0]
     examples = re.findall(r"```json\n(.*?)\n```", section, re.S)

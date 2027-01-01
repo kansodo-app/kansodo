@@ -3,7 +3,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { api, type PersonalToken } from '../../src/shared/api';
 import { defaultPreferences } from '../../src/shared/contracts';
 import { keycloak } from '../../src/shared/auth';
-import { ReauthenticationRequired, SessionExpiredError } from '../../src/shared/errors';
+import {
+  ConflictError,
+  ReauthenticationRequired,
+  SessionExpiredError,
+} from '../../src/shared/errors';
 import { deferred } from './setup';
 import { emptyPage, occurrence, task } from './tasks';
 
@@ -122,6 +126,20 @@ it('cancelling one request during a shared refresh leaves the other signed in', 
 });
 
 it.each([
+  {
+    action: 'editing a description that another device may have updated',
+    source: task,
+    changes: { description: 'New notes' },
+    undoId: 'action',
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at, undo_id: 'action' },
+  },
+  {
+    action: 'replacing the complete set of tags',
+    source: task,
+    changes: { tag_ids: ['work'] },
+    undoId: undefined,
+    params: { workspace_id: 'personal', expected_updated_at: task.updated_at },
+  },
   {
     action: 'moving a task',
     source: task,
@@ -424,15 +442,6 @@ it('does not clear a newer token or replay a write after a late 401', async () =
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-it.each([200, 202])('does not confirm account deletion on an unexpected %i', async (status) => {
-  fetch.mockResolvedValue(Response.json({ pending: true }, { status }));
-  await expect(api.deleteAccount('password', 'DELETE')).resolves.toMatchObject({
-    status: 'unknown',
-  });
-  expect(keycloak.clearToken).not.toHaveBeenCalled();
-  expect(fetch).toHaveBeenCalledOnce();
-});
-
 it.each([
   { reason: 'no content', response: () => new Response(null, { status: 204 }) },
   { reason: 'JSON null', response: () => Response.json(null) },
@@ -534,6 +543,27 @@ it('keeps invalid defaults out of the task heading and accepts a later valid res
   await expect(api.preferences()).resolves.toEqual(defaultPreferences);
 });
 
+it('rejects incomplete or invalid account limits and accepts empty and full quotas on retry', async () => {
+  const limits = {
+    workspaces: { used: 1, limit: 10 },
+    tasks: { used: 0, limit: 10000 },
+    tags: { used: 2, limit: 100 },
+    tokens: { used: 10, limit: 10 },
+  };
+  for (const invalid of [
+    { workspaces: null },
+    { tasks: { used: -1, limit: 10000 } },
+    { tags: { used: 2.5, limit: 100 } },
+    { tokens: { used: 0, limit: 0 } },
+  ]) {
+    fetch.mockResolvedValueOnce(Response.json({ ...limits, ...invalid }));
+    await expect(api.accountLimits()).rejects.toThrow("We couldn't complete your request.");
+  }
+  fetch.mockResolvedValueOnce(Response.json(limits));
+  await expect(api.accountLimits()).resolves.toEqual(limits);
+  expect(keycloak.clearToken).not.toHaveBeenCalled();
+});
+
 it('distinguishes a token challenge from session loss and other access denials', async () => {
   fetch.mockResolvedValueOnce(
     Response.json({ detail: { code: 'reauthentication_required' } }, { status: 403 }),
@@ -544,40 +574,64 @@ it('distinguishes a token challenge from session loss and other access denials',
   expect(keycloak.clearToken).not.toHaveBeenCalled();
 });
 
+const reference = '8860d6d1-fb33-422a-b777-4fb5f2170bd3';
+
 it.each([
-  [202, 'pending'],
-  [503, 'unknown'],
+  [204, null, { status: 'completed' }],
+  [202, { reference }, { status: 'pending', reference }],
+  [503, { reference }, { status: 'unknown', reference }],
+  [200, { pending: true }, { status: 'unknown' }],
+  [202, { pending: true }, { status: 'unknown' }],
+  [202, { reference: 'private upstream data' }, { status: 'unknown' }],
 ] as const)(
-  'preserves the deletion reference for HTTP %i without retrying',
-  async (status, outcome) => {
-    const reference = '8860d6d1-fb33-422a-b777-4fb5f2170bd3';
-    fetch.mockResolvedValue(Response.json({ reference }, { status }));
-    await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual({
-      status: outcome,
-      reference,
-    });
+  'interprets deletion response %i %j without retrying',
+  async (status, body, outcome) => {
+    fetch.mockResolvedValueOnce(
+      body === null ? new Response(null, { status }) : Response.json(body, { status }),
+    );
+    await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual(outcome);
     expect(fetch).toHaveBeenCalledOnce();
+    expect(keycloak.clearToken).not.toHaveBeenCalled();
   },
 );
 
-it('treats a lost deletion response as uncertain and sends credentials only once', async () => {
-  fetch.mockRejectedValueOnce(new TypeError('offline'));
-  await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual({ status: 'unknown' });
-  expect(fetch).toHaveBeenCalledOnce();
-});
-
-it('only confirms deletion on a 204 response', async () => {
-  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
-  await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual({ status: 'completed' });
-});
-
-it('forbids redirects when sending the deletion password', async () => {
-  fetch.mockRejectedValueOnce(new TypeError('redirect disallowed'));
+it('sends deletion credentials once without following redirects and treats a lost response as uncertain', async () => {
+  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   await expect(api.deleteAccount('password', 'DELETE')).resolves.toEqual({ status: 'unknown' });
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
     expect.stringMatching(/\/api\/account$/),
     expect.objectContaining({ method: 'DELETE', redirect: 'error' }),
   );
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    current_password: 'password',
+    confirmation: 'DELETE',
+  });
+  expect(keycloak.clearToken).not.toHaveBeenCalled();
+});
+
+it('keeps a rejected deletion retryable when the current password was wrong', async () => {
+  const detail = 'Your current password is incorrect.';
+  fetch.mockResolvedValueOnce(Response.json({ detail }, { status: 400 }));
+  await expect(api.deleteAccount('wrong', 'DELETE')).rejects.toThrow(detail);
+  expect(keycloak.clearToken).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('guards completion from a reminder and surfaces a stale occurrence without replaying it', async () => {
+  const detail = 'This reminder is no longer active.';
+  fetch.mockResolvedValueOnce(Response.json({ detail }, { status: 409 }));
+  const result = api.completeReminder(occurrence, 'delivery', 'undo');
+  await expect(result).rejects.toBeInstanceOf(ConflictError);
+  await expect(result).rejects.toThrow(detail);
+  expect(fetch).toHaveBeenCalledOnce();
+  const [path, init] = fetch.mock.calls[0];
+  const url = new URL(path, 'https://app.example.test');
+  expect(url.pathname).toMatch(/\/api\/reminders\/task\/delivery\/complete$/);
+  expect(init.method).toBe('POST');
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    expected_updated_at: occurrence.updated_at,
+    undo_id: 'undo',
+  });
 });
 
 it('requests the smaller page size used by the tag dialog', async () => {

@@ -52,7 +52,7 @@ If you move just one occurrence, a token with access to its current workspace ca
 | ------------------------ | ------------------------------------------------------------------- |
 | Authenticated requests   | 1,000 per account per 15 minutes across personal tokens             |
 | Unauthenticated attempts | 100 per minute per client IP                                        |
-| JSON request body        | 64 KiB                                                              |
+| JSON request body        | 64 KiB, with 15 seconds for the API to receive the body              |
 | Personal tokens          | 10 per account, including expired tokens until revoked              |
 | Workspaces               | 10 including the primary workspace. Names up to 60 characters       |
 | Tasks                    | 10,000 per account across all workspaces, including completed tasks |
@@ -195,6 +195,7 @@ Check status and content type before parsing. JSON errors usually include a `det
 | 403       | Permission or IP restriction          | Check the token's permissions, workspace scope and IP allowlist.                                                                                             |
 | 404       | Unknown ID or inaccessible workspace  | Check the ID and workspace. For a recurring task you can read but can't edit, check [access to both workspaces](#section/Getting-started/Permission-matrix). |
 | 405       | Unsupported HTTP method               | Check the verb and path in the reference.                                                                                                                    |
+| 408       | Incomplete request body               | The API stopped waiting for the upload before processing it. Check your connection and verify the result of any write before retrying.                       |
 | 409       | Stale edit, duplicate name or quota   | Fetch the current state, resolve the conflict or free capacity.                                                                                              |
 | 413       | Request too large                     | Reduce the encoded JSON body to 64 KiB or less. A gateway may return plain text without a content type. Check the status before parsing JSON.                |
 | 422       | Invalid fields or conflicting filters | Check query names, required fields, ID formats, dates and [reminder settings](#section/Guides/Email-reminders).                                               |

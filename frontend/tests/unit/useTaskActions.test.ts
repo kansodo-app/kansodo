@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../../src/shared/api';
 import type { Task } from '../../src/shared/contracts';
 import { useTaskActions } from '../../src/features/tasks/useTaskActions';
@@ -124,23 +124,40 @@ it.each([
 );
 
 it.each([
-  ['toggle', api.update, { ...task, completed: true }, onUpdated, 'Task completed.'],
-  ['duplicate', api.create, { ...task, id: 'copy' }, onDuplicated, 'Task duplicated.'],
+  {
+    action: 'toggle',
+    request: api.update,
+    saved: { ...task, completed: true },
+    onSaved: onUpdated,
+    notice: 'Task completed.',
+    fallback: "We couldn't update your task.",
+  },
+  {
+    action: 'duplicate',
+    request: api.create,
+    saved: { ...task, id: 'copy' },
+    onSaved: onDuplicated,
+    notice: 'Task duplicated.',
+    fallback: "We couldn't duplicate your task.",
+  },
 ] as const)(
-  'allows retry after a failed %s without publishing a change or undo notice',
-  async (action, request, saved, onSaved, notice) => {
+  'reports failed $action attempts and publishes a change and undo notice only on success',
+  async ({ action, request, saved, onSaved, notice, fallback }) => {
     vi.mocked(request)
+      .mockRejectedValueOnce(null)
       .mockRejectedValueOnce(new Error('Task quota reached.'))
       .mockResolvedValueOnce(saved);
     const { result } = mount();
-    await act(async () => {
-      await result.current[action](task);
-    });
-    expect(onError).toHaveBeenLastCalledWith('Task quota reached.');
-    expect(onUpdated).not.toHaveBeenCalled();
-    expect(onDuplicated).not.toHaveBeenCalled();
-    expect(onNotice).not.toHaveBeenCalled();
-    expect(result.current.pending).toEqual([]);
+    for (const message of [fallback, 'Task quota reached.']) {
+      await act(async () => {
+        await result.current[action](task);
+      });
+      expect(onError).toHaveBeenLastCalledWith(message);
+      expect(onUpdated).not.toHaveBeenCalled();
+      expect(onDuplicated).not.toHaveBeenCalled();
+      expect(onNotice).not.toHaveBeenCalled();
+      expect(result.current.pending).toEqual([]);
+    }
     await act(async () => {
       await result.current[action](task);
     });
@@ -150,27 +167,8 @@ it.each([
   },
 );
 
-it.each(['toggle', 'duplicate'] as const)(
-  'uses an action-specific fallback for a non-Error %s failure',
-  async (action) => {
-    vi.mocked(api.update).mockRejectedValue(null);
-    vi.mocked(api.create).mockRejectedValue(null);
-    const { result } = mount();
-    await act(async () => {
-      await result.current[action](task);
-    });
-    expect(onError).toHaveBeenLastCalledWith(
-      action === 'toggle' ? "We couldn't update your task." : "We couldn't duplicate your task.",
-    );
-    expect(result.current.pending).toEqual([]);
-  },
-);
-
 it('does not replace a newer undo token when a completion animation finishes', async () => {
   vi.useFakeTimers();
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   const completed = { ...task, completed: true };
   const second = { ...task, id: 'second' };
@@ -200,17 +198,28 @@ it('does not replace a newer undo token when a completion animation finishes', a
 });
 
 it.each([
-  [false, '2098-01-01'],
-  [true, '2001-01-01'],
-] as const)('omits unavailable reminders on duplication (%s, %s)', async (enabled, due_date) => {
-  vi.mocked(api.create).mockResolvedValue({ ...task, id: 'copy' });
-  const { result } = mount(enabled);
-  await act(async () => {
-    await result.current.duplicate({ ...task, due_date, due_time: '09:00', reminder: 0 });
-  });
-  expect(api.create).toHaveBeenCalledWith(
-    expect.objectContaining({ due_date, reminder: null }),
-    expect.any(String),
-  );
-  expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('without'), expect.any(String));
-});
+  { enabled: false, time: '08:44:59', reminder: 0, expected: null },
+  { enabled: true, time: '08:44:59', reminder: 15, expected: 15 },
+  { enabled: true, time: '08:45:00', reminder: 15, expected: null },
+  { enabled: true, time: '09:00:01', reminder: 0, expected: null },
+] as const)(
+  'copies only future, enabled reminders at $time (enabled=$enabled)',
+  async ({ enabled, time, reminder, expected }) => {
+    const due_date = '2027-02-01';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${due_date}T${time}Z`));
+    vi.mocked(api.create).mockResolvedValue({ ...task, id: 'copy' });
+    const { result } = mount(enabled);
+    await act(async () => {
+      await result.current.duplicate({ ...task, due_date, due_time: '09:00', reminder });
+    });
+    expect(api.create).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ due_date, due_time: '09:00', reminder: expected }),
+      expect.any(String),
+    );
+    expect(onNotice).toHaveBeenCalledExactlyOnceWith(
+      expected === null ? 'Task duplicated without its unavailable reminder.' : 'Task duplicated.',
+      expect.any(String),
+    );
+  },
+);

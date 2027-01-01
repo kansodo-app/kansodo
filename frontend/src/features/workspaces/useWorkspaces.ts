@@ -16,9 +16,13 @@ export function useWorkspaces(
   const workspace = workspaces.find((item) => item.id === workspaceId);
   const loadedFor = useRef<string | null>(null);
 
-  const refreshRequest = useRef<AbortController | null>(null);
+  const refreshRequest = useRef<{
+    controller: AbortController;
+    changedCounts: Set<string>;
+  } | null>(null);
 
   const updateOpenCount = useCallback((id: string, update: (count: number) => number) => {
+    refreshRequest.current?.changedCounts.add(id);
     setWorkspaces((items) =>
       items.map((item) =>
         item.id === id ? { ...item, open_count: update(item.open_count) } : item,
@@ -37,7 +41,8 @@ export function useWorkspaces(
 
   function applyWorkspaceChange(update: (items: Workspace[]) => Workspace[]) {
     // An older list response must not undo a confirmed create, edit or deletion.
-    refreshRequest.current?.abort();
+    refreshRequest.current?.controller.abort();
+    refreshRequest.current = null;
     setError('');
     setWorkspaces(update);
   }
@@ -66,14 +71,23 @@ export function useWorkspaces(
     if (!authenticated) return;
 
     const controller = new AbortController();
-    refreshRequest.current = refreshing ? controller : null;
+    const changedCounts = new Set<string>();
+    refreshRequest.current = refreshing ? { controller, changedCounts } : null;
     void api
       .workspaces(controller.signal)
       .then((items) => {
         if (controller.signal.aborted) return;
         if (!items.length) throw new Error("We couldn't load your workspaces.");
         loadedFor.current = storageKey;
-        setWorkspaces(items);
+        // A task mutation or page response can update counts while this
+        // request is pending. Still accept renames and removals from other tabs.
+        setWorkspaces((current) =>
+          items.map((item) => {
+            if (!changedCounts.has(item.id)) return item;
+            const latest = current.find((workspace) => workspace.id === item.id);
+            return latest ? { ...item, open_count: latest.open_count } : item;
+          }),
+        );
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -81,9 +95,15 @@ export function useWorkspaces(
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          refreshRequest.current = null;
+          setLoading(false);
+        }
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      refreshRequest.current = null;
+    };
   }, [authenticated, storageKey, refreshVersion]);
 
   useEffect(() => {

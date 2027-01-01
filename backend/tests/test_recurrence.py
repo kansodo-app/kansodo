@@ -540,7 +540,9 @@ def test_custom_workweek_snapshot(client, headers):
 
 
 @pytest.mark.parametrize("endpoint", ["preview", "schedule"])
-def test_previews_reject_unknown_fields(client, headers, endpoint):
+def test_previews_reject_unknown_fields_and_check_cutoff_against_scheduled_date(
+    client, headers, endpoint
+):
     pat, _ = create_token(client, headers)
     payload = {
         "scheduled_date": "2027-01-20",
@@ -548,27 +550,16 @@ def test_previews_reject_unknown_fields(client, headers, endpoint):
         "recurrence": {"frequency": "day"},
     }
     if endpoint == "schedule":
-        payload["due_date"] = "2027-01-20"
+        # A postponed occurrence can be due after the last scheduled date.
+        payload["due_date"] = "2027-01-22"
     for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
         path = f"{prefix}/tasks/{endpoint}"
         assert client.post(path, headers=auth, json=payload).status_code == 200
         invalid = {**payload, "remaning": 2}
         assert client.post(path, headers=auth, json=invalid).status_code == 422
-
-
-@pytest.mark.parametrize("endpoint", ["preview", "schedule"])
-def test_preview_checks_end_against_scheduled_date(client, headers, endpoint):
-    payload = {
-        "scheduled_date": "2027-01-20",
-        "anchor_day": 20,
-        "recurrence": {"frequency": "day", "until": "2027-01-19"},
-    }
-    if endpoint == "schedule":
-        payload["due_date"] = "2027-01-22"
-    path = f"/api/tasks/{endpoint}"
-    assert client.post(path, headers=headers, json=payload).status_code == 422
-    payload["recurrence"]["until"] = "2027-01-20"
-    assert client.post(path, headers=headers, json=payload).status_code == 200
+        for until, status in [("2027-01-19", 422), ("2027-01-20", 200)]:
+            ending = {**payload, "recurrence": {"frequency": "day", "until": until}}
+            assert client.post(path, headers=auth, json=ending).status_code == status
 
 
 def test_calendar_preview_matches_series_without_creating_tasks(client, headers):
