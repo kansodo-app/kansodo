@@ -56,7 +56,9 @@ def matches(job, task, zone):
     )
 
 
-def reconcile(session: Session, owner: str, ids, *, now=None, activated_at=None):
+def reconcile(
+    session: Session, owner: str, ids, *, now=None, activated_at=None, require_delivery=None
+):
     """Retain sent receipts across Undo, which deletes and reinserts task rows."""
     session.flush()
     prefs = session.get(AccountPreferences, owner)
@@ -82,6 +84,14 @@ def reconcile(session: Session, owner: str, ids, *, now=None, activated_at=None)
         planned = reminder_at(task.due_date, task.due_time, task.reminder, zone)
         if enabled:
             current[task.id] = (task.scheduled_date or task.due_date, planned)
+
+    if require_delivery is not None:
+        if not enabled:
+            raise HTTPException(422, "Turn on email reminders before scheduling a reminder.")
+        if require_delivery not in current:
+            raise HTTPException(422, "Choose an active task for this reminder.")
+        if current[require_delivery][1] <= now:
+            raise HTTPException(422, "Choose a reminder in the future.")
 
     # Older receipts cannot be reactivated or collide with a new eligible
     # delivery. Always include outstanding attempts so edits can cancel them.

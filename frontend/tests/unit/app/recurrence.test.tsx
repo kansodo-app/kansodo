@@ -160,13 +160,12 @@ it('keeps the edit scope and series actions inside the repeat settings panel', a
   expect(screen.getByText(/This task will stay active/)).toBeVisible();
 });
 
-it('flags a final date even when the series has no count limit', async () => {
+it.each([
+  { remaining: 1, until: null },
+  { remaining: null, until: occurrence.due_date },
+])('shows the final occurrence for a series ending with %o', async (limit) => {
   serveTasks([
-    {
-      ...occurrence,
-      recurrence: { ...occurrence.recurrence, remaining: null, until: occurrence.due_date },
-      final_occurrence: true,
-    },
+    { ...occurrence, recurrence: { ...occurrence.recurrence, ...limit }, final_occurrence: true },
   ]);
   await renderTaskList(occurrence.title);
   expect(screen.getByText('Final occurrence')).toBeVisible();
@@ -197,6 +196,7 @@ it('shows the count after automatic skips in a draft preview', async () => {
 });
 
 it('clears the saved timed reminder when converting a muted occurrence and its series to all-day', async () => {
+  freezeDate('2026-11-01T12:00:00Z');
   const timed = { ...occurrence, due_time: '10:00', series_time: '10:00' };
   serveTasks([timed]);
   vi.mocked(api.update).mockResolvedValue(occurrence);
@@ -214,6 +214,7 @@ it('clears the saved timed reminder when converting a muted occurrence and its s
 });
 
 it('keeps quick deadline changes local to the current occurrence', async () => {
+  freezeDate('2026-11-01T12:00:00Z');
   const user = userEvent.setup();
   serveTasks([occurrence]);
   await renderTaskList(occurrence.title);
@@ -233,6 +234,7 @@ it('keeps quick deadline changes local to the current occurrence', async () => {
 });
 
 it('quick edits only the current priority without rescheduling its reminder', async () => {
+  freezeDate('2026-11-01T12:00:00Z');
   const user = userEvent.setup();
   const timed = { ...occurrence, due_time: '14:00', reminder: 30 };
   serveTasks([timed]);
@@ -262,4 +264,40 @@ it('shows paused priority as read-only until the series is resumed', async () =>
   ).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Manage paused task ' + occurrence.title }));
   expect(screen.getByRole('button', { name: 'Resume now' })).toBeEnabled();
+});
+
+it('shows a skipped clock time only on the affected occurrence and preserves the entered time', async () => {
+  const day = '2027-03-14';
+  vi.mocked(api.preferences).mockResolvedValue({
+    ...defaultPreferences,
+    timezone: 'America/New_York',
+  });
+  serveTasks([
+    {
+      ...occurrence,
+      due_date: day,
+      scheduled_date: day,
+      due_time: '02:30',
+      series_time: '02:30',
+      reminder: 0,
+      reminder_at: '2027-03-14T07:00:00Z',
+    },
+  ]);
+  vi.mocked(api.schedule).mockResolvedValue({
+    dates: [day, '2027-03-15'],
+    final: '2027-03-15',
+    remaining: 2,
+  });
+  await renderTaskList(occurrence.title);
+  const deadline = screen.getByRole('button', { name: 'Edit due date for ' + occurrence.title });
+  expect(deadline).toHaveTextContent('03:00');
+  expect(deadline).toHaveAccessibleDescription(/clock skips 02:30/);
+  expect(
+    screen.getByRole('button', { name: 'Edit reminder for ' + occurrence.title }),
+  ).toHaveTextContent('03:00');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit ' + occurrence.title }));
+  expect(screen.getByLabelText('Due time')).toHaveValue('02:30');
+  expect(screen.getByText(/clock skips 02:30/)).toHaveTextContent('03:00');
+  fireEvent.click(screen.getByText('View schedule'));
+  expect(await screen.findByText(/Next occurrence · 03:00 .*Later dates · 02:30/)).toBeVisible();
 });

@@ -2,7 +2,7 @@ import FieldSelect from '../../shared/ui/FieldSelect';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, SlidersHorizontal, X } from 'lucide-react';
-import { prioritiesDescending, priorityLabels } from '../../shared/contracts';
+import { prioritiesDescending, priorityLabels, taskTypeLabels } from '../../shared/contracts';
 import type { Preferences, Priority, TaskFilters } from '../../shared/contracts';
 import { addDays } from '../../shared/dates';
 import { SelectOptions } from '../../shared/ui/fieldValidation';
@@ -26,7 +26,7 @@ const fields = {
   task_type: {
     label: 'Task type',
     any: 'All tasks',
-    options: { one_time: 'One-time', recurring: 'Recurring' },
+    options: taskTypeLabels,
   },
   series_status: {
     label: 'Series status',
@@ -47,10 +47,14 @@ const fields = {
 type Field = keyof typeof fields;
 const keys = Object.keys(fields) as Field[];
 
+function fieldValue(filters: TaskFilters, key: Field) {
+  return filters[key] === 'all' ? '' : (filters[key] ?? '');
+}
+
 export function countFilters(filters: TaskFilters) {
   const priority = filters.priority?.length ? 1 : 0;
   const tags = filters.tag_ids?.length || filters.tag_match === 'untagged' ? 1 : 0;
-  return priority + tags + keys.filter((key) => filters[key]).length;
+  return priority + tags + keys.filter((key) => fieldValue(filters, key)).length;
 }
 
 interface Props {
@@ -260,7 +264,7 @@ export function FilterButton({
                       <label>
                         {field.label}
                         <FieldSelect
-                          value={filters[key] ?? ''}
+                          value={fieldValue(filters, key)}
                           onChange={(e) => changeField(key, e.target.value)}
                         >
                           <option value="">{field.any}</option>

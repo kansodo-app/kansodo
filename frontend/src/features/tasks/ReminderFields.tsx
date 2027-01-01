@@ -1,12 +1,6 @@
 import { useMemo, useReducer, useState } from 'react';
 import type { Reminder, Preferences, Task } from '../../shared/contracts';
-import {
-  addDays,
-  displayTimezone,
-  formatTimestampParts,
-  millisecondsPerDay,
-  todayInTimezone,
-} from '../../shared/dates';
+import { addDays, localInstant, formatTimestampParts } from '../../shared/dates';
 import FieldSelect from '../../shared/ui/FieldSelect';
 import TimePicker from '../../shared/ui/TimePicker';
 import { useFieldValidation, ValidatedInput } from '../../shared/ui/fieldValidation';
@@ -41,37 +35,7 @@ export function reminderTime(day: string, clock: string | null, value: Reminder,
   const time = timed ? clock : value.time;
   if (!time) return null;
   const date = timed ? day : addDays(day, -value.days_before);
-  const target = Date.parse(date + 'T' + time + 'Z');
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: displayTimezone(zone),
-    hourCycle: 'h23',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  // Compare local clock readings on a common timeline, independent of the browser zone.
-  function wallTime(instant: number) {
-    const at = new Date(instant);
-    return Date.parse(todayInTimezone(zone, at) + 'T' + formatter.format(at) + 'Z');
-  }
-
-  // Match the worker's local_instant. Yesterday's offset picks the first repeated hour.
-  const yesterday = target - millisecondsPerDay;
-  let instant = target + (yesterday - wallTime(yesterday));
-  const correction = target - wallTime(instant);
-  if (correction) {
-    const adjusted = instant + correction;
-    if (wallTime(adjusted) === target) {
-      instant = adjusted;
-    } else {
-      // A skipped clock time resolves to the first valid minute after the gap.
-      let low = adjusted;
-      while (instant - low > 60000) {
-        const mid = low + Math.floor((instant - low) / 120000) * 60000;
-        if (wallTime(mid) < target) low = mid;
-        else instant = mid;
-      }
-    }
-  }
+  const instant = localInstant(date, time, zone);
   return instant - (timed ? value * 60000 : 0);
 }
 
@@ -92,9 +56,15 @@ export function useReminderSchedule(
   );
   const scheduleChanged =
     due !== task?.due_date || dueTime !== (task?.due_time ?? null) || changedReminder;
-  const disabled = !preferences.email_reminders && reminder != null && scheduleChanged;
+  const scheduling = reminder != null && (changedReminder || (!task?.completed && scheduleChanged));
+  let deliveryError = '';
+  if (scheduling && task?.completed) {
+    deliveryError = 'Reopen this task before adding a reminder.';
+  } else if (scheduling && !preferences.email_reminders) {
+    deliveryError = 'Email reminders are off. Enable them in settings or choose None.';
+  }
   function reminderExpired() {
-    return !disabled && scheduleChanged && planned != null && planned <= Date.now();
+    return !deliveryError && scheduling && planned != null && planned <= Date.now();
   }
 
   const nextEmail =
@@ -117,7 +87,7 @@ export function useReminderSchedule(
       revalidate();
       return false;
     }
-    return !disabled && !incompatible;
+    return !deliveryError && !incompatible;
   }
 
   return {
@@ -131,7 +101,7 @@ export function useReminderSchedule(
       format: preferences.time_format,
       passed: reminderExpired(),
       preview: reminderPreview,
-      deliveryDisabled: disabled,
+      deliveryError,
     },
   };
 }
@@ -144,7 +114,7 @@ interface Props {
   format: Preferences['time_format'];
   incompatible?: boolean;
   passed?: boolean;
-  deliveryDisabled?: boolean;
+  deliveryError?: string;
   preview?: string;
   due?: string;
 }
@@ -157,7 +127,7 @@ export function ReminderFields({
   format,
   incompatible,
   passed,
-  deliveryDisabled,
+  deliveryError,
   preview,
   due,
 }: Props) {
@@ -167,11 +137,7 @@ export function ReminderFields({
   const pastError = passed ? 'This reminder time has passed. Choose a future time or None.' : '';
   const error = incompatible
     ? 'Choose a compatible reminder or None.'
-    : deliveryDisabled
-      ? 'Email reminders are off. Enable them in settings or choose None.'
-      : allDay || customTime
-        ? ''
-        : pastError;
+    : deliveryError || (allDay || customTime ? '' : pastError);
   const { control, popup } = useFieldValidation({ error, showError: true });
   const option = incompatible
     ? 'choose'

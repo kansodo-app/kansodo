@@ -295,3 +295,19 @@ it('keeps a deleted task unavailable until the list has reloaded', async () => {
   await act(async () => reload.resolve(taskPage([])));
   expect(screen.queryByText(task.title)).toBeNull();
 });
+
+it('keeps 200 Unicode characters when pasting and editing a task title', async () => {
+  const title = '📝'.repeat(199) + 'x';
+  serveTasks([{ ...task, title }]);
+  await renderTaskList(title);
+  fireEvent.click(screen.getByRole('button', { name: title }));
+  const input = screen.getByLabelText('Task name') as HTMLInputElement;
+  expect(input).toHaveValue(title);
+  fireEvent.change(input, { target: { value: title + 'z' } });
+  expect(input).toHaveValue(title);
+  fireEvent.change(input, { target: { value: 'a📝' + title.slice(2), selectionStart: 3 } });
+  expect(input).toHaveValue('a' + title.slice(2));
+  const notes = screen.getByLabelText('Description');
+  fireEvent.change(notes, { target: { value: '📝'.repeat(5001) } });
+  expect(notes).toHaveValue('📝'.repeat(5000));
+});

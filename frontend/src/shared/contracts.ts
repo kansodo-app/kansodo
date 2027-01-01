@@ -44,6 +44,8 @@ export type TaggedTask = Pick<
 export type AllDayReminder = { days_before: number; time: string };
 export type Reminder = number | AllDayReminder | null;
 
+export type SavedRecurrence = Required<Recurrence>;
+
 export interface TaskRead {
   id: string;
   workspace_id: string;
@@ -58,7 +60,7 @@ export interface TaskRead {
   reminder?: Exclude<Reminder, null>;
   paused: boolean;
   resume_on: string | null;
-  recurrence: Recurrence | null;
+  recurrence: SavedRecurrence | null;
   series_id: string | null;
   scheduled_date: string | null;
   anchor_day: number | null;
@@ -140,6 +142,9 @@ export interface Page<T> {
 export interface TaskPage extends Page<TaskListItem>, TaskSummary {}
 export type TaggedTasks = Page<TaggedTask>;
 
+export const taskTypeLabels = { one_time: 'One-time tasks', recurring: 'Recurring tasks' };
+export type TaskTypeFilter = 'all' | keyof typeof taskTypeLabels;
+
 export interface TaskFilters {
   tag_ids?: string[];
   tag_match?: 'any' | 'all' | 'untagged';
@@ -147,7 +152,7 @@ export interface TaskFilters {
   due?: 'today' | 'tomorrow' | 'week' | 'month' | 'none' | 'custom';
   due_from?: string;
   due_to?: string;
-  task_type?: 'one_time' | 'recurring';
+  task_type?: TaskTypeFilter;
   series_status?: 'active' | 'paused' | 'ending' | 'final';
   frequency?: Recurrence['frequency'];
 }

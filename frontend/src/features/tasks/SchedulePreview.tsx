@@ -5,6 +5,7 @@ import { weekDays, type Preferences, type Recurrence } from '../../shared/contra
 import {
   calendarWeekdays,
   dateOnly,
+  effectiveDeadline,
   formatDate,
   formatTime,
   shiftMonthStart,
@@ -178,7 +179,10 @@ export default function SchedulePreview({
   const end = data?.final ?? rule.until;
   const clock = (value?: string | null) =>
     value ? formatTime(value, preferences.time_format) : 'No time';
-  const firstTime = data?.dates[0] === due ? dueTime : (seriesTime ?? null);
+  const times = data?.dates.map((date, index) =>
+    effectiveDeadline(date, index === 0 && date === due ? dueTime : seriesTime, preferences),
+  );
+  const firstTime = times?.[0]?.time ?? null;
   return (
     <Modal title={title.trim() || 'Schedule preview'} onClose={onClose} busy={false} error={error}>
       <div className="schedule-preview">
@@ -200,6 +204,9 @@ export default function SchedulePreview({
             </span>
           )}
         </div>
+        {times?.map(
+          (time, index) => time?.adjustment && <small key={index}>{time.adjustment}</small>,
+        )}
         <div className="schedule-heading">
           <h3>{rule.mode === 'completion' ? 'Estimated dates' : 'Upcoming dates'}</h3>
           <div className="schedule-switch" role="group" aria-label="Schedule view">

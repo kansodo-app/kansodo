@@ -149,6 +149,7 @@ export function useAppTasks({
     },
     setError,
     showNotice,
+    preferences,
   );
 
   async function saveQuickEdit(task: Task, changes: TaskUpdate) {

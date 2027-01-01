@@ -386,10 +386,10 @@ def test_auto_skip_does_not_revive_undo_after_an_intervening_edit(client, header
         "/api/tasks", headers=headers, params={"undo_id": key}, json=backdated_task
     ).json()
     path = "/api/tasks/" + task["id"]
-    client.patch(
-        path, headers=headers, json={"title": "Revised", "scope": "future"}
-    ).raise_for_status()
+    revision = {"title": "Revised", "scope": "future"}
+    assert client.patch(path, headers=headers, json=revision).status_code == 409
     [advanced] = client.get("/api/tasks", headers=headers).json()["items"]
     assert advanced["scheduled_date"] == "2027-01-03"
+    client.patch(path, headers=headers, json=revision).raise_for_status()
     assert client.post("/api/tasks/undo/" + key, headers=headers).status_code == 409
     assert client.get(path, headers=headers).json()["title"] == "Revised"

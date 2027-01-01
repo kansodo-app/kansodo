@@ -354,6 +354,7 @@ it('allows unrelated edits after a reminder passes but validates schedule change
     description: '',
     due_date: '2020-01-02',
     due_time: '13:45',
+    overdue: true,
     reminder: 15,
   };
   serveTasks([saved]);
@@ -552,4 +553,24 @@ it('keeps an empty custom lead invalid when retyping a timed task date', async (
   expect(save).toBeDisabled();
   await user.selectOptions(screen.getByLabelText('Email reminder'), '0');
   expect(save).toBeEnabled();
+});
+
+it('moves a skipped Lord Howe deadline to the end of the half-hour gap', () => {
+  expect(reminderTime('2027-10-03', '02:10', 0, 'Australia/Lord_Howe')).toBe(
+    Date.parse('2027-10-02T15:30Z'),
+  );
+});
+
+it('requires reopening a completed task before adding a reminder', async () => {
+  vi.mocked(api.preferences).mockResolvedValue({
+    ...defaultPreferences,
+    default_view: 'completed',
+  });
+  serveTasks([{ ...task, completed: true, due_date: '2099-01-01', due_time: '10:00' }]);
+  await renderTaskList();
+  fireEvent.click(screen.getByRole('button', { name: task.title }));
+  const select = screen.getByLabelText('Email reminder');
+  fireEvent.change(select, { target: { value: '0' } });
+  expect(select).toHaveAccessibleDescription(/Reopen this task/);
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 });

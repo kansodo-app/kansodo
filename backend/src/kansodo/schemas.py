@@ -1,16 +1,20 @@
-from datetime import date, datetime, time
+import re
+from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal, TypedDict, get_args
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
     SecretStr,
+    StrictBool,
+    StrictInt,
     StringConstraints,
     WithJsonSchema,
     field_validator,
@@ -18,6 +22,11 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+# Normalize on output so fields populated after validation also use the UTC suffix Z.
+UTCTimestamp = Annotated[
+    AwareDatetime,
+    PlainSerializer(lambda value: value.astimezone(UTC), return_type=datetime, when_used="json"),
+]
 Password = Annotated[SecretStr, Field(min_length=1, max_length=1024)]
 # PostgreSQL text and search parameters cannot contain a zero byte.
 DB_TEXT = r"^[^\x00]*$"
@@ -30,6 +39,7 @@ Priority = Literal["low", "medium", "high"]
 TaskView = Literal["all", "today", "upcoming", "overdue", "completed"]
 TaskSort = Literal["newest", "due", "priority"]
 TaskStatusFilter = Literal["all", "open", "active", "paused", "completed"]
+TaskTypeFilter = Literal["all", "one_time", "recurring"]
 HistoryEventKind = Literal[
     "created",
     "completed",
@@ -140,19 +150,41 @@ class WorkspaceRead(WorkspaceExport):
     open_count: int = 0
 
 
+MAX_INTERVAL = 999
 Frequency = Literal["day", "week", "month", "year"]
 OverdueBehavior = Literal["skip", "catch_up", "auto_skip"]
 Weekday = Annotated[int, Field(ge=0, le=6)]
+JsonWeekday = Annotated[Weekday, Field(strict=True)]
+
+
+def calendar_date(value):
+    if type(value) is date:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return value
+    raise ValueError("Use a calendar date in YYYY-MM-DD format.")
+
+
+CalendarDate = Annotated[date, BeforeValidator(calendar_date)]
 WorkingDays = Annotated[
-    list[Weekday], Field(min_length=1, max_length=7), AfterValidator(lambda days: sorted(set(days)))
+    list[JsonWeekday],
+    Field(min_length=1, max_length=7),
+    AfterValidator(lambda days: sorted(set(days))),
 ]
 
 
 class MonthlyWeekday(BaseModel):
     model_config = ConfigDict(extra="forbid")
     position: Literal[1, 2, 3, 4, -1]
-    weekday: Weekday | Literal["weekday", "workday"]
+    weekday: JsonWeekday | Literal["weekday", "workday"]
     working_days: WorkingDays | None = None
+
+    @field_validator("position", mode="before")
+    @classmethod
+    def validate_position(cls, value):
+        if type(value) is not int:
+            raise ValueError("Use an integer position.")
+        return value
 
     @model_validator(mode="after")
     def validate_workdays(self):
@@ -163,27 +195,29 @@ class MonthlyWeekday(BaseModel):
 
 class PauseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    scheduled_date: date
-    resume_on: date | None = None
+    scheduled_date: CalendarDate
+    resume_on: CalendarDate | None = None
 
 
 class Recurrence(BaseModel):
     model_config = ConfigDict(extra="forbid")
     frequency: Frequency
-    interval: int = Field(default=1, ge=1, le=999)
+    interval: StrictInt = Field(default=1, ge=1, le=MAX_INTERVAL)
     mode: Literal["fixed", "completion"] = "fixed"
-    weekdays: list[Weekday] = Field(default_factory=list, max_length=7)
+    weekdays: list[JsonWeekday] = Field(default_factory=list, max_length=7)
     overdue: OverdueBehavior = "skip"
-    use_working_days: bool = False
-    months: list[Annotated[int, Field(ge=1, le=12)]] = Field(default_factory=list, max_length=12)
-    days_before_end: int | None = Field(default=None, ge=1, le=27)
-    last_day: bool = False
+    use_working_days: StrictBool = False
+    months: list[Annotated[StrictInt, Field(ge=1, le=12)]] = Field(
+        default_factory=list, max_length=12
+    )
+    days_before_end: StrictInt | None = Field(default=None, ge=1, le=27)
+    last_day: StrictBool = False
     monthly_weekday: MonthlyWeekday | None = None
-    month_days: list[Annotated[int, Field(ge=1, le=31)]] = Field(
+    month_days: list[Annotated[StrictInt, Field(ge=1, le=31)]] = Field(
         default_factory=list, max_length=31
     )
-    until: date | None = None
-    remaining: int | None = Field(default=None, ge=1, le=9999)
+    until: CalendarDate | None = None
+    remaining: StrictInt | None = Field(default=None, ge=1, le=9999)
 
     @model_validator(mode="after")
     def valid_schedule(self):
@@ -216,13 +250,15 @@ class Recurrence(BaseModel):
 
 
 class RecurrencePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     recurrence: Recurrence
-    scheduled_date: date
-    anchor_day: int = Field(ge=1, le=31)
+    scheduled_date: CalendarDate
+    anchor_day: StrictInt = Field(ge=1, le=31)
 
 
 class SchedulePreview(RecurrencePreview):
-    due_date: date
+    due_date: CalendarDate
 
 
 TagName = Annotated[
@@ -301,7 +337,7 @@ class TaskCreate(BaseModel):
     workspace_id: UUID | None = None
     description: Description = ""
     priority: Priority = "medium"
-    due_date: date | None = None
+    due_date: CalendarDate | None = None
     due_time: DueTime | None = None
     reminder: Reminder | None = None
 
@@ -321,9 +357,9 @@ class TaskUpdate(BaseModel):
     workspace_id: UUID | SkipJsonSchema[None] = None
     title: Title | SkipJsonSchema[None] = None
     description: Description | SkipJsonSchema[None] = None
-    completed: bool | SkipJsonSchema[None] = None
+    completed: StrictBool | SkipJsonSchema[None] = None
     priority: Priority | SkipJsonSchema[None] = None
-    due_date: date | None = None
+    due_date: CalendarDate | None = None
     due_time: DueTime | None = None
     reminder: Reminder | None = None
 
@@ -335,11 +371,17 @@ class TaskUpdate(BaseModel):
         return self
 
 
+class SavedRecurrence(Recurrence):
+    """A saved rule includes all defaults, including empty and null options."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
 class TaskRead(BaseModel):
     tag_ids: list[UUID]
     paused: bool
     resume_on: date | None
-    recurrence: Recurrence | None
+    recurrence: SavedRecurrence | None
     series_id: UUID | None
     scheduled_date: date | None
     anchor_day: int | None
@@ -350,7 +392,7 @@ class TaskRead(BaseModel):
     title: str
     description: str
     completed: bool
-    completed_at: datetime | None
+    completed_at: UTCTimestamp | None
     priority: Priority
     due_date: date | None
     due_time: DueTime | None
@@ -360,8 +402,8 @@ class TaskRead(BaseModel):
     series_time: DueTime | SkipJsonSchema[None] = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCTimestamp
+    updated_at: UTCTimestamp
 
 
 class TaskCounts(BaseModel):
@@ -398,14 +440,14 @@ class TaskListQuery(BaseModel):
     status: TaskStatusFilter = "all"
     priority: PriorityFilter = Field(default_factory=list)
     due: Literal["today", "tomorrow", "week", "month", "none", "custom"] | None = None
-    due_from: date | None = None
-    due_to: date | None = None
-    task_type: Literal["one_time", "recurring"] | None = None
+    due_from: CalendarDate | None = None
+    due_to: CalendarDate | None = None
+    task_type: TaskTypeFilter = "all"
     series_status: Literal["active", "paused", "ending", "final"] | None = None
     frequency: Frequency | None = None
     query: SearchQuery = ""
     sort: TaskSort = "newest"
-    today: date | None = None
+    today: CalendarDate | None = None
     workspace_id: UUID | None = None
 
     @model_validator(mode="after")
@@ -434,7 +476,7 @@ class TaskListQuery(BaseModel):
             or self.priority
             or self.query.strip()
             or self.due
-            or self.task_type
+            or self.task_type != "all"
             or self.series_status
             or self.frequency
         )
@@ -456,17 +498,9 @@ class TaskExport(TaskRead):
     )
 
 
-# Preserve explicit UTC offsets on fields previously serialized with isoformat().
-OffsetTimestamp = Annotated[
-    datetime,
-    PlainSerializer(lambda value: value.isoformat(), return_type=str, when_used="json"),
-    WithJsonSchema({"type": "string", "format": "date-time"}),
-]
-
-
 class AccountExport(BaseModel):
     version: Literal[2]
-    exported_at: OffsetTimestamp
+    exported_at: UTCTimestamp
     workspaces: list[WorkspaceExport]
     tags: list[TagExport]
     tasks: list[TaskExport]
@@ -476,16 +510,16 @@ class TaskDetail(TaskRead):
     snooze_available: bool | SkipJsonSchema[None] = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    snoozed_until: datetime | SkipJsonSchema[None] = Field(
+    snoozed_until: UTCTimestamp | SkipJsonSchema[None] = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
 
 class TaskListItem(TaskRead):
-    snoozed_until: datetime | SkipJsonSchema[None] = Field(
+    snoozed_until: UTCTimestamp | SkipJsonSchema[None] = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    reminder_at: datetime | SkipJsonSchema[None] = Field(
+    reminder_at: UTCTimestamp | SkipJsonSchema[None] = Field(
         default=None, exclude_if=lambda value: value is None
     )
     overdue: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -546,6 +580,11 @@ SidebarView = TaskView | Literal["analytics"]
 SIDEBAR_VIEWS = (*get_args(TaskView), "analytics")
 
 
+class InitializePreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    timezone: str
+
+
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
@@ -571,8 +610,8 @@ class Preferences(BaseModel):
     time_format: Literal["12h", "24h"] = "24h"
     date_format: Literal["MMM D, YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"] = "MMM D, YYYY"
     list_density: Literal["comfortable", "compact"] = "comfortable"
-    show_tags: bool = True
-    show_description_preview: bool = True
+    show_tags: StrictBool = True
+    show_description_preview: StrictBool = True
     sidebar_order: list[SidebarView] = Field(default_factory=lambda: list(SIDEBAR_VIEWS))
     hidden_sidebar_views: list[SidebarView] = Field(default_factory=list, max_length=6)
     hidden_task_counts: list[TaskView] = Field(default_factory=list, max_length=5)
@@ -613,6 +652,6 @@ class AccountSession(BaseModel):
     browser: str
     device: str
     ip_address: str
-    started: datetime
-    last_access: datetime
+    started: UTCTimestamp
+    last_access: UTCTimestamp
     current: bool

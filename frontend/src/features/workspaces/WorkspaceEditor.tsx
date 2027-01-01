@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import { SubmitButton, ValidatedForm } from '../../shared/ui/ValidatedForm';
 import { useState } from 'react';
 import ColorPicker from '../../shared/ui/ColorPicker';
@@ -55,9 +56,8 @@ export default function WorkspaceEditor({
             missing="Enter a workspace name."
             pattern=".*\S.*"
             data-autofocus
-            maxLength={60}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setName(inputText(event.target, 60))}
           />
           <fieldset className="workspace-icons">
             <legend>Choose an icon</legend>

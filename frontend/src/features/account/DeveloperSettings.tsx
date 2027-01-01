@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import { ReauthenticationRequired } from '../../shared/errors';
 import { remainingVerificationMs, verifyTokenAction, type TokenDraft } from './tokenVerification';
 import FieldSelect from '../../shared/ui/FieldSelect';
@@ -589,15 +590,12 @@ function TokenDialog({
   }[action.type];
 
   const tokenName = name.trim();
+  const nameChanged = original && tokenName !== original.name;
   const permissionChanged = original && permission !== original.permission;
   const workspacesChanged = original && !sameSelection(ids, original.workspace_ids);
   const addressesChanged = original && !sameSelection(ip_allowlist, original.ip_allowlist);
   const unchanged =
-    original &&
-    tokenName === original.name &&
-    !permissionChanged &&
-    !workspacesChanged &&
-    !addressesChanged;
+    original && !nameChanged && !permissionChanged && !workspacesChanged && !addressesChanged;
 
   function toggleWorkspace(id: string, checked: boolean) {
     if (!ids) return;
@@ -657,7 +655,7 @@ function TokenDialog({
   async function save() {
     if (original) {
       const updated = await api.editToken(original.id, {
-        name: tokenName,
+        name: nameChanged ? tokenName : undefined,
         permission: permissionChanged ? permission : undefined,
         ip_allowlist: addressesChanged ? ip_allowlist : undefined,
         workspace_ids: workspacesChanged ? ids : undefined,
@@ -751,9 +749,8 @@ function TokenDialog({
                     <input
                       required
                       data-autofocus
-                      maxLength={60}
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => setName(inputText(e.target, 60))}
                       placeholder="Morning report"
                     />
                   </label>

@@ -83,6 +83,10 @@ def test_series_filters_match_badges_and_exclude_unrelated_tasks(client, headers
     assert titles(series_status="paused") == {"Paused"}
     assert titles(series_status="ending") == {"Last", "Ending", "Until"}
     assert titles(series_status="final") == {"Last"}
+    items = client.get("/api/tasks", headers=headers, params={"today": "2099-01-01"}).json()[
+        "items"
+    ]
+    assert {item["title"] for item in items if item.get("final_occurrence")} == {"Last"}
     assert titles(task_type="recurring", series_status="ending", frequency="week") == {"Ending"}
     assert titles(frequency="month", query="Paused") == {"Paused"}
 
@@ -120,6 +124,80 @@ def test_date_limited_final_occurrences_match_the_schedule_before_pagination(cli
         "Last monthly",
         "Still weekly",
     }
+
+
+def test_list_flags_match_overdue_and_final_filters(client, headers, seed_tasks):
+    yesterday = date(2027, 1, 1)
+    all_day = seed_tasks(1, due_date=yesterday)[0]
+    seed_tasks(1, due_date=yesterday, completed=True)
+    seed_tasks(1, due_date=date(2027, 1, 2))
+    seed_tasks(1)
+    series = {}
+    for state in ("active", "paused", "completed"):
+        created = client.post(
+            "/api/tasks",
+            headers=headers,
+            json={
+                "title": state,
+                "due_date": str(yesterday),
+                "recurrence": {"frequency": "day", "remaining": 1},
+            },
+        ).json()
+        series[state] = created["id"]
+        path = "/api/tasks/" + created["id"]
+        if state == "completed":
+            client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
+        if state == "paused":
+            client.post(
+                path + "/pause", headers=headers, json={"scheduled_date": str(yesterday)}
+            ).raise_for_status()
+
+    def page(url, auth, **filters):
+        response = client.get(url, headers=auth, params={"today": "2027-01-02", **filters})
+        response.raise_for_status()
+        return response.json()
+
+    pat, _ = create_token(client, headers)
+    for url, auth in [("/api/tasks", headers), ("/api/v1/tasks", pat)]:
+        listed = page(url, auth)
+        assert listed["counts"]["overdue"] == 2
+        for flag, filters, expected in [
+            ("overdue", {"view": "overdue"}, {all_day, series["active"]}),
+            ("final_occurrence", {"series_status": "final"}, {series["active"], series["paused"]}),
+        ]:
+            assert {row["id"] for row in listed["items"] if row.get(flag)} == expected
+            filtered = page(url, auth, **filters)
+            assert {row["id"] for row in filtered["items"]} == expected
+            assert all(row[flag] is True for row in filtered["items"])
+
+
+def test_task_type_across_tasks_analytics_and_history(client, headers, today, seed_tasks):
+    single = seed_tasks(1)[0]
+    series = client.post(
+        "/api/tasks",
+        headers=headers,
+        json={"title": "Daily", "due_date": str(today), "recurrence": {"frequency": "day"}},
+    ).json()["id"]
+    pat, _ = create_token(client, headers)
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        for path, key, params in [
+            ("/tasks", "items", {}),
+            ("/analytics", "tasks", {}),
+            ("/task-history", "items", {"start": today, "end": today}),
+        ]:
+            url = prefix + path
+            for task_type, ids in [
+                ("all", {single, series}),
+                ("one_time", {single}),
+                ("recurring", {series}),
+            ]:
+                result = client.get(url, headers=auth, params={**params, "task_type": task_type})
+                result.raise_for_status()
+                assert {row["id"] for row in result.json()[key]} == ids
+                if task_type == "all":
+                    assert result.json() == client.get(url, headers=auth, params=params).json()
+            invalid = client.get(url, headers=auth, params={**params, "task_type": "invalid"})
+            assert invalid.status_code == 422
 
 
 def test_status_across_tasks_counts_analytics_and_history(client, headers, today, seed_tasks):

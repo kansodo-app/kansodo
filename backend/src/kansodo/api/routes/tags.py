@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from kansodo.api.dependencies import (
     SessionDep,
@@ -10,10 +10,11 @@ from kansodo.api.dependencies import (
     ensure_unique_name,
     lock_account,
     owned_count,
+    sync_locked_schedules,
     sync_schedules,
 )
 from kansodo.api.responses import TaggedTasks
-from kansodo.db.models import Tag, Task, TaskTag, TaskUndo, Workspace
+from kansodo.db.models import Tag, Task, TaskTag, TaskUndo, Workspace, utc_now
 from kansodo.db.task_queries import (
     due_order,
     search_tasks,
@@ -51,6 +52,8 @@ def visible_tags(user):
 def validate_tags(session, user, ids):
     if not ids:
         return
+    if user.workspace_ids is not None:
+        sync_locked_schedules(session, user)
     count = session.scalar(
         select(func.count()).select_from(Tag).where(visible_tags(user), Tag.id.in_(ids))
     )
@@ -103,6 +106,7 @@ def update_tag(tag_id: UUID, payload: TagUpdate, session: SessionDep, user: User
     tag = find_tag(session, user, tag_id)
     if payload.name is not None:
         ensure_unique_name(session, user, Tag, payload.name, excluding=tag.id)
+    sync_locked_schedules(session, user)
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(tag, key, value)
     count = session.scalar(
@@ -118,6 +122,12 @@ def remove_tag(tag_id: UUID, session: SessionDep, user: UserDep):
     tag = find_tag(session, user, tag_id)
     # Cascades remove live assignments. A one-off edit can also have hidden
     # assignments waiting for the next occurrence.
+    linked = select(TaskTag.task_id).where(TaskTag.tag_id == tag_id)
+    session.execute(
+        update(Task)
+        .where(Task.owner_id == user.id, Task.id.in_(linked))
+        .values(updated_at=utc_now())
+    )
     removed_id = str(tag_id)
     for task in tasks_with_overrides(session, user.id):
         ids = task.future_values.get("tag_ids", [])
@@ -142,8 +152,8 @@ def tagged_tasks(
     page_size: PageSize = DEFAULT_PAGE_SIZE,
     query: SearchQuery = "",
 ):
-    find_tag(session, user, tag_id)
     sync_schedules(session, user)
+    find_tag(session, user, tag_id)
     statement = (
         select(
             Task.id,

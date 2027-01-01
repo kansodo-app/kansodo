@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import date
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from kansodo.schemas import DueTime, HistoryEventKind, OffsetTimestamp, Page, Priority
+from kansodo.schemas import DueTime, HistoryEventKind, Page, Priority, UTCTimestamp
 
 
 class Schedule(TypedDict):
@@ -52,11 +52,11 @@ class TaskSnapshot(TypedDict):
     completed: bool
     paused: bool
     due_date: date | None
-    due_at: NotRequired[datetime]
+    due_at: NotRequired[UTCTimestamp]
     created: date
     id: NotRequired[UUID]
     title: NotRequired[str]
-    completed_at: NotRequired[OffsetTimestamp | None]
+    completed_at: NotRequired[UTCTimestamp | None]
 
 
 class SeriesActivity(TypedDict):
@@ -88,7 +88,7 @@ class RecurringActivity(TypedDict):
 
 
 class HourlyActivity(TypedDict):
-    start: OffsetTimestamp
+    start: UTCTimestamp
     created: int
     completed: int
 
@@ -107,7 +107,7 @@ class HistoryEvent(TypedDict):
     id: UUID | None
     title: str | None
     workspace_id: UUID | None
-    occurred_at: datetime
+    occurred_at: UTCTimestamp
     series_id: NotRequired[UUID | None]
     kind: NotRequired[HistoryEventKind]
     previous_due: NotRequired[date | None]

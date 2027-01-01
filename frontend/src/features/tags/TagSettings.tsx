@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import { useState, useCallback, useEffect } from 'react';
 import { Pencil, Trash2, Search, ArrowDownAZ, ArrowDownZA } from 'lucide-react';
 import { matchingTags, TagBadge, tagQuota, useTags } from './Tags';
@@ -8,7 +9,7 @@ import type { Tag, Preferences } from '../../shared/contracts';
 import Modal from '../../shared/ui/Modal';
 import { useDialogPage } from '../../shared/ui/Pagination';
 import { useModalAction } from '../../shared/useActionFeedback';
-import { formatDate, formatTime } from '../../shared/dates';
+import { formatDate, effectiveDeadline } from '../../shared/dates';
 
 function taskCountLabel(count: number) {
   return `${count} ${count === 1 ? 'task' : 'tasks'}`;
@@ -225,8 +226,7 @@ function TagTasks({
           disabled={opener.busy}
           placeholder="Search tasks…"
           value={query}
-          maxLength={200}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => setQuery(inputText(e.target, 200))}
         />
       </label>
       {term && term !== settled ? (
@@ -266,17 +266,23 @@ function TaggedList({
       ) : !data.total ? (
         <p className="field-label">{query ? 'No matching tasks.' : 'No tasks use this tag yet.'}</p>
       ) : (
-        data.items.map((task) => (
-          <TaskResult key={task.id} id={task.id} opener={opener}>
-            <strong>{task.title}</strong>
-            {task.description && <small>{task.description}</small>}
-            <small>
-              {task.workspace} · {task.completed ? 'Completed' : task.paused ? 'Paused' : 'Active'}{' '}
-              · {task.due_date ? formatDate(task.due_date, preferences.date_format) : 'No due date'}
-              {task.due_time && ' · ' + formatTime(task.due_time, preferences.time_format)}
-            </small>
-          </TaskResult>
-        ))
+        data.items.map((task) => {
+          const effective = effectiveDeadline(task.due_date, task.due_time, preferences);
+          return (
+            <TaskResult key={task.id} id={task.id} opener={opener}>
+              <strong>{task.title}</strong>
+              {task.description && <small>{task.description}</small>}
+              <small>
+                {task.workspace} ·{' '}
+                {task.completed ? 'Completed' : task.paused ? 'Paused' : 'Active'} ·{' '}
+                {task.due_date
+                  ? formatDate(effective?.date ?? task.due_date, preferences.date_format)
+                  : 'No due date'}
+                {effective && ' · ' + effective.label}
+              </small>
+            </TaskResult>
+          );
+        })
       )}
       {pagination}
     </div>

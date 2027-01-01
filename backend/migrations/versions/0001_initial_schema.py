@@ -252,9 +252,51 @@ def upgrade() -> None:
         sa.Column("completed", sa.Boolean(), nullable=False),
         sa.Column("series_id", sa.Uuid()),
         sa.Column("active_seconds", sa.Float()),
+        sa.Column("on_time", sa.Boolean()),
     )
     op.create_index("ix_activity_owner_time", "task_activity", ["owner_id", "occurred_at"])
     op.create_index("ix_activity_series", "task_activity", ["owner_id", "series_id", "occurred_at"])
+    # Match the reminder worker's local_instant for both current and historical deadlines.
+    op.execute("""
+        CREATE FUNCTION task_deadline(wall timestamp, zone_name text) RETURNS timestamptz
+        LANGUAGE plpgsql STABLE STRICT PARALLEL SAFE AS $$
+        DECLARE
+            candidate timestamptz;
+            resolved timestamp;
+            low integer := 0;
+            high integer;
+            mid integer;
+            probe timestamp;
+        BEGIN
+            -- Yesterday's offset selects the first occurrence of a repeated clock time.
+            -- Use 24 elapsed hours regardless of the database session's timezone.
+            candidate := timezone(zone_name, wall - interval '1 day') + interval '24 hours';
+            IF timezone(zone_name, candidate) = wall THEN
+                RETURN candidate;
+            END IF;
+
+            candidate := timezone(zone_name, wall);
+            resolved := timezone(zone_name, candidate);
+            IF resolved = wall THEN
+                RETURN candidate;
+            END IF;
+
+            -- PostgreSQL shifts a nonexistent time by the size of the gap. Find the
+            -- first valid minute instead, including when the gap is not a full hour.
+            high := ceil(extract(epoch FROM resolved - wall) / 60);
+            WHILE high - low > 1 LOOP
+                mid := (low + high) / 2;
+                probe := wall + mid * interval '1 minute';
+                IF timezone(zone_name, timezone(zone_name, probe)) = probe THEN
+                    high := mid;
+                ELSE
+                    low := mid;
+                END IF;
+            END LOOP;
+            RETURN timezone(zone_name, wall + high * interval '1 minute');
+        END;
+        $$
+    """)
     # Changes to tasks and their event history commit or roll back together.
     op.execute("""
         CREATE FUNCTION record_task_activity() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -273,7 +315,7 @@ def upgrade() -> None:
                 IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
             END IF;
 
-            IF NEW.series_id IS NOT NULL OR OLD.paused THEN
+            IF NEW.series_id IS NOT NULL OR OLD.paused OR NEW.completed THEN
                 zone := COALESCE((SELECT timezone FROM account_preferences WHERE owner_id=NEW.owner_id),'UTC');
             END IF;
 
@@ -320,11 +362,14 @@ def upgrade() -> None:
                (TG_OP = 'UPDATE' AND NEW.completed IS DISTINCT FROM OLD.completed) THEN
                 action := CASE WHEN NEW.completed THEN 'completed' ELSE 'reopened' END;
                 NEW.completed_at := CASE WHEN NEW.completed THEN moment END;
-                INSERT INTO task_activity (owner_id,task_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id,active_seconds)
+                INSERT INTO task_activity (owner_id,task_id,workspace_id,priority,kind,occurred_at,created_at,due_date,due_time,completed,series_id,active_seconds,on_time)
                 VALUES (NEW.owner_id,NEW.id,NEW.workspace_id,NEW.priority,action,moment,
                     NEW.created_at,NEW.due_date,NEW.due_time,NEW.completed,NEW.series_id,
                     GREATEST(0, EXTRACT(epoch FROM moment-GREATEST(COALESCE(NEW.timer_start,NEW.created_at),
-                        CASE WHEN NEW.generated AND NEW.series_id IS NOT NULL THEN NEW.due_date::timestamp AT TIME ZONE zone END))));
+                        CASE WHEN NEW.generated AND NEW.series_id IS NOT NULL THEN NEW.due_date::timestamp AT TIME ZONE zone END))),
+                    CASE WHEN NEW.completed AND NEW.due_time IS NOT NULL
+                            THEN moment <= task_deadline(NEW.due_date + NEW.due_time, zone)
+                         WHEN NEW.completed THEN timezone(zone, moment)::date <= NEW.due_date END);
             END IF;
             RETURN NEW;
         END;
@@ -389,6 +434,7 @@ def downgrade() -> None:
     op.drop_table("personal_tokens")
     op.execute("DROP TRIGGER task_activity_log ON tasks")
     op.execute("DROP FUNCTION record_task_activity()")
+    op.execute("DROP FUNCTION task_deadline(timestamp, text)")
     op.drop_table("task_undo")
     op.drop_table("task_activity")
     op.drop_table("deleted_accounts")

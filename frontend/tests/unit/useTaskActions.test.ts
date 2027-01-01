@@ -13,8 +13,13 @@ const onDuplicated = vi.fn();
 const onError = vi.fn();
 const onNotice = vi.fn();
 
-function mount() {
-  return renderHook(() => useTaskActions(onUpdated, onDuplicated, onError, onNotice));
+function mount(email_reminders = true) {
+  return renderHook(() =>
+    useTaskActions(onUpdated, onDuplicated, onError, onNotice, {
+      timezone: 'UTC',
+      email_reminders,
+    }),
+  );
 }
 
 beforeEach(() => vi.resetAllMocks());
@@ -89,6 +94,7 @@ it.each([
     await act(async () => {
       await result.current.duplicate({
         ...occurrence,
+        due_date: '2098-01-01',
         completed: true,
         reminder: reminder ?? undefined,
         tag_ids: ['work', 'home'],
@@ -101,7 +107,7 @@ it.each([
         title: task.title,
         description: task.description,
         priority: task.priority,
-        due_date: task.due_date,
+        due_date: '2098-01-01',
         reminder,
         ...deadline,
         tag_ids: ['work', 'home'],
@@ -191,4 +197,20 @@ it('does not replace a newer undo token when a completion animation finishes', a
   expect(onUpdated).toHaveBeenLastCalledWith(completed);
   expect(onNotice).toHaveBeenCalledTimes(2);
   expect(onNotice).toHaveBeenLastCalledWith('Task moved back to active.', secondUndo);
+});
+
+it.each([
+  [false, '2098-01-01'],
+  [true, '2001-01-01'],
+] as const)('omits unavailable reminders on duplication (%s, %s)', async (enabled, due_date) => {
+  vi.mocked(api.create).mockResolvedValue({ ...task, id: 'copy' });
+  const { result } = mount(enabled);
+  await act(async () => {
+    await result.current.duplicate({ ...task, due_date, due_time: '09:00', reminder: 0 });
+  });
+  expect(api.create).toHaveBeenCalledWith(
+    expect.objectContaining({ due_date, reminder: null }),
+    expect.any(String),
+  );
+  expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('without'), expect.any(String));
 });

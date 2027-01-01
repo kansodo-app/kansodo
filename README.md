@@ -75,8 +75,11 @@ trust it, and use the [quick start](#quick-start) links.
 
 ## Reminder worker outside development
 
-Use the same database and timezone data as the API. Configure reminder email
-separately from Keycloak's verification email.
+Use the same database as the API. Keep IANA timezone data in sync across
+PostgreSQL, the API and the reminder worker so deadlines and email agree
+after clock changes. When Python uses a different release, set `PYTHONTZPATH`
+to the absolute path of a matching zoneinfo directory before starting the API
+and worker. Configure reminder email separately from Keycloak's verification email.
 
 | Variable                                     | Purpose                                               |
 | -------------------------------------------- | ----------------------------------------------------- |

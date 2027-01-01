@@ -1,10 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
+from api_helpers import create_token
 from kansodo.db.models import TaskActivity
-from sqlalchemy import update
+from kansodo.reminders import reminder_at
+from sqlalchemy import text, update
 
 
 def create(client, headers, **values):
@@ -109,11 +112,35 @@ def test_series_time_scope_skip_undo_and_export(client, headers, start):
     assert successor["due_time"] == successor["series_time"] == "17:05"
 
 
+def test_database_deadlines_match_reminder_worker_through_clock_changes(app):
+    # Sample both sides of gaps and folds, including Lord Howe's half-hour changes.
+    with app.state.session_factory() as session:
+        session.execute(text("SET LOCAL TIME ZONE 'America/New_York'"))
+        for name, day in [
+            ("America/New_York", "2027-03-14"),
+            ("America/New_York", "2027-11-07"),
+            ("Australia/Lord_Howe", "2027-04-04"),
+            ("Australia/Lord_Howe", "2027-10-03"),
+            ("Asia/Kathmandu", "2027-03-14"),
+        ]:
+            zone = ZoneInfo(name)
+            rows = session.execute(
+                text("""
+                    SELECT wall, task_deadline(wall, :zone)
+                    FROM generate_series(CAST(:day AS timestamp),
+                        CAST(:day AS timestamp) + interval '4 hours', interval '5 minutes') AS wall
+                """),
+                {"day": day, "zone": name},
+            )
+            for wall, deadline in rows:
+                assert deadline.astimezone(UTC) == reminder_at(wall.date(), wall.time(), 0, zone)
+
+
 @pytest.mark.parametrize(
     "day,clock,deadline",
     [
-        ("2027-03-14", "02:30", "2027-03-14T07:30:00+00:00"),
-        ("2027-11-07", "01:30", "2027-11-07T06:30:00+00:00"),
+        ("2027-03-14", "02:30", "2027-03-14T07:00:00Z"),
+        ("2027-11-07", "01:30", "2027-11-07T05:30:00Z"),
     ],
 )
 def test_history_uses_recorded_local_time_through_clock_changes(
@@ -122,10 +149,25 @@ def test_history_uses_recorded_local_time_through_clock_changes(
     client.patch(
         "/api/account/preferences", headers=headers, json={"timezone": "America/New_York"}
     ).raise_for_status()
-    task = create(client, headers, due_date=day, due_time=clock, recurrence={"frequency": "day"})
+    task = create(
+        client, headers, due_date=day, due_time=clock, reminder=0, recurrence={"frequency": "day"}
+    )
     instant = datetime.fromisoformat(deadline)
-    report = client.get("/api/analytics?compact=true", headers=headers).json()
-    assert datetime.fromisoformat(report["tasks"][0]["due_at"]) == instant
+    pat, _ = create_token(client, headers)
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        report = client.get(prefix + "/analytics?compact=true", headers=auth).json()
+        with patch("kansodo.api.routes.tasks.utc_now") as now:
+            now.return_value = instant - timedelta(seconds=1)
+            page = client.get(prefix + "/tasks", headers=auth, params={"today": day}).json()
+            assert page["items"][0]["reminder_at"] == report["tasks"][0]["due_at"] == deadline
+            assert page["counts"]["overdue"] == 0
+            assert page["refresh_after"] == 1
+            now.return_value = instant
+            late = client.get(
+                prefix + "/tasks", headers=auth, params={"today": day, "view": "overdue"}
+            ).json()
+            assert late["counts"]["overdue"] == late["total"] == 1
+            assert late["items"][0]["overdue"] is True
     path = "/api/tasks/" + task["id"]
     client.patch(path, headers=headers, json={"completed": True}).raise_for_status()
     client.patch(path, headers=headers, json={"due_time": "23:00"}).raise_for_status()
@@ -134,7 +176,7 @@ def test_history_uses_recorded_local_time_through_clock_changes(
             session.execute(
                 update(TaskActivity)
                 .where(TaskActivity.kind == "completed")
-                .values(occurred_at=instant.replace(second=second))
+                .values(occurred_at=instant.replace(second=second), on_time=second == 0)
             )
             session.commit()
         window = {"start": day, "end": day}
@@ -146,3 +188,38 @@ def test_history_uses_recorded_local_time_through_clock_changes(
             "/api/task-history", headers=headers, params={**window, "kind": kind}
         ).json()["items"]
         assert event["due_time"] == clock
+
+
+@pytest.mark.parametrize(
+    "day,clock,zone",
+    [("0001-01-01", "00:00", "Asia/Tokyo"), ("9999-12-31", "23:00", "Pacific/Honolulu")],
+)
+def test_timed_deadlines_must_fit_utc_even_after_zone_change(
+    client, headers, app, day, clock, zone
+):
+    prefs = "/api/account/preferences"
+    task = create(client, headers, due_date=day, due_time=clock)
+    assert client.patch(prefs, headers=headers, json={"timezone": zone}).status_code == 422
+    assert client.get(prefs, headers=headers).json()["timezone"] == "UTC"
+    path = "/api/tasks/" + task["id"]
+    client.patch(path, headers=headers, json={"due_time": None}).raise_for_status()
+    client.patch(prefs, headers=headers, json={"timezone": zone}).raise_for_status()
+    assert client.patch(path, headers=headers, json={"due_time": clock}).status_code == 422
+    assert (
+        client.post(
+            "/api/tasks",
+            headers=headers,
+            json={"title": "Edge", "due_date": day, "due_time": clock},
+        ).status_code
+        == 422
+    )
+    with app.state.session_factory() as session:
+        session.execute(text("UPDATE tasks SET due_time = CAST(:clock AS time)"), {"clock": clock})
+        session.commit()
+    pat, _ = create_token(client, headers)
+    for prefix, auth in [("/api", headers), ("/api/v1", pat)]:
+        for compact in (True, False):
+            [row] = client.get(
+                prefix + "/analytics", headers=auth, params={"compact": compact}
+            ).json()["tasks"]
+            assert row["due_date"] == day and "due_at" not in row

@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import type { EditTaskFromResults } from '../tasks/TaskResult';
 import { SubmitButton, ValidatedForm } from '../../shared/ui/ValidatedForm';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -172,10 +173,9 @@ export default function AccountSettings({
       <label>
         {label}
         <input
-          maxLength={255}
           autoComplete={autoComplete}
           value={names[field] ?? profile[field]}
-          onChange={(event) => setNames({ ...names, [field]: event.target.value })}
+          onChange={(event) => setNames({ ...names, [field]: inputText(event.target, 255) })}
         />
       </label>
     );

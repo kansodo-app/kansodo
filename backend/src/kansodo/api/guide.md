@@ -21,7 +21,9 @@ curl -i "$KANSODO_API/workspaces" \
 
 </div>
 
-A successful request returns **HTTP 200** and your workspaces. Use a workspace `id` from the response in the examples below.
+**HTTP 200** returns an array of accessible workspaces. Copy an `id` into `export WORKSPACE_ID="<id>"`. If the array is empty, check the token's workspace selection.
+
+Response timestamps use UTC with a `Z` suffix, for example `2030-01-07T09:15:00Z`. Task dates and times such as `due_date` and `due_time` use the account timezone.
 
 ## Authentication
 
@@ -62,6 +64,8 @@ If you move just one occurrence, a token with access to its current workspace ca
 
 The developer quota uses a fixed window on each API process. Counters reset on restart. See [Handling rate limits](#section/Getting-started/Handling-rate-limits) for retry guidance.
 
+An automatic skip of the last occurrence removes that task from workspace and tag counts and frees a task slot. When the account is full, creating a task checks for automatic skips before returning HTTP 409. A token limited to selected workspaces can only advance series whose current and future workspaces it can access. A series outside that scope can still count toward the limit until the web app or a token with access refreshes it.
+
 ## Handling rate limits
 
 <div class="guide-row">
@@ -99,6 +103,7 @@ Both examples retry a GET request. Before repeating a write after a timeout, che
 HTTP/1.1 429 Too Many Requests
 X-RateLimit-Limit: 1000
 X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 1893456042
 Retry-After: 42
 ```
 
@@ -172,7 +177,7 @@ for (let attempt = 0; attempt < 4; attempt++) {
 
 If you can't connect, try `GET /health` without a token.
 
-Read the HTTP status first. Most API errors include a `detail` string. For example, a read-only token that tries to create a task receives HTTP 403 with this body.
+Check status and content type before parsing. JSON errors usually include a `detail` string. For example, a read-only token that tries to create a task receives HTTP 403 with this body.
 
 <div class="guide-samples">
 
@@ -196,7 +201,11 @@ Read the HTTP status first. Most API errors include a `detail` string. For examp
 | 429       | Request window exhausted              | Wait for `Retry-After` and coordinate retries across integrations.                                                                                           |
 | 500 / 503 | Internal or temporary service failure | Check health and retry reads with backoff. Verify writes before retrying.                                                                                    |
 
-To detect concurrent changes when updating, deleting, pausing, resuming or skipping a task, pass its latest `updated_at` as the `expected_updated_at` query parameter. Tag and workspace edits do not support this parameter. URL-encode it to preserve the timezone offset. After a timeout, check whether the resource was created before sending another POST. A successful 204 has no body to parse.
+**A skip can reuse the task ID or remove the final occurrence.** An expired `auto_skip` occurrence can return 409 before it advances. Afterward, an unguarded edit or delete could affect the next occurrence.
+
+For task updates, deletes, pauses, resumes and skips, URL-encode the `updated_at` you read as the `expected_updated_at` query parameter. After 404 or 409, reload and compare `series_id` and `scheduled_date` before retrying. Tag and workspace edits have no version check.
+
+After a timeout, check whether the resource was created before repeating a POST. A successful 204 has no body.
 
 **Local development**
 
@@ -204,17 +213,17 @@ If curl doesn't trust your local server's certificate, run it from the repositor
 
 ## Token management
 
-In **Your account → Developer → Tokens**, you can change a token's name, permissions or workspace selection without changing its secret.
+In **Your account → Developer → Tokens**, you can change a token's name, permissions or workspace selection without changing its secret. Creating, regenerating or expanding access requires a sign-in less than five minutes old.
 
 **Access and expiration**
 
 - Tokens limited to selected workspaces can only see tags used there. Managing tags or workspaces requires access to all workspaces and **Full task access**.
 - Fixed expiration dates stay the same with use. **Never** keeps a token valid until revocation, regeneration or account deletion. Signing out leaves tokens active.
-- **Regenerate** replaces the secret immediately. Update every integration that uses it. **Revoke** stops access immediately.
+- **Regenerate** replaces the secret immediately with a new expiration (default 90 days). Update every integration that uses it. **Revoke** stops access immediately.
 
 **IP restrictions**
 
-Enable **Limit access by IP address** and enter up to 100 IPv4 or IPv6 addresses or CIDR ranges. Use the outbound IP Kansodo sees, including any VPN or NAT gateway. Changes apply immediately and survive regeneration. Other addresses receive HTTP 403.
+Enable **Limit access by IP address** and enter up to 100 IPv4 or IPv6 addresses or CIDR ranges such as `192.0.2.0/24`. Use the outbound IP Kansodo sees, including any VPN or NAT gateway. Changes apply immediately and survive regeneration. Other addresses receive HTTP 403.
 
 **Monitoring**
 
@@ -225,11 +234,11 @@ Enable **Limit access by IP address** and enter up to 100 IPv4 or IPv6 addresses
 
 The examples use Bash with curl, Python 3 with `requests` or Node.js 22 or later. Install the Python dependency with `python -m pip install requests`. Save JavaScript examples as `.mjs` files and run them with Node.js.
 
-Run the [quick start](#section/Getting-started/Quick-start) to set the environment variables. Replace sample IDs and dates with your own. For writes, use a disposable workspace and a token with the required permissions.
+Run the [quick start](#section/Getting-started/Quick-start) to set the environment variables. Operation examples are independent. Replace sample IDs, dates and `updated_at` values with your own. For writes, use a disposable workspace and a token with the required permissions.
 
 ## Daily agenda
 
-To build a morning digest, start with the Today view. Both examples fetch every page of today's open, unpaused tasks. If you omit `workspace_id`, the API uses the primary workspace or, if your token excludes it, the oldest accessible workspace. Set `workspace_id` to choose a different workspace.
+To build a morning digest, start with the Today view. Both examples list today's active tasks using the entered local time, which can differ from the [effective deadline](#section/Guides/Email-reminders) when clocks change. If you omit `workspace_id`, the API uses the primary workspace or, if your token excludes it, the oldest accessible workspace. Set `workspace_id` to choose a different workspace.
 
 For overdue items, request `view=overdue` separately. A timed task due earlier today can appear in both views. Deduplicate by task ID when merging results.
 
@@ -309,6 +318,8 @@ Use a **Read and write** token to set one reminder per dated task. These `POST /
 
 Set `reminder` to whole minutes before the deadline, from `0` (at due time) to `40320` (28 days).
 
+Deadlines and reminders use the same rule when clocks change. A repeated local time uses its first occurrence. A skipped local time moves to the first valid minute after the gap. For example, if the clock jumps from 01:59 to 03:00, a 02:30 deadline becomes 03:00. A 15-minute reminder fires 15 elapsed minutes before that instant.
+
 <div class="guide-samples">
 
 ```json
@@ -350,7 +361,9 @@ Omit `due_time`. Use `days_before` of `0` (due date) or `1` (previous day) and a
 
 Timed and all-day defaults start at **None** under **Your account → Reminders**.
 
-Clearing the due date removes the reminder. An active series requires a due date. Clearing it alone returns HTTP 422. To stop the series and clear the date together, send `{"recurrence": null, "due_date": null}`.
+New or rescheduled reminders require an active task, email reminders enabled and a delivery time in the future. This includes defaults, active deadline changes and unchanged reminders you resend. Otherwise the API returns HTTP 422 without saving the change. Send `"reminder": null` to opt out. Disabling email keeps existing settings. Omit `reminder` for unrelated edits.
+
+Clearing the due date removes the time and reminder. An active series requires a due date. Clearing it alone returns HTTP 422. To stop the series and clear the date together, send `{"recurrence": null, "due_date": null}`.
 
 When adding or removing a due time, change the reminder to match the new task type or set `reminder` to `null` in the same request. An incompatible reminder returns HTTP 422 and the task stays unchanged.
 
@@ -364,7 +377,7 @@ When adding or removing a due time, change the reminder to match the new task ty
 
 **Create the series** with a **Read and write** token. If you used the read-only token from Quick start, replace it in `KANSODO_TOKEN`. Set `WORKSPACE_ID` to the ID of a disposable workspace from `GET /workspaces`.
 
-Run either example to create the series. Save the printed task ID for the next step. Kansodo schedules later occurrences. To add tags, include IDs from `GET /tags` in `tag_ids`.
+Run either example to create the series without a reminder. Save the printed task ID and version. Kansodo schedules later occurrences. To add tags, include IDs from `GET /tags` in `tag_ids`.
 
 These examples set `priority` to `high`. Omit it when you [create a task](#operation/create_task) to use the account's current default, initially `medium`. Changing the default leaves existing tasks unchanged.
 
@@ -387,6 +400,7 @@ payload = {
     "priority": "high",
     "due_date": "2030-01-07",
     "due_time": "09:30",
+    "reminder": None,
     "recurrence": {"frequency": "week", "weekdays": [0], "remaining": 12},
 }
 res = requests.post(
@@ -396,7 +410,8 @@ res = requests.post(
     timeout=15,
 )
 res.raise_for_status()
-print(res.json()["id"])
+task = res.json()
+print(task["id"], task["updated_at"])
 ```
 
 JavaScript · Node.js
@@ -421,6 +436,7 @@ const payload = {
   priority: 'high',
   due_date: '2030-01-07',
   due_time: '09:30',
+  reminder: null,
   recurrence: {
     frequency: 'week',
     weekdays: [0],
@@ -434,16 +450,16 @@ const res = await fetch(base + '/tasks', {
 });
 if (!res.ok) throw new Error(await res.text());
 const task = await res.json();
-console.log(task.id);
+console.log(task.id, task.updated_at);
 ```
 
 </div>
 
-**Complete the current occurrence** when the work is done. Set the `TASK_ID` environment variable to the ID printed in the first step.
+**Complete the current occurrence** when the work is done. Set `TASK_ID` and `UPDATED_AT` to the two values you saved. On conflict, [check the occurrence](#section/Getting-started/Error-reference) before retrying.
 
-Fetch the next open task after completion. Its ID can change. Use `series_id` to relate occurrences. Reopening a completed occurrence turns it into a standalone task and leaves the next occurrence unchanged.
+PATCH returns the finished task. To find a successor, page through `GET /tasks?status=open&task_type=recurring` in each relevant workspace and match `series_id` locally. A successor has a new ID. Reopening the finished task leaves its successor unchanged.
 
-For edits to this and subsequent occurrences, include `"scope": "future"`. Changes to `recurrence` always apply to the series, even with `"scope": "one"`.
+Use `"scope": "future"` to edit this and subsequent occurrences. **Supplying `recurrence` replaces the whole rule regardless of scope.** To keep 12 occurrences while changing to alternate Mondays, send `{"recurrence":{"frequency":"week","interval":2,"weekdays":[0],"remaining":12}}`.
 
 <div class="guide-samples">
 
@@ -460,6 +476,7 @@ headers = {"Authorization": f"Bearer {token}"}
 task_id = os.environ["TASK_ID"]
 res = requests.patch(
     f"{base}/tasks/{task_id}",
+    params={"expected_updated_at": os.environ["UPDATED_AT"]},
     headers=headers,
     json={"completed": True},
     timeout=15,
@@ -479,7 +496,11 @@ const headers = {
 };
 
 const id = process.env.TASK_ID;
-const res = await fetch(`${base}/tasks/${id}`, {
+const url = new URL(`${base}/tasks/${id}`);
+url.searchParams.set(
+  'expected_updated_at', process.env.UPDATED_AT,
+);
+const res = await fetch(url, {
   method: 'PATCH',
   headers,
   body: JSON.stringify({ completed: true }),
@@ -494,9 +515,11 @@ console.log(await res.json());
 
 Each example counts completions in an inclusive date range across workspaces. Change both dates together. Add `hourly=true` to include hourly totals in the `hours` array for the `end` date only. Add `workspace_id` to limit the report to one workspace.
 
-For the underlying completion events, request `GET /task-history?kind=completed&start=2030-01-01&end=2030-01-31`. The report's `tasks` collection is a current snapshot. Use `days` for historical totals.
+For the underlying completion events, request `GET /task-history?kind=completed&start=2030-01-01&end=2030-01-31`. The report's `tasks` collection is a current snapshot. Use `days` for dates with activity and `on_time / dated` for the on-time rate when `dated` is positive.
 
 Use `status` on `GET /analytics` and `GET /task-history` to filter by the task's **current** status, even for older events. Only `all` includes events for deleted tasks. For example, `GET /analytics?status=open` includes paused tasks in the snapshot. Check each task's `paused` flag to distinguish it from an active task. Forecasts exclude paused tasks.
+
+Task type in history reflects the event. Stopping a series turns the current task into a one-time task while earlier events stay recurring. A timezone change regroups events by local date. Each completion keeps its original on-time or late result, including all-day tasks.
 
 Task history and recurrence rules use Monday (0) through Sunday (6). To find Monday completions, request `GET /task-history?kind=completed&start=2030-01-01&end=2030-01-31&weekday=0`. The filter uses the event date in the account timezone. Changing the first day of the calendar week leaves these numbers unchanged.
 
@@ -555,11 +578,11 @@ console.log(timezone, total);
 
 <div>
 
-Unknown query parameters return HTTP 422 on all API operations. Check the parameter names for the operation you are calling.
+Unknown query parameters return HTTP 422 on all API operations. Omit unused filters instead of sending empty dates, IDs or the text `null`.
 
 Task lists, tagged tasks, analytics and task history all accept repeated `priority` parameters. For example, `GET /analytics?priority=high&priority=medium` includes tasks with either priority. Pass up to three values. Omit `priority` or send `priority=all` by itself to include all priorities. Combining `all` with a specific priority returns HTTP 422.
 
-History follows each task's current priority. If the task was deleted, history uses its last priority. Forecasts use the priority scheduled for future occurrences.
+History follows each task's current workspace and priority. After deletion each event uses the workspace and priority recorded when it happened. A restricted token needs access to the recorded workspace and, while the task exists, its current workspace. Forecasts use the priority scheduled for future occurrences.
 
 Each account has one **primary workspace**, initially named Personal. It can be renamed but cannot be deleted. Use `is_primary` from [List workspaces](#operation/list_workspaces) to identify it. The **preferred workspace** controls which workspace opens in the web app. Changing that preference leaves API requests unchanged.
 
@@ -575,7 +598,9 @@ The `counts` object covers the whole workspace before filtering or pagination. T
 - `paused` counts paused recurring tasks.
 - `completed` counts finished tasks.
 
-Use `series_status` separately to narrow the results by the state of a recurring series.
+The task list, analytics and task history accept `task_type=all` (the default), `one_time` or `recurring`. Use `series_status` separately on the task list to narrow the results by the state of a recurring series.
+
+The task list includes `overdue: true` on tasks matching `view=overdue` and `final_occurrence: true` on tasks matching `series_status=final`. Both flags are omitted when false. Active tasks become overdue at their deadline or after an all-day due date. Reads can resume or advance series, but `auto_skip` waits until the local due date has passed.
 
 Find open launch tasks in a workspace, tagged with both selected tags, due in the next seven days. Set `WORKSPACE_ID` from `GET /workspaces` and `TAG_A` and `TAG_B` from `GET /tags`.
 
@@ -589,11 +614,11 @@ Find open launch tasks in a workspace, tagged with both selected tags, due in th
 | `due`                   | `today`, `tomorrow`, `week`, `month`, `none` or `custom`. Week and month cover 7 and 30 days including today. |
 | `due_from` and `due_to` | Both required for `due=custom` only. Bounds are inclusive.                                                    |
 | `tag_ids`               | Repeat IDs. Choose `tag_match=any` or `all`. Set `tag_match=untagged` and omit `tag_ids`.                     |
-| `task_type`             | `one_time` or `recurring`                                                                                     |
+| `task_type`             | `all` (default), `one_time` or `recurring`                                                                      |
 | `series_status`         | `active`, `paused`, `ending` or `final` for incomplete series                                                 |
 | `frequency`             | `day`, `week`, `month` or `year`                                                                              |
 
-Use `series_status=final` for the last occurrence of a series. This includes a series with one occurrence left or a date limit that rules out another occurrence if you complete the task today. Use `series_status=ending` for all final occurrences plus series with three or fewer occurrences left or an end date on or before seven days from today.
+Use `series_status=final` for the last occurrence of a series. This includes a series with one occurrence left or a date limit that rules out another occurrence if you complete the task today. Fixed schedules cap the saved count at the number of occurrences possible through `9999-12-31`. Use `series_status=ending` for all final occurrences plus series with three or fewer occurrences left or an end date on or before seven days from today.
 
 For a custom period, try `GET /tasks?due=custom&due_from=2030-01-01&due_to=2030-01-31&sort=due`. For paused weekly schedules use `GET /tasks?series_status=paused&frequency=week`.
 
@@ -625,6 +650,8 @@ curl -G "$KANSODO_API/tasks" \
 </div>
 
 ## Recurrence cookbook
+
+Use JSON integers for counts and weekdays, booleans for switches and `YYYY-MM-DD` strings for calendar dates. Timed deadlines must resolve to UTC years 0001 through 9999. A request can specify just `frequency` in the rule. Saved tasks return every recurrence field, including defaults, empty lists and nulls.
 
 Set the first `due_date` explicitly. Times are local `HH:MM` values in the account timezone. For each recipe below, use the JSON as the `recurrence` field of a task. Weekly schedules, monthly weekday patterns, working days and task history all use Monday (0) through Sunday (6).
 
@@ -740,13 +767,15 @@ Set the first `due_date` explicitly. Times are local `HH:MM` values in the accou
 
 </div>
 
-Use one monthly pattern per rule. For a fixed schedule, `skip` advances past missed dates when the task is completed, `catch_up` handles each scheduled date in turn, and `auto_skip` advances overdue dates automatically.
+Use at most one fixed monthly pattern (`month_days`, `monthly_weekday`, `last_day: true` or `days_before_end`). For a fixed schedule, `skip` advances past missed dates when the task is completed, `catch_up` handles each scheduled date in turn, and `auto_skip` advances overdue dates automatically.
 
 If you omit `overdue` for a fixed schedule, new series and previews use your account's default. Edits to an existing fixed series keep its current policy. Completion-based schedules only support `skip`.
 
 Choose either `until` for an inclusive end date or `remaining` for a count including the current task.
 
-**Preview before creating**. Send the following body to `POST /tasks/schedule` with any token. The response includes up to ten dates. The anchor preserves the intended day across shorter months.
+**Preview before creating**
+
+Send the following body to [Preview a schedule](#operation/preview_schedule) with any token to see up to ten dates. The anchor preserves the intended day across shorter months. For [Preview next dates](#operation/preview_recurrence), omit `due_date` to see up to three following dates. Both endpoints reject unknown fields with HTTP 422.
 
 <div class="guide-samples">
 

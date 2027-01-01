@@ -1,12 +1,12 @@
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from api_helpers import MANAGE, TASKS, create_token
 from fastapi.testclient import TestClient
 from kansodo.api.rate_limits import RATE_LIMITS
-from kansodo.db.models import PersonalToken, TokenUsage
+from kansodo.db.models import PersonalToken, Task, TokenUsage
 from sqlalchemy import insert
 
 
@@ -84,6 +84,8 @@ def test_token_validation_expiration_and_account_quota(client, headers, monkeypa
     monkeypatch.setattr("kansodo.api.public.utc_now", lambda: now)
     past = now - timedelta(days=1)
     for payload in (
+        {},
+        {"name": None},
         {"name": " "},
         {"name": "x", "expires_at": past.isoformat()},
         {"name": "x", "expires_at": now.isoformat()},
@@ -91,7 +93,8 @@ def test_token_validation_expiration_and_account_quota(client, headers, monkeypa
     ):
         assert client.post(MANAGE, headers=headers, json=payload).status_code == 422
     expires = now + timedelta(days=1)
-    pat, info = create_token(client, headers, expires_at=expires.isoformat())
+    pat, info = create_token(client, headers, expires_at="2027-01-02T05:30:00+05:30")
+    assert info["expires_at"] == "2027-01-02T00:00:00Z"
     now = expires - timedelta(seconds=1)
     assert client.get(TASKS, headers=pat).status_code == 200
     now = expires
@@ -99,8 +102,11 @@ def test_token_validation_expiration_and_account_quota(client, headers, monkeypa
     now += timedelta(seconds=1)
     assert client.get(TASKS, headers=pat).status_code == 401
     # An expired token occupies a slot until the owner revokes it.
-    assert client.get(MANAGE + "/activity", headers=headers).json()[0]["revoked"] is False
+    event = client.get(MANAGE + "/activity", headers=headers).json()[0]
+    assert event["revoked"] is False
+    assert event["occurred_at"].endswith("Z")
     history = client.get(MANAGE + "/usage/history", headers=headers).json()
+    assert history["hour"].endswith("Z")
     assert history["series"][0]["revoked"] is False
     for i in range(9):
         create_token(client, headers, name=str(i))
@@ -363,7 +369,9 @@ def test_activity_records_resource_ids_without_raw_input(
 def test_edit_permission_in_place(client, headers, token):
     pat, info = create_token(client, headers)
     path = MANAGE + "/" + info["id"]
-    payload = {"name": info["name"], "permission": "write"}
+    payload = {"permission": "write"}
+    for name in [None, " ", "x" * 61]:
+        assert client.patch(path, headers=headers, json={"name": name}).status_code == 422
     assert (
         client.patch(
             path, headers={"Authorization": "Bearer " + token("bob")}, json=payload
@@ -496,9 +504,9 @@ def test_token_reauthentication_matrix(client, token, create_workspace):
     path = MANAGE + "/" + info["id"]
 
     def edit(auth, **changes):
-        return client.patch(path, headers=auth, json={"name": "Updated", **changes})
+        return client.patch(path, headers=auth, json=changes)
 
-    assert edit(stale).status_code == 200
+    assert edit(stale, name="Updated").status_code == 200
     assert (
         edit(
             stale,
@@ -532,3 +540,81 @@ def test_token_reauthentication_matrix(client, token, create_workspace):
     assert client.delete(path, headers=stale).status_code == 204
     create_token(client, recent)
     assert client.delete(MANAGE, headers=stale).status_code == 204
+
+
+@pytest.mark.parametrize("restored", [False, True])
+@pytest.mark.parametrize("action", ["read", "create", "edit"])
+def test_scoped_tag_visibility_advances_before_first_request(
+    client, headers, app, create_workspace, create_tag, today, restored, action
+):
+    workspace = create_workspace()["id"]
+    pat, _ = create_token(client, headers, "full", workspace_ids=[workspace])
+    tag = create_tag("Seasonal")
+    payload = {"title": "Report", "workspace_id": workspace}
+    target = client.post("/api/tasks", headers=headers, json=payload).json()
+    yesterday = str(today - timedelta(days=1))
+    series = client.post(
+        "/api/tasks",
+        headers=headers,
+        json={
+            **payload,
+            "tag_ids": [tag],
+            "due_date": str(today) if restored else yesterday,
+            "recurrence": {
+                "frequency": "day",
+                "overdue": "auto_skip",
+                "remaining": 2 if restored else 1,
+            },
+        },
+    ).json()
+    if restored:
+        client.patch(
+            "/api/tasks/" + series["id"],
+            headers=headers,
+            json={"tag_ids": [], "due_date": yesterday},
+        ).raise_for_status()
+    if action == "read":
+        response = client.get(f"/api/v1/tags/{tag}/tasks", headers=pat)
+        assert response.status_code == (200 if restored else 404)
+    else:
+        if action == "create":
+            response = client.post(TASKS, headers=pat, json={**payload, "tag_ids": [tag]})
+        else:
+            response = client.patch(
+                TASKS + "/" + target["id"], headers=pat, json={"tag_ids": [tag]}
+            )
+        if restored:
+            response.raise_for_status()
+            assert response.json()["tag_ids"] == [tag]
+        else:
+            assert response.status_code == 422
+            # A rejected write must also roll back the automatic skip.
+            with app.state.session_factory() as session:
+                assert session.get(Task, UUID(series["id"])) is not None
+    assert [t["id"] for t in client.get("/api/v1/tags", headers=pat).json()] == (
+        [tag] if restored else []
+    )
+    assert client.get(f"/api/v1/tags/{tag}/tasks", headers=pat).status_code == (
+        200 if restored else 404
+    )
+
+
+def test_automatic_skip_blocks_unversioned_edit_and_delete(client, headers, today):
+    pat, _ = create_token(client, headers, "full")
+    task = client.post(
+        TASKS,
+        headers=pat,
+        json={
+            "title": "Expired",
+            "due_date": str(today - timedelta(days=2)),
+            "recurrence": {"frequency": "day", "overdue": "auto_skip", "remaining": 3},
+        },
+    ).json()
+    for prefix, auth in [("/api/tasks", headers), (TASKS, pat)]:
+        path = prefix + "/" + task["id"]
+        assert client.patch(path, headers=auth, json={"priority": "high"}).status_code == 409
+        assert client.delete(path, headers=auth).status_code == 409
+    current = client.get(path, headers=pat).json()
+    assert current["due_date"] == str(today)
+    client.patch(path, headers=pat, json={"priority": "high"}).raise_for_status()
+    assert client.get(path, headers=pat).json()["priority"] == "high"

@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 from textwrap import indent
+from urllib.parse import urlencode
+
+from kansodo.schemas import SavedRecurrence
 
 GUIDE = Path(__file__).with_name("guide.md").read_text()
 PERMISSIONS = {
@@ -39,12 +42,23 @@ BODIES = {
     },
     "pause_series": {"scheduled_date": "2030-01-07"},
 }
+TASK_VERSION = "2030-01-01T08:15:00Z"
+SERIES_VERSION = "2030-01-01T08:00:00Z"
+PAUSED_VERSION = "2030-01-03T09:00:00Z"
+REPORT_QUERY = "?start=2030-01-02&end=2030-01-02&priority=high&priority=medium"
 QUERIES = {
     "list_tasks": f"?workspace_id={WORKSPACE_ID}&status=open&priority=high&sort=due&page_size=10",
-    "get_activity_report": "?start=2030-01-01&end=2030-01-31&priority=high&priority=medium",
-    "list_task_history": "?start=2030-01-01&end=2030-01-31&priority=high&priority=medium&page_size=25",
+    "get_activity_report": REPORT_QUERY,
+    "list_task_history": REPORT_QUERY + "&page_size=25",
+    "update_task": "?" + urlencode({"expected_updated_at": TASK_VERSION}),
+    "delete_task": "?" + urlencode({"expected_updated_at": TASK_VERSION}),
+    "pause_series": "?" + urlencode({"expected_updated_at": SERIES_VERSION}),
+    "resume_series": "?" + urlencode({"expected_updated_at": PAUSED_VERSION}),
     "list_tagged_tasks": "?page_size=10",
-    "skip_occurrence": "?scheduled_date=2030-01-07",
+    "skip_occurrence": "?"
+    + urlencode(
+        {"scheduled_date": PREVIEW["scheduled_date"], "expected_updated_at": SERIES_VERSION}
+    ),
 }
 UNAVAILABLE = (
     "Kansodo is temporarily unavailable. Please try again later.",
@@ -64,6 +78,22 @@ TASK_EDIT_MISSING = (
     "the workspaces of both the current and future occurrences.",
 )
 REMINDER_ERRORS = [
+    (
+        "Choose a deadline within the supported UTC date range.",
+        "Use a deadline that resolves to UTC years 0001 through 9999.",
+    ),
+    (
+        "Choose a reminder within the supported date range.",
+        "Use a reminder within UTC years 0001 through 9999.",
+    ),
+    (
+        "Choose a reminder in the future.",
+        "Choose a future delivery time or send `reminder: null`, including when a default applies.",
+    ),
+    (
+        "Turn on email reminders before scheduling a reminder.",
+        "Enable email reminders in account settings or clear the reminder.",
+    ),
     ("Choose a due date for this reminder.", "A reminder requires a due date."),
     (
         "Choose a reminder that matches the task's due time.",
@@ -96,6 +126,20 @@ SERIES_END = (
     "The series cannot end before its first due date.",
     "Check the recurrence rule. Set `until` on or after `scheduled_date`, or omit it.",
 )
+TASK_ERRORS = [
+    ("Choose distinct tags from your account.", "Use distinct IDs from GET /tags with this token."),
+    ("Choose a due date for an active repeating task.", "Add a date to an incomplete task."),
+    SERIES_END,
+    *REMINDER_ERRORS,
+]
+RESUME_END = (
+    "No occurrence falls within the series end date. Choose an earlier date or stop repeating.",
+    "Resume within the series end date or stop repeating.",
+)
+DATE_ORDER = (
+    "Choose an end date on or after the start date.",
+    "Check the order of start and end.",
+)
 INVALID = "Some values are missing or invalid. Check your input and try again."
 
 # Each pair contains a real response detail and the recovery advice shown in ReDoc.
@@ -109,7 +153,7 @@ OPERATION_ERRORS = {
         409: [TASK_LIMIT],
         422: [
             (INVALID, "Include `title` and supply `due_date` for a timed or recurring task."),
-            *REMINDER_ERRORS,
+            *TASK_ERRORS,
         ],
     },
     "preview_recurrence": {422: [SERIES_END]},
@@ -132,16 +176,24 @@ OPERATION_ERRORS = {
                 "Stop repeating before clearing the due date.",
                 "Keep the due date or set `recurrence` to `null` to stop the series when clearing it.",
             ),
-            *REMINDER_ERRORS,
+            (
+                "Choose an active task for this reminder.",
+                "Only active tasks can receive new reminders.",
+            ),
+            *TASK_ERRORS,
         ],
     },
     "delete_task": {404: [TASK_EDIT_MISSING], 409: [STALE_TASK, STALE_OCCURRENCE]},
     "pause_series": {
         404: [TASK_EDIT_MISSING],
         409: [STALE_OCCURRENCE, STALE_TASK],
-        422: [("Choose a future resume date.", "Set `resume_on` to a future date or omit it.")],
+        422: [
+            ("Choose a future resume date.", "Choose a future local date or omit resume_on."),
+            RESUME_END,
+        ],
     },
     "resume_series": {
+        422: [RESUME_END],
         404: [TASK_EDIT_MISSING],
         409: [
             (
@@ -198,16 +250,26 @@ OPERATION_ERRORS = {
             (
                 "Provide both start and end dates.",
                 "Supply both dates or omit both for the default report.",
-            )
+            ),
+            DATE_ORDER,
+            (
+                "Choose a series start within the report period.",
+                "Set series_start within the report dates.",
+            ),
+            (
+                "Choose a valid end date for hourly activity.",
+                "For hourly totals use an end date from 0001-01-02 through 9999-12-29.",
+            ),
         ],
     },
     "list_task_history": {
         404: [WORKSPACE_MISSING],
         422: [
+            DATE_ORDER,
             (
-                "Choose an end date on or after the start date.",
-                "Check the date range. For hourly activity use one day.",
-            )
+                "Choose a single date for hourly activity.",
+                "For hour_index use one day from 0001-01-02 through 9999-12-29.",
+            ),
         ],
     },
 }
@@ -218,7 +280,7 @@ def _errors(op):
     invalid = [
         (
             INVALID,
-            "Check field names, ID formats and query parameters. Unknown query parameters return HTTP 422.",
+            "Check field names, formats and query parameters.",
         )
     ]
     if level == "public":
@@ -362,17 +424,20 @@ def permission_matrix(paths):
     return "\n".join(rows)
 
 
-# Only query parameters share descriptions. Path IDs can use the same names.
+PATH_DESCRIPTIONS = {
+    "task_id": "Task ID from `GET /tasks` or `POST /tasks`.",
+    "workspace_id": "Workspace ID from `GET /workspaces`.",
+    "tag_id": "Tag ID from `GET /tags`.",
+}
 QUERY_DESCRIPTIONS = {
     "page": "Page number, starting at 1.",
-    "page_size": "Items per page, from 1 to 100. Defaults to 25.",
-    "query": "Search for a case-insensitive substring in the title or description.",
+    "page_size": "Maximum items to return on this page.",
+    "query": "Search titles and descriptions, ignoring case and outer search whitespace.",
     "workspace_id": "Restrict the lookup to the task's current workspace.",
     "expected_updated_at": (
-        "URL-encode the latest `updated_at` value. On HTTP 409, fetch the task and review "
-        "the changes before retrying."
+        "URL-encode the `updated_at` you read. On 409, reload and check the occurrence before retrying."
     ),
-    "task_type": "Select one-time tasks or recurring occurrences. Omit to include both.",
+    "task_type": "Select one-time tasks or recurring occurrences. History uses the type at the time of each event. Omit or send `all` to include both.",
     "priority": "Repeat to match any selected priority. Omit or send `all` alone for every priority.",
     "status": "Filter by current task status. `open` includes active and paused tasks. Only `all` includes events for deleted tasks.",
     "series_id": "Limit results to the series identified by this task's `series_id`.",
@@ -380,17 +445,20 @@ QUERY_DESCRIPTIONS = {
 WEEKDAY_NUMBERING = "Monday = 0 through Sunday = 6."
 ACTIVITY_PRIORITY = (
     QUERY_DESCRIPTIONS["priority"]
-    + " History uses the task's current priority or its last priority if deleted."
+    + " History uses the task's current priority or each event's recorded priority after deletion."
 )
 ACTIVITY_WORKSPACE = (
     "Limit results to one workspace. History follows the task's current workspace "
-    "or its last workspace if deleted. Omit for all accessible workspaces."
+    "or each event's recorded workspace after deletion. Omit for all accessible workspaces."
 )
 PARAMETER_DESCRIPTIONS = {
     ("list_tasks", "workspace_id"): (
         "Omit to use the primary workspace or, if excluded, the oldest accessible workspace."
     ),
-    ("list_tasks", "tag_ids"): "Repeat this parameter for each tag ID from `GET /tags`.",
+    (
+        "list_tasks",
+        "tag_ids",
+    ): "Repeat for up to 100 IDs from `GET /tags`. Duplicate IDs count once.",
     ("list_tasks", "tag_match"): (
         "Match any or all supplied tags. For `untagged`, omit `tag_ids`."
     ),
@@ -420,7 +488,7 @@ PARAMETER_DESCRIPTIONS = {
     ),
     ("list_tasks", "today"): (
         "Override the account's local date for views, date filters and counts. "
-        "Timed deadlines still use the current clock."
+        "Deadlines and schedule changes still use the real clock."
     ),
     ("update_task", "workspace_id"): (
         "Check the task's current workspace. To move the task, put the destination "
@@ -464,7 +532,7 @@ PARAMETER_DESCRIPTIONS = {
         "Filter by the event's weekday in the account timezone. " + WEEKDAY_NUMBERING
     ),
     ("list_task_history", "hour_index"): (
-        "Set `start` and `end` to the same date. Count elapsed hours from local midnight, "
+        "Set `start` and `end` to the same date. Use the index in the report’s `hours` array, "
         "starting at 0. Repeated hours have distinct indexes."
     ),
     (
@@ -505,8 +573,20 @@ def enrich(spec):
             op["parameters"] = [p for p in op.get("parameters", []) if p["name"] != "undo_id"]
             for param in op["parameters"]:
                 param["schema"].pop("title", None)
-                if param["in"] == "query" and "description" not in param:
-                    name = param["name"]
+                name = param["name"]
+                if param["in"] == "path":
+                    param["description"] = PATH_DESCRIPTIONS[name]
+                elif param["in"] == "query":
+                    # Query keys can be omitted, but URLs cannot express JSON null.
+                    schema = param["schema"]
+                    branches = schema.get("anyOf", [])
+                    if (
+                        not param["required"]
+                        and len(branches) == 2
+                        and {"type": "null"} in branches
+                    ):
+                        del schema["anyOf"]
+                        schema.update(next(b for b in branches if b != {"type": "null"}))
                     description = PARAMETER_DESCRIPTIONS.get(
                         (op["operationId"], name), QUERY_DESCRIPTIONS.get(name)
                     )
@@ -517,8 +597,40 @@ def enrich(spec):
     spec["info"]["description"] = GUIDE.replace("{{permissions}}", permission_matrix(spec["paths"]))
 
 
+SUCCESS = {
+    "list_tasks": "Matching tasks and unfiltered workspace counts.",
+    "create_task": "The new task with account defaults applied.",
+    "get_task": "The task and its current version.",
+    "update_task": "The updated task. Completion returns the finished occurrence.",
+    "delete_task": "Task deleted.",
+    "preview_recurrence": "Up to three following dates.",
+    "preview_schedule": "Projected dates and end conditions.",
+    "pause_series": "The paused occurrence and optional resume date.",
+    "resume_series": "The active occurrence with its updated due date.",
+    "skip_occurrence": "Occurrence skipped.",
+    "list_workspaces": "Accessible workspaces and open task counts.",
+    "create_workspace": "The new workspace.",
+    "update_workspace": "The updated workspace and open task count.",
+    "delete_workspace": "Workspace deleted and tasks moved.",
+    "list_tags": "Visible tags and task counts.",
+    "create_tag": "The new tag.",
+    "update_tag": "The updated tag and its task count.",
+    "delete_tag": "Tag removed from tasks and schedules.",
+    "list_tagged_tasks": "One page of matching tasks across accessible workspaces.",
+    "get_activity_report": "Activity, current tasks and recurring projections.",
+    "list_task_history": "One page of matching events.",
+    "get_health": "The database is reachable.",
+}
+
+
 def _describe_responses(op, examples):
     level = op["x-permission"]
+    op["responses"]["500"] = {
+        "description": "Unexpected server error. Verify writes before retrying.",
+        "content": {
+            "text/plain": {"schema": {"type": "string"}, "example": "Internal Server Error"}
+        },
+    }
     for status, cases in _errors(op).items():
         media = {
             "schema": {
@@ -531,8 +643,8 @@ def _describe_responses(op, examples):
             media["example"] = {"detail": cases[0][0]}
         else:
             media["examples"] = {
-                f"case_{i}": {"summary": detail, "value": {"detail": detail}}
-                for i, (detail, _) in enumerate(cases, 1)
+                f"case_{i}": {"summary": detail, "description": advice, "value": {"detail": detail}}
+                for i, (detail, advice) in enumerate(cases, 1)
             }
         content = {"application/json": media}
         if status == 413:
@@ -541,19 +653,32 @@ def _describe_responses(op, examples):
                 "example": "Request Entity Too Large",
             }
         op["responses"][str(status)] = {
-            "description": " ".join(advice for _, advice in cases),
+            "description": cases[0][1]
+            if len(cases) == 1
+            else {
+                403: "Check permissions, workspace access and the IP allowlist.",
+                404: TASK_EDIT_MISSING[1],
+                409: "Refresh the resource and check the conflict before retrying.",
+                422: "Check the request fields and their allowed combinations.",
+            }[status],
             "content": content,
         }
     for status, response in op["responses"].items():
+        if status.startswith("2"):
+            response["description"] = SUCCESS[op["operationId"]]
         if status in {"200", "201"}:
             response["content"]["application/json"]["example"] = examples[op["operationId"]]
         if status == "204":
-            response["description"] = "Success. No response body."
-        if level != "public" and (status.startswith("2") or status == "429"):
+            response["description"] += " No response body."
+        if status == "401":
+            response["headers"] = {
+                "WWW-Authenticate": {"schema": {"type": "string"}, "example": "Bearer"}
+            }
+        elif level != "public":
             response["headers"] = {
                 name: {"schema": {"type": "integer"}, "description": description}
                 for name, description in {
-                    "X-RateLimit-Limit": "Maximum requests per account during the current rate-limit window.",
+                    "X-RateLimit-Limit": "Window limit per account or, for unauthenticated attempts, per client IP.",
                     "X-RateLimit-Remaining": "Requests still available.",
                     "X-RateLimit-Reset": "Window reset time in Unix seconds.",
                 }.items()
@@ -565,15 +690,70 @@ def _describe_responses(op, examples):
                 }
 
 
+def _describe_conditions(schemas):
+    # Keep conditional requirements separate from ReDoc's unconditional field list.
+    # PATCH also uses stored values, so the creation rules only apply to POST.
+    def supplied(name, condition):
+        return {"required": [name], "properties": {name: condition}}
+
+    dated = supplied("due_date", {"type": "string"})
+    timed = supplied("due_time", {"type": "string"})
+    schemas["TaskCreate"]["dependentSchemas"] = {
+        "due_time": {"if": timed, "then": dated},
+        "recurrence": {"if": supplied("recurrence", {"type": "object"}), "then": dated},
+        "reminder": {
+            "allOf": [
+                {"if": supplied("reminder", {"type": "integer"}), "then": timed},
+                {"if": supplied("reminder", {"type": "object"}), "then": {**dated, "not": timed}},
+            ]
+        },
+    }
+    schemas["MonthlyWeekday"]["dependentSchemas"] = {
+        "weekday": {
+            "if": supplied("weekday", {"const": "workday"}),
+            "then": supplied("working_days", {"type": "array"}),
+            "else": {"properties": {"working_days": {"type": "null"}}},
+        }
+    }
+
+    def fixed(frequency):
+        return {"properties": {"frequency": {"const": frequency}, "mode": {"const": "fixed"}}}
+
+    monthly = [
+        supplied("month_days", {"minItems": 1}),
+        supplied("monthly_weekday", {"type": "object"}),
+        supplied("last_day", {"const": True}),
+        supplied("days_before_end", {"type": "integer"}),
+    ]
+    schemas["Recurrence"]["dependentSchemas"] = {
+        "frequency": {"if": {"anyOf": monthly}, "then": {**fixed("month"), "oneOf": monthly}},
+        "weekdays": {"if": supplied("weekdays", {"minItems": 1}), "then": fixed("week")},
+        "months": {"if": supplied("months", {"minItems": 1}), "then": fixed("year")},
+        "use_working_days": {
+            "if": supplied("use_working_days", {"const": True}),
+            "then": {
+                "required": ["weekdays"],
+                "properties": {"weekdays": {"minItems": 1}, "interval": {"const": 1}},
+            },
+        },
+        "mode": {
+            "if": supplied("mode", {"const": "completion"}),
+            "then": {"properties": {"overdue": {"const": "skip"}}},
+        },
+        "until": {
+            "if": supplied("until", {"type": "string"}),
+            "then": {"properties": {"remaining": {"type": "null"}}},
+        },
+    }
+
+
 def _describe_schemas(schemas):
+    _describe_conditions(schemas)
     for unused in ("HTTPValidationError", "ValidationError"):
         schemas.pop(unused, None)
     priority = schemas["TaskCreate"]["properties"]["priority"]
     priority.pop("default", None)
-    priority["description"] = (
-        "Omit to use the account's default priority, initially `medium`. "
-        "An explicit priority overrides the account setting for this task."
-    )
+    priority["description"] = "Omit to use the account's default priority, initially `medium`."
     overdue = schemas["Recurrence"]["properties"]["overdue"]
     overdue.pop("default", None)
     overdue["description"] = (
@@ -584,6 +764,13 @@ def _describe_schemas(schemas):
         "Use `one` for this occurrence or `future` for this and subsequent occurrences. "
         "Changes to `recurrence` always affect the series."
     )
+    item = schemas["TaskListItem"]["properties"]
+    item["overdue"]["description"] = (
+        "True for active tasks matching `view=overdue`, including past all-day tasks. Omitted otherwise."
+    )
+    item["final_occurrence"]["description"] = (
+        "True for open tasks matching `series_status=final` by count, end date or calendar limit. Omitted otherwise."
+    )
     for schema in schemas.values():
         # ReDoc otherwise repeats generated field titles for every nullable branch.
         for prop in schema.get("properties", {}).values():
@@ -591,21 +778,106 @@ def _describe_schemas(schemas):
         for key, detail in {
             "is_primary": "True for the account's protected workspace, initially named Personal. Renaming it or changing the preferred workspace leaves this flag unchanged.",
             "open_count": "Incomplete tasks in this workspace, including paused tasks.",
-            "reminder": "One [email reminder](#section/Guides/Email-reminders) per dated task. Use minutes before a timed deadline or a local day and time for an all-day task. Send null to clear.",
+            "reminder": "[Email reminder](#section/Guides/Email-reminders) in minutes before a timed deadline, or a local day and time for an all-day task.",
+            "series_time": "Local time for future occurrences, which may differ from this task’s time.",
+            "scheduled_date": "Occurrence date before one-off edits to the due date.",
+            "anchor_day": "Intended day of the month, preserved across shorter months.",
             "snoozed_until": "UTC time of the next email while this reminder is snoozed.",
+            "on_time": "Completions on time in the account timezone at completion. Later timezone changes preserve this result.",
             "reminder_at": "Calculated UTC reminder time for this occurrence. Independent of delivery status.",
             "days_before": "0 on the due date or 1 on the previous day.",
             "time": "Local reminder time in 24-hour `HH:MM` format.",
-            "due_time": "Local time in 24-hour `HH:MM` format. Requires `due_date`.",
+            "due_time": "Local time in 24-hour `HH:MM` format. Requires `due_date`. Repeated times use the first occurrence. Skipped times move to the first valid minute after the gap.",
             "due_date": "Calendar date in the account timezone (`YYYY-MM-DD`).",
             "tag_ids": "Up to ten distinct tag IDs.",
             "weekdays": WEEKDAY_NUMBERING,
-            "weekday": "For numeric values, " + WEEKDAY_NUMBERING,
-            "working_days": WEEKDAY_NUMBERING,
+            "weekday": WEEKDAY_NUMBERING
+            + " Use `weekday` for Monday–Friday or `workday` for `working_days`.",
+            "working_days": WEEKDAY_NUMBERING
+            + " Required for `workday`, otherwise omitted or null.",
             "updated_at": "Pass as `expected_updated_at` to detect concurrent edits.",
         }.items():
             if key in schema.get("properties", {}):
                 schema["properties"][key]["description"] = detail
+
+    for kind in ("TaskCreate", "TaskUpdate"):
+        fields = schemas[kind]["properties"]
+        fields["title"]["description"] = "Nonblank title after trimming."
+    for kind in ("WorkspaceCreate", "WorkspaceUpdate", "TagCreate", "TagUpdate"):
+        schemas[kind]["properties"]["name"]["description"] = (
+            "Nonblank after trimming, unique per account ignoring case."
+        )
+
+    descriptions = {
+        "TaskCreate": {
+            "tag_ids": "Up to ten distinct IDs from `GET /tags`. Hidden or duplicate IDs return 422.",
+            "reminder": "[Email reminder](#section/Guides/Email-reminders) in minutes for timed tasks or a day and time for all-day tasks. Send null to skip the account default.",
+        },
+        "TaskUpdate": {
+            "recurrence": "Full replacement rule, or null to stop repeating.",
+            "tag_ids": "Replace all tags with up to ten distinct visible IDs. Send `[]` to clear.",
+            "due_date": "Local date. Clearing it removes the time and reminder. Stop an active series in the same request.",
+            "reminder": "Omit to keep, send null to clear. Any value you resend must still be [deliverable](#section/Guides/Email-reminders).",
+        },
+        "TaskPage": {
+            "refresh_after": "Seconds until the next timed deadline today in this workspace or an earlier snooze expiry on this page."
+        },
+        "TagRead": {
+            "task_count": "Visible tasks with this tag, including paused and completed tasks."
+        },
+        "TaggedTask": {"workspace": "Current workspace name."},
+        "PauseRequest": {
+            "resume_on": "Future local date that leaves a valid occurrence. Omit or send null to pause indefinitely."
+        },
+        "Recurrence": {
+            "weekdays": WEEKDAY_NUMBERING + " Fixed weekly rules only.",
+            "use_working_days": "Supply `weekdays` explicitly and use interval 1.",
+            "months": "Month numbers for fixed yearly schedules only.",
+            "until": "Inclusive end date on or after the first scheduled date. Omit `remaining`.",
+            "remaining": "Count including this occurrence. Omit `until`.",
+        },
+        "MonthlyWeekday": {"position": "First through fourth matching day, or −1 for the last."},
+        "Schedule": {
+            "remaining": "Occurrences left including the current one if shown, zero when exhausted or null without a count limit.",
+            "final": "Last date, possibly beyond the preview for count limits, or null if unknown or exhausted.",
+        },
+        "ActivityReport": {
+            "days": "Local dates with matching events.",
+            "tasks": "Current tasks matching the filters, independent of report dates.",
+            "hours": "Elapsed hours from local midnight on the end date (23 or 25 across a one-hour clock change).",
+        },
+        "DailyActivity": {
+            "dated": "Completions with a due date, including timed tasks.",
+            "seconds": "Total elapsed seconds for completed tasks, excluding pauses and time before a generated task’s due day.",
+            "generated": "Generated occurrences, counted separately from `created`.",
+            "on_time": "Dated completions by the deadline or by the end of the local due date. Later timezone changes preserve the result.",
+        },
+        "SeriesActivity": {
+            "state": "Current matching occurrence status, or `history` if none matches.",
+            "streak": "Consecutive completions in filtered events. Skipped or missed occurrences reset it.",
+            "longest": "Longest completion streak in those events.",
+        },
+        "RecurringActivity": {
+            "forecast": "Projected successors of active tasks from today through six days ahead, using future workspace and priority."
+        },
+        "HistoryEvent": {
+            "id": "Task ID shared by events for the same task.",
+            "occurred_at": "Event time, including local noon for calculated misses.",
+            "kind": "Recorded event (`completed` for both `on_time` and `late`).",
+        },
+    }
+    schemas["HistoryEvent"]["description"] = (
+        "Task ID, title and workspace are current and become null after deletion. "
+        "Due values and series ID describe the event."
+    )
+    schemas["Recurrence"]["description"] = (
+        "Choose at most one fixed monthly pattern (`month_days`, `monthly_weekday`, "
+        "`last_day` or `days_before_end`). Date lists are sorted and deduplicated."
+    )
+    schemas["Schedule"]["properties"]["dates"]["maxItems"] = 10
+    for name, fields in descriptions.items():
+        for key, detail in fields.items():
+            schemas[name]["properties"][key]["description"] = detail
 
 
 def _response_examples():
@@ -628,6 +900,10 @@ def _response_examples():
     series = {
         **task,
         **PREVIEW,
+        "recurrence": SavedRecurrence.model_validate(PATTERN).model_dump(mode="json"),
+        "series_time": "10:30",
+        "due_time": "10:30",
+        "updated_at": SERIES_VERSION,
         "id": RECURRING_TASK_ID,
         "series_id": "95081d02-c683-4d4a-b1af-2476421ceca7",
         "title": "Review open support requests",
@@ -641,14 +917,34 @@ def _response_examples():
         "is_primary": False,
         "open_count": 0,
     }
-    tagged = [
-        {**task, "tag_ids": [tag["id"]]},
-        series,
-    ]
+    assigned = {**task, "tag_ids": [tag["id"]], "updated_at": TASK_VERSION}
+    tagged = [assigned, series]
+    completed_at = "2030-01-02T10:00:00Z"
+    completed = {
+        **assigned,
+        "completed": True,
+        "completed_at": completed_at,
+        "updated_at": completed_at,
+    }
+    in_use = {**tag, "task_count": len(tagged)}
+    active_workspace = {**workspace, "open_count": len(tagged)}
+    snapshot_fields = (
+        "workspace_id",
+        "id",
+        "title",
+        "priority",
+        "due_date",
+        "completed",
+        "completed_at",
+        "paused",
+    )
     tagged_fields = ("id", "title", "description", "due_date", "due_time", "paused", "completed")
     return {
         "list_tasks": {
-            "items": [{**item, "reminder_at": "2030-01-07T09:15:00Z"} for item in tagged],
+            "items": [
+                {**assigned, "reminder_at": "2030-01-07T09:15:00Z"},
+                {**series, "reminder_at": "2030-01-07T10:15:00Z"},
+            ],
             "total": 2,
             "page": 1,
             "page_size": 10,
@@ -664,18 +960,13 @@ def _response_examples():
             },
         },
         "create_task": task,
-        "get_task": task,
-        "update_task": {
-            **task,
-            "completed": True,
-            "completed_at": "2030-01-02T10:00:00Z",
-            "updated_at": "2030-01-02T10:00:00Z",
-        },
-        "pause_series": {**series, "paused": True},
-        "resume_series": series,
-        "list_tags": [{**tag, "task_count": 2}],
+        "get_task": assigned,
+        "update_task": completed,
+        "pause_series": {**series, "paused": True, "updated_at": PAUSED_VERSION},
+        "resume_series": {**series, "updated_at": "2030-01-03T09:15:00Z"},
+        "list_tags": [in_use],
         "create_tag": tag,
-        "update_tag": {**tag, **BODIES["update_tag"]},
+        "update_tag": {**in_use, **BODIES["update_tag"]},
         "list_workspaces": [
             {
                 **workspace,
@@ -684,20 +975,20 @@ def _response_examples():
                 "name": "Personal",
                 "icon": "home",
             },
-            {**workspace, "open_count": len(tagged)},
+            active_workspace,
         ],
         "create_workspace": workspace,
-        "update_workspace": {**workspace, **BODIES["update_workspace"]},
+        "update_workspace": {**active_workspace, **BODIES["update_workspace"]},
         "get_health": {"status": "ok"},
         "get_activity_report": {
             "days": [
                 {
-                    "day": "2030-01-07",
-                    "created": 3,
-                    "completed": 2,
-                    "dated": 2,
+                    "day": "2030-01-02",
+                    "created": 0,
+                    "completed": 1,
+                    "dated": 1,
                     "on_time": 1,
-                    "seconds": 7200,
+                    "seconds": 93600,
                     "reopened": 0,
                     "deleted": 0,
                     "rescheduled": 0,
@@ -711,9 +1002,43 @@ def _response_examples():
                     "deleted_open": 0,
                 }
             ],
-            "tasks": [],
+            "tasks": [
+                {
+                    **{key: item[key] for key in snapshot_fields},
+                    "created": item["created_at"][:10],
+                    "due_at": f"{item['due_date']}T{item['due_time']}:00Z",
+                }
+                for item in (series, completed)
+            ],
             "timezone": "UTC",
-            "recurring": {"series": [], "forecast": []},
+            # The example report runs January 3, before the pause.
+            "recurring": {
+                "series": [
+                    {
+                        "id": series["series_id"],
+                        "title": series["title"],
+                        "state": "active",
+                        "completed": 0,
+                        "skipped": 0,
+                        "missed": 0,
+                        "generated": 0,
+                        "paused": 0,
+                        "resumed": 0,
+                        "schedule_changed": 0,
+                        "stopped": 0,
+                        "on_time": 0,
+                        "streak": 0,
+                        "longest": 0,
+                    }
+                ],
+                "forecast": [
+                    {
+                        "due_date": "2030-01-09",
+                        "priority": series["priority"],
+                        "workspace_id": WORKSPACE_ID,
+                    }
+                ],
+            },
         },
         "list_task_history": {
             "page": 1,
@@ -724,7 +1049,7 @@ def _response_examples():
                     "id": task["id"],
                     "workspace_id": task["workspace_id"],
                     "title": task["title"],
-                    "occurred_at": "2030-01-02T10:00:00Z",
+                    "occurred_at": completed_at,
                     "series_id": None,
                     "kind": "completed",
                     "previous_due": None,

@@ -26,6 +26,12 @@ export const occurrence = {
   scheduled_date: task.due_date,
   anchor_day: 2,
   recurrence: {
+    overdue: 'skip',
+    use_working_days: false,
+    months: [],
+    days_before_end: null,
+    monthly_weekday: null,
+    month_days: [],
     frequency: 'day',
     interval: 1,
     mode: 'fixed',
@@ -66,8 +72,7 @@ export function selectTasks(tasks: readonly Task[], selection: TaskSelection): T
     if (view === 'upcoming' && (task.completed || !task.due_date || task.due_date <= today))
       return false;
     if (view === 'today' && (task.completed || task.due_date !== today)) return false;
-    if (view === 'overdue' && (task.completed || !task.due_date || task.due_date >= today))
-      return false;
+    if (view === 'overdue' && !task.overdue) return false;
     if (view === 'completed' && !task.completed) return false;
     if (view === 'all') {
       const state = task.completed ? 'completed' : task.paused ? 'paused' : 'active';

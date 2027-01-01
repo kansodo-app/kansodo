@@ -160,7 +160,7 @@ describe('analytics', () => {
       tasks.slice(7),
     ]);
   });
-  it('moves timed tasks from due today to overdue without double counting', () => {
+  it('moves timed tasks from due later today to overdue without double counting', () => {
     const task = { ...sample, due_date: week.end, due_at: week.end + 'T11:00:00Z' };
     const allDay = { ...sample, due_date: week.end };
     const at = (now: number) => workload([task, allDay], week.end, 'monday', [], [], now);
@@ -170,7 +170,7 @@ describe('analytics', () => {
     expect(before.deadlines[1].tasks).toEqual([task, allDay]);
     const due = at(deadline);
     expect(due.overdue).toEqual([task]);
-    expect(due.deadlines[1].tasks).toEqual([allDay]);
+    expect(due.deadlines[1]).toEqual({ label: 'Due later today', tasks: [allDay] });
     expect(at(Date.parse(week.end + 'T17:00:00Z')).lateDays).toBe(0.25);
   });
 

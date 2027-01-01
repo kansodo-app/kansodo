@@ -12,6 +12,7 @@ from kansodo.api.dependencies import (
     find_workspace,
     lock_account,
     owned_count,
+    sync_locked_schedules,
     sync_schedules,
     visible_workspaces,
 )
@@ -66,6 +67,7 @@ def update_workspace(
     workspace = find_workspace(session, user, workspace_id)
     if payload.name is not None:
         ensure_unique_name(session, user, Workspace, payload.name, excluding=workspace.id)
+    sync_locked_schedules(session, user)
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(workspace, key, value)
     open_count = session.scalar(open_task_count(user, workspace.id))

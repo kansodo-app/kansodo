@@ -1,3 +1,4 @@
+import { inputText } from '../../shared/text';
 import { ArrowDownWideNarrow, Search, X } from 'lucide-react';
 import { useRef } from 'react';
 import { sortLabels } from '../../shared/contracts';
@@ -56,9 +57,8 @@ export default function TaskToolbar({
           id="task-search"
           ref={searchInput}
           placeholder="Search…"
-          maxLength={200}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => setQuery(inputText(event.target, 200))}
         />
         {query && (
           <button

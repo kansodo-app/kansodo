@@ -194,6 +194,7 @@ class TaskActivity(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     owner_id: Mapped[str] = mapped_column(String(255))
     active_seconds: Mapped[float | None]
+    on_time: Mapped[bool | None]
     task_id: Mapped[UUID]
     workspace_id: Mapped[UUID]
     priority: Mapped[str] = mapped_column(String(10))

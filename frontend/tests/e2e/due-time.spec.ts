@@ -299,3 +299,30 @@ test('tasks with and without a reminder keep their columns aligned', async ({ pa
     });
   expect(Math.abs(rightInset)).toBeLessThan(1);
 });
+
+test('a skipped local time and a full Unicode title survive saving and editing', async ({
+  page,
+  register,
+}) => {
+  await register('clock-change');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const title = '📝'.repeat(200);
+  const name = page.getByLabel('Task name', { exact: true });
+  const time = page.getByLabel('Due time', { exact: true });
+  await button('New task').click();
+  await name.fill(title + 'x');
+  await expect(name).toHaveValue(title);
+  await page.getByLabel('Due date', { exact: true }).fill('2099-03-08');
+  await time.fill('02:30');
+  await page.getByLabel('Email reminder', { exact: true }).selectOption('0');
+  await expect(page.getByText(/clock skips 02:30/)).toBeVisible();
+  await button('Add task').click();
+  await expect(page.locator('.due-date time')).toHaveText('03:00');
+  await expect(page.locator('.reminder-badge')).toHaveText(/03:00/);
+  await button(title).click();
+  await expect(time).toHaveValue('02:30');
+  await expect(name).toHaveValue(title);
+  await name.fill('A' + title.slice(2));
+  await button('Save changes').click();
+  await expect(button('A' + title.slice(2))).toBeVisible();
+});

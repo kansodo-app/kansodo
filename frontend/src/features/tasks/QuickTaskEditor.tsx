@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Preferences, Reminder, Task, TaskUpdate } from '../../shared/contracts';
-import { dueLabel, formatTime } from '../../shared/dates';
+import { dueLabel, effectiveDeadline } from '../../shared/dates';
 import Modal from '../../shared/ui/Modal';
 import { SubmitButton, ValidatedForm } from '../../shared/ui/ValidatedForm';
 import { useModalAction } from '../../shared/useActionFeedback';
@@ -60,13 +60,14 @@ export default function QuickTaskEditor({
     field === 'reminder' ||
     fields.incompatible ||
     fields.passed ||
-    fields.deliveryDisabled ||
+    fields.deliveryError ||
     choice !== undefined;
   let description = recurring ? 'This occurrence only' : '';
   if (field === 'reminder') {
-    const day = dueLabel(due, preferences, today);
+    const effective = effectiveDeadline(due, dueTime, preferences);
+    const day = dueLabel(effective?.date ?? due, preferences, today);
     const date = day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day;
-    const time = dueTime ? ' at ' + formatTime(dueTime, preferences.time_format) : '';
+    const time = effective ? ' at ' + effective.label : '';
     description = 'Due ' + date + time + (recurring ? ' · ' + description : '');
   }
 

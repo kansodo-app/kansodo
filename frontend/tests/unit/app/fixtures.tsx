@@ -83,7 +83,12 @@ export function taskCheckboxes() {
 
 export function taskPage(tasks: Task[], options: TaskListQuery = {}): TaskPage {
   const today = options.today || '2026-11-01';
-  const items = selectTasks(tasks, {
+  const rows = tasks.map((task) =>
+    !task.completed && !task.paused && task.due_date && task.due_date < today
+      ? { ...task, overdue: true }
+      : task,
+  );
+  const items = selectTasks(rows, {
     view: 'all',
     status: 'all',
     priority: [],
@@ -91,7 +96,7 @@ export function taskPage(tasks: Task[], options: TaskListQuery = {}): TaskPage {
     ...options,
     today,
   });
-  const open = tasks.filter((task) => !task.completed);
+  const open = rows.filter((task) => !task.completed);
   const active = open.filter((task) => !task.paused);
   const page = options.page || 1;
   const pageSize = options.page_size || 25;
@@ -107,7 +112,7 @@ export function taskPage(tasks: Task[], options: TaskListQuery = {}): TaskPage {
       paused: open.length - active.length,
       completed: tasks.length - open.length,
       upcoming: active.filter((task) => task.due_date && task.due_date > today).length,
-      overdue: active.filter((task) => task.due_date && task.due_date < today).length,
+      overdue: active.filter((task) => task.overdue).length,
       due_today: active.filter((task) => task.due_date === today).length,
     },
   };
