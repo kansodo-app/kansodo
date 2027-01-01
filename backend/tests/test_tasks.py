@@ -62,7 +62,9 @@ def test_task_lifecycle(client, headers):
     read = client.get(path, headers=headers)
     assert read.json() == task
     assert read.headers["cache-control"] == "no-store"
-    assert client.get("/api/tasks", headers=headers).json()["items"] == [task]
+    listed = client.get("/api/tasks", headers=headers, params={"today": task["due_date"]}).json()
+    assert listed["items"] == [task]
+    assert listed["counts"]["due_today"] == 1
     updated = client.patch(
         path,
         headers=headers,
@@ -166,12 +168,10 @@ def test_pagination_is_bounded_stable_and_owner_scoped(client, seed_tasks, heade
         result = client.get("/api/tasks", headers=headers, params={"page": page}).json()
         assert result["items"] == []
         assert result["total"] == 61
+    # Shared page and page_size boundaries are covered for every collection in
+    # test_pagination_on_all_task_collections.
     for query in [
-        "page=0",
         "page=-1",
-        "page=1000001",
-        "page_size=0",
-        "page_size=101",
         "page_size=1000000",
         "view=bogus",
         "status=bogus",

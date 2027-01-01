@@ -12,7 +12,6 @@ vi.mock(import('../../src/shared/api'), async (importOriginal) => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.resetAllMocks();
 });
 

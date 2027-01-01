@@ -235,7 +235,18 @@ export default function App() {
       </>
     );
 
-  const preferencesError = preferencesFailure ? "We couldn't load your preferences." : '';
+  // Defer email links while editing so a late response cannot retarget a draft.
+  const canOpenReminder =
+    taskPage &&
+    workspace &&
+    !preferencesLoading &&
+    !taskDialogs &&
+    !workspaceEditor &&
+    !deletingWorkspace;
+  const preferencesError =
+    preferencesFailure && preferencesFailure !== 'refresh'
+      ? "We couldn't load your preferences."
+      : '';
   const preferencesBanner = preferencesFailure && preferencesFailure !== 'inline' && (
     <Banner
       tone="warning"
@@ -282,7 +293,7 @@ export default function App() {
           <>
             {notice && <AppToast notice={notice} onUndo={undoAction} />}
 
-            {taskPage && workspace && !preferencesLoading && (
+            {canOpenReminder && (
               <ReminderLink
                 preferences={preferences}
                 onNotice={(message, undoId) => {

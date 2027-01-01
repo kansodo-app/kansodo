@@ -165,43 +165,39 @@ it('uses the current timezone day when opening an empty picker and after timezon
   const user = userEvent.setup();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-01-01T01:30:00Z'));
-  try {
-    const onChange = vi.fn();
-    const { rerender } = render(
-      <DatePicker
-        value=""
-        onChange={onChange}
-        preferences={{
-          ...defaultPreferences,
-          timezone: 'America/Los_Angeles',
-        }}
-      />,
-    );
-    // The calendar must use the day at opening, rather than at mount time.
-    vi.setSystemTime(new Date('2026-01-02T01:30:00Z'));
-    await user.click(screen.getByRole('button', { name: 'Choose due date' }));
-    expect(screen.getByRole('button', { name: 'Jan 1, 2026' })).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Jan 1, 2026' })).toHaveAttribute(
-      'aria-current',
-      'date',
-    );
-    rerender(
-      <DatePicker
-        value=""
-        onChange={onChange}
-        preferences={{
-          ...defaultPreferences,
-          timezone: 'Asia/Tokyo',
-        }}
-      />,
-    );
-    expect(screen.getByRole('button', { name: 'Jan 2, 2026' })).toHaveAttribute(
-      'aria-current',
-      'date',
-    );
-    await user.click(screen.getByRole('button', { name: 'Today' }));
-    expect(onChange).toHaveBeenCalledWith('2026-01-02');
-  } finally {
-    vi.useRealTimers();
-  }
+  const onChange = vi.fn();
+  const { rerender } = render(
+    <DatePicker
+      value=""
+      onChange={onChange}
+      preferences={{
+        ...defaultPreferences,
+        timezone: 'America/Los_Angeles',
+      }}
+    />,
+  );
+  // The calendar must use the day at opening, rather than at mount time.
+  vi.setSystemTime(new Date('2026-01-02T01:30:00Z'));
+  await user.click(screen.getByRole('button', { name: 'Choose due date' }));
+  expect(screen.getByRole('button', { name: 'Jan 1, 2026' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Jan 1, 2026' })).toHaveAttribute(
+    'aria-current',
+    'date',
+  );
+  rerender(
+    <DatePicker
+      value=""
+      onChange={onChange}
+      preferences={{
+        ...defaultPreferences,
+        timezone: 'Asia/Tokyo',
+      }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'Jan 2, 2026' })).toHaveAttribute(
+    'aria-current',
+    'date',
+  );
+  await user.click(screen.getByRole('button', { name: 'Today' }));
+  expect(onChange).toHaveBeenCalledWith('2026-01-02');
 });

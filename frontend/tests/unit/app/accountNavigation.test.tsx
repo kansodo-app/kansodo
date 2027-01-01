@@ -53,17 +53,12 @@ it('clears optional profile names and falls back to a generic greeting', async (
 });
 
 it('uses a generic greeting when the token has no first name', async () => {
-  const claims = keycloak.tokenParsed;
   keycloak.tokenParsed = { preferred_username: 'test@example.com', email: 'test@example.com' };
-  try {
-    await renderTaskList();
-    expect(screen.getByText("Hello, there. Let's make room for what matters.")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Hello, test. Let's make room for what matters."),
-    ).not.toBeInTheDocument();
-  } finally {
-    keycloak.tokenParsed = claims;
-  }
+  await renderTaskList();
+  expect(screen.getByText("Hello, there. Let's make room for what matters.")).toBeInTheDocument();
+  expect(
+    screen.queryByText("Hello, test. Let's make room for what matters."),
+  ).not.toBeInTheDocument();
 });
 
 it('opens a direct account URL within the dashboard and supports browser navigation', async () => {

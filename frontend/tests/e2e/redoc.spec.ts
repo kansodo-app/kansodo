@@ -1,9 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
+const operationCount = 22;
+
 test('API response labels and JSON samples have sufficient contrast', async ({ page }) => {
   await page.goto('/api/v1/redoc#operation/create_task');
-  await expect(page.locator('.permission-badge')).toHaveCount(22);
+  await expect(page.locator('.permission-badge')).toHaveCount(operationCount);
   await expect(page.locator('.redoc-json .token.number:visible').first()).toBeVisible();
   await expect(page.locator('.redoc-json .token.boolean:visible').first()).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
@@ -51,25 +53,6 @@ test('optional filters show choices and optional body fields stay optional', asy
   await expect(reminder).not.toContainText('required');
 });
 
-test('the mobile permission matrix links to operations and shows workspace restrictions', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto('/api/v1/redoc#section/Getting-started/Permission-matrix');
-  const restricted = page.locator('.permission-badge').filter({ hasText: 'All workspaces' });
-  await expect(restricted).toHaveCount(6);
-  const links = page.locator('[data-section-id$="/Permission-matrix"] td a');
-  await expect(links).toHaveCount(22);
-  expect(
-    await links.evaluateAll((items) =>
-      items.every((item) => document.getElementById(item.getAttribute('href')!.slice(1))),
-    ),
-  ).toBe(true);
-
-  await links.getByText('POST /workspaces', { exact: true }).click();
-  await expect(page.locator('[id="operation/create_workspace"] h2')).toBeInViewport();
-});
-
 test('the sidebar uses the app font and consistent navigation styles', async ({ page }) => {
   await page.goto('/api/v1/redoc#operation/create_task');
   const menu = page.locator('.menu-content');
@@ -104,7 +87,7 @@ test('mobile guide links stay aligned after language samples are hidden', async 
     // Force a fresh render instead of navigating within the current document.
     await page.goto('about:blank');
     await page.goto('/api/v1/redoc#section/Guides/' + guide);
-    await expect(page.locator('.permission-badge')).toHaveCount(22);
+    await expect(page.locator('.permission-badge')).toHaveCount(operationCount);
     const heading = page.locator(`[data-section-id="section/Guides/${guide}"] h2`);
     const bottom = await page.locator('header').evaluate((el) => el.getBoundingClientRect().bottom);
     await expect
@@ -114,7 +97,7 @@ test('mobile guide links stay aligned after language samples are hidden', async 
   }
 });
 
-test('mobile navigation stays in the header and leaves linked headings visible', async ({
+test('mobile permission links and keyboard navigation keep destination headings visible', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -132,6 +115,7 @@ test('mobile navigation stays in the header and leaves linked headings visible',
   const heading = '[data-section-id$="/Permission-matrix"] h2';
   await expect(page.locator(heading)).toBeInViewport();
   expect(await top(heading)).toBeGreaterThanOrEqual(bottom);
+
   await toggle.press('Enter');
   await expect(menu).toBeVisible();
   await expect.poll(() => top('.menu-content')).toBeGreaterThanOrEqual(bottom);
@@ -152,6 +136,20 @@ test('mobile navigation stays in the header and leaves linked headings visible',
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(toggle).toBeFocused();
 
+  await test.step('each operation has a distinct permission link and a destination', async () => {
+    const restricted = page.locator('.permission-badge').filter({ hasText: 'All workspaces' });
+    await expect(restricted).toHaveCount(6);
+    const links = page.locator('[data-section-id$="/Permission-matrix"] td a');
+    await expect(links).toHaveCount(operationCount);
+    const targets = await links.evaluateAll((items) =>
+      items.map((item) => document.getElementById(item.getAttribute('href')!.slice(1))?.id),
+    );
+    for (const target of targets) expect(target).toMatch(/^operation\//);
+    expect(new Set(targets).size).toBe(operationCount);
+    await links.getByText('POST /workspaces', { exact: true }).click();
+    await expect(page.locator('[id="operation/create_workspace"] h2')).toBeInViewport();
+  });
+
   await toggle.press('Enter');
   await expect(menu).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -163,15 +161,17 @@ test('mobile navigation stays in the header and leaves linked headings visible',
 test('laptop samples fit their columns and schema labels stay concise', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/api/v1/redoc#operation/update_task');
-  await expect(page.locator('.permission-badge')).toHaveCount(22);
+  await expect(page.locator('.permission-badge')).toHaveCount(operationCount);
   const operation = page.locator('[data-section-id$="/operation/update_task"]');
   await expect(operation).not.toContainText('Workspace Id');
   await expect(operation.locator('p code').filter({ hasText: 'scope' }).first()).toBeVisible();
   const samples = page.locator('#docs pre:visible');
+  await expect(samples.first()).toBeVisible();
   await expect
     .poll(() =>
-      samples.evaluateAll((blocks) =>
-        blocks.every((block) => block.scrollWidth <= block.clientWidth + 1),
+      samples.evaluateAll(
+        (blocks) =>
+          blocks.length > 0 && blocks.every((block) => block.scrollWidth <= block.clientWidth + 1),
       ),
     )
     .toBe(true);

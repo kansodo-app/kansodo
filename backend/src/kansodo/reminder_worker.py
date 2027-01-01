@@ -110,9 +110,15 @@ def dispatch_one(factory, settings, *, send=deliver, clock=utc_now):
             # SMTP, so defer only this claim without spending a delivery attempt.
             job = session.get(ReminderDelivery, key, with_for_update=True)
             if job and job.status == "sending" and job.next_attempt == claim_until:
-                job.status = "pending"
-                job.next_attempt = clock() + timedelta(seconds=30)
+                now = clock()
+                deadline = job.scheduled_at + GRACE
                 job.attempts -= 1
+                if now >= deadline:
+                    job.status = "expired"
+                    job.next_attempt = None
+                else:
+                    job.status = "pending"
+                    job.next_attempt = min(now + timedelta(seconds=30), deadline)
                 session.commit()
             return True
         except OperationalError as exc:
@@ -135,7 +141,15 @@ def dispatch_one(factory, settings, *, send=deliver, clock=utc_now):
         prefs = session.get(AccountPreferences, owner) or Preferences()
         now = clock()
         job.next_attempt = None
-        if not prefs.email_reminders or not matches(job, task, ZoneInfo(prefs.timezone)):
+        zone = ZoneInfo(prefs.timezone)
+        if not prefs.email_reminders or not matches(job, task, zone):
+            job.status = "cancelled"
+        elif (
+            task.recurrence
+            and task.recurrence.get("overdue") == "auto_skip"
+            and task.due_date < now.astimezone(zone).date()
+        ):
+            # Midnight may have passed since the last successful series scan.
             job.status = "cancelled"
         elif now - job.scheduled_at > GRACE:
             job.status = "expired"
@@ -198,6 +212,10 @@ def run_worker(factory, settings, send):
     while True:
         try:
             advance_series(factory)
+        except Exception as exc:
+            # Existing deliveries are independently validated under the owner lock.
+            log.error("Reminder schedule scan failed (%s)", type(exc).__name__)
+        try:
             until = time.monotonic() + 15
             while time.monotonic() < until and dispatch_one(factory, settings, send=send):
                 pass

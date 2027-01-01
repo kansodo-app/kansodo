@@ -281,3 +281,59 @@ it('refreshes due counts after editing a tagged task in settings', async () => {
   expect(await screen.findByRole('button', { name: 'Upcoming 0' })).toBeVisible();
   expect(api.list).toHaveBeenCalledOnce();
 });
+
+it('keeps the preferences draft and leave guard when a background refresh fails', async () => {
+  const user = userEvent.setup();
+  await renderTaskList();
+  await openAccount(user);
+  await user.click(screen.getByRole('button', { name: 'Preferences' }));
+  await user.selectOptions(screen.getByLabelText('Default priority'), 'high');
+  vi.mocked(api.preferences).mockRejectedValueOnce(new Error('Offline'));
+  await act(async () => fireEvent.focus(window));
+  expect(screen.getByLabelText('Default priority')).toHaveValue('high');
+  const warning = screen.getByRole('alert');
+  expect(warning).toHaveTextContent("We couldn't refresh your preferences.");
+  await user.click(within(warning).getByRole('button', { name: 'Dismiss warning' }));
+  await user.click(screen.getByRole('button', { name: 'Profile' }));
+  expect(screen.getByRole('dialog', { name: 'Unsaved changes' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByLabelText('Default priority')).toHaveValue('high');
+});
+
+it('uses the refreshed workspace total when the sidebar counts request fails', async () => {
+  const user = userEvent.setup();
+  await renderTaskList();
+  await openAccount(user);
+  expect(screen.getByRole('button', { name: 'My tasks 1' })).toBeVisible();
+  vi.mocked(api.workspaces).mockResolvedValue([{ ...personalWorkspace, open_count: 0 }]);
+  vi.mocked(api.taskCounts).mockRejectedValueOnce(new Error('Offline'));
+  await act(async () => fireEvent.focus(window));
+  expect(screen.getByRole('button', { name: 'My tasks 0' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Upcoming' })).toBeVisible();
+  const next = deferred<TaskPage>();
+  vi.mocked(api.list).mockReturnValueOnce(next.promise);
+  await user.click(screen.getByRole('button', { name: 'My tasks 0' }));
+  expect(screen.getByText('Gathering your tasks…')).toBeVisible();
+  await act(async () => next.resolve(taskPage([done])));
+  expect(screen.getByRole('button', { name: 'Upcoming 0' })).toBeVisible();
+});
+
+it('defers hidden deadline and storage refreshes until the tab becomes visible', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-01T23:59:50Z'));
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.mocked(api.list).mockResolvedValueOnce({ ...taskPage([task]), refresh_after: 5 });
+  await renderTaskList();
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event('visibilitychange'));
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  fireEvent(window, new StorageEvent('storage', { key: 'kansodo.workspace.current.preferences' }));
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(api.list).toHaveBeenCalledOnce();
+  expect(api.preferences).toHaveBeenCalledOnce();
+  hidden.mockReturnValue(false);
+  await act(async () => fireEvent(document, new Event('visibilitychange')));
+  expect(api.list).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(api.list).mock.lastCall?.[1]?.today).toBe('2026-11-02');
+  expect(api.preferences).toHaveBeenCalledTimes(2);
+});

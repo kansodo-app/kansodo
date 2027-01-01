@@ -1,26 +1,19 @@
+import json
 from datetime import timedelta
 from threading import Event
-from unittest.mock import Mock, call
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from api_helpers import create_token, request_deletion
 from kansodo import deletion_worker, deletions
 from kansodo.db.accounts import blocked
 from kansodo.db.models import AccountDeletion, DeletedAccount, Task, utc_now
-from kansodo.deletion_provider import RemovalEvent, Unconfirmed
+from kansodo.deletion_provider import RemovalEvent
 from kansodo.deletion_worker import alerts, ingest
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
-
-
-def request_deletion(client, headers):
-    return client.request(
-        "DELETE",
-        "/api/account",
-        headers=headers,
-        json={"current_password": "private", "confirmation": "DELETE"},
-    )
 
 
 def make_due(factory, operation):
@@ -90,17 +83,33 @@ def test_crash_before_authorization_and_stale_claim(app, owner_id, deletion_tran
         assert not session.get(DeletedAccount, owner_id)
 
 
-def test_overdue_monitor_and_duplicate_admin_event(app, owner_id, caplog, deletion_transport):
+def deliver_admin_event(app, capture_requests, event, *, acknowledgment="acknowledged"):
+    account = app.state.account_service
+    upstream = capture_requests(
+        account,
+        httpx2.Response(200, json=[event.model_dump(mode="json")]),
+        httpx2.Response(200, json={"state": acknowledgment}),
+    )
+    ingest(app.state.session_factory, account.deletion_provider())
+    fetch, ack = [call.args[0] for call in upstream.call_args_list]
+    assert fetch.url.path.endswith("/events") and ack.url.path.endswith("/ack")
+    assert json.loads(ack.content) == [
+        {"operation": str(event.operation), "subject": event.subject}
+    ]
+
+
+def test_overdue_monitor_and_duplicate_admin_event(
+    app, owner_id, caplog, deletion_transport, capture_requests
+):
     factory = app.state.session_factory
-    provider = Mock()
     event = RemovalEvent(
         operation=uuid4(), subject=owner_id, created=utc_now() - timedelta(minutes=16)
     )
-    provider.events.return_value = [event]
-    provider.acknowledge.side_effect = [Unconfirmed, None]
-    ingest(factory, provider)
-    ingest(factory, provider)
-    assert provider.acknowledge.call_args_list == [call([event]), call([event])]
+    deliver_admin_event(app, capture_requests, event, acknowledgment="pending")
+    assert "acknowledgment failed" in caplog.text
+    with factory() as session:
+        assert blocked(session, owner_id)
+    deliver_admin_event(app, capture_requests, event)
     alerts(factory)
     assert f"operation={event.operation} category=verifying_absence" in caplog.text
     assert owner_id not in caplog.text
@@ -194,6 +203,66 @@ def test_conflicting_approval_never_unlocks_or_deletes(
         assert blocked(session, owner_id)
 
 
+@pytest.mark.parametrize("mismatch", ["operation", "subject"])
+def test_mismatched_absence_confirmation_never_purges_local_data(
+    app, owner_id, seed_tasks, capture_requests, mismatch
+):
+    factory = app.state.session_factory
+    [task] = seed_tasks(1)
+    operation = uuid4()
+    with factory.begin() as session:
+        session.add(
+            AccountDeletion(
+                operation_id=operation, owner_id=owner_id, source="self_service", state="authorized"
+            )
+        )
+    identity = {"operation": str(operation), "subject": owner_id}
+    account = app.state.account_service
+    upstream = capture_requests(
+        account,
+        httpx2.Response(200, json={**identity, "state": "completed"}),
+        httpx2.Response(200, json={**identity, mismatch: str(uuid4()), "state": "absent"}),
+    )
+    assert deletions.process_one(factory, account.deletion_provider())
+    requests = [call.args[0] for call in upstream.call_args_list]
+    assert [r.url.path.split("/")[-1] for r in requests] == ["complete", "status"]
+    assert all(json.loads(r.content) == identity for r in requests)
+    with factory() as session:
+        assert session.get(AccountDeletion, operation).state == "review"
+        assert blocked(session, owner_id)
+        assert session.get(Task, UUID(task)).owner_id == owner_id
+        assert session.get(DeletedAccount, owner_id) is None
+
+
+def test_admin_removal_supersedes_an_unconfirmed_deletion(
+    app, client, headers, owner_id, deletion_transport, seed_tasks, capture_requests
+):
+    factory = app.state.session_factory
+    [task] = seed_tasks(1)
+    deletion_transport(httpx2.ReadTimeout("lost response"))
+    pending = request_deletion(client, headers)
+    assert pending.status_code == 503
+    original = UUID(pending.json()["reference"])
+    make_due(factory, original)
+    claim = deletions.claim_one(factory)
+
+    event = RemovalEvent(operation=uuid4(), subject=owner_id, created=utc_now())
+    deliver_admin_event(app, capture_requests, event)
+
+    # A late close from the old worker must not release the administrator's block.
+    deletions.apply_result(factory, claim, "closed")
+    with factory() as session:
+        assert session.get(AccountDeletion, original) is None
+        assert session.get(AccountDeletion, event.operation).state == "verifying_absence"
+        assert session.get(Task, UUID(task))
+    assert client.get("/api/tasks", headers=headers).status_code == 401
+    deletion_transport("absent")
+    assert deletions.process_one(factory, app.state.account_service.deletion_provider())
+    with factory() as session:
+        assert deletions.finished(session, owner_id)
+        assert session.get(Task, UUID(task)) is None
+
+
 @pytest.mark.parametrize("pat", [False, True])
 def test_writer_waiting_on_owner_lock_rechecks_after_block_commits(
     app, client, headers, owner_id, pat
@@ -207,8 +276,7 @@ def test_writer_waiting_on_owner_lock_rechecks_after_block_commits(
     factory = app.state.session_factory
     entered = Event()
     if pat:
-        token = client.post("/api/account/tokens", headers=headers, json={"name": "Waiting"}).json()
-        headers = {"Authorization": "Bearer " + token["secret"]}
+        headers, _ = create_token(client, headers)
 
     def before_lock(_conn, _cursor, statement, *_args):
         if "pg_advisory_xact_lock" in statement:

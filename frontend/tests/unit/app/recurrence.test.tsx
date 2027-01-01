@@ -1,6 +1,6 @@
 import { task, renderLoadedApp, renderTaskList, serveTasks, freezeDate } from './fixtures';
 import { expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
 import { api } from '../../../src/shared/api';
@@ -160,15 +160,65 @@ it('keeps the edit scope and series actions inside the repeat settings panel', a
   expect(screen.getByText(/This task will stay active/)).toBeVisible();
 });
 
-it.each([
-  { remaining: 1, until: null },
-  { remaining: null, until: occurrence.due_date },
-])('shows the final occurrence for a series ending with %o', async (limit) => {
-  serveTasks([
-    { ...occurrence, recurrence: { ...occurrence.recurrence, ...limit }, final_occurrence: true },
-  ]);
+const lastByCount = {
+  ...occurrence,
+  id: 'last-by-count',
+  title: 'Last by count',
+  recurrence: { ...occurrence.recurrence, remaining: 1 },
+  final_occurrence: true,
+};
+
+it('shows final occurrence instead of the remaining count or end date only on final rows', async () => {
+  freezeDate('2026-11-01T12:00:00Z');
+  const lastByDate = {
+    ...occurrence,
+    id: 'last-by-date',
+    title: 'Last by date',
+    recurrence: { ...occurrence.recurrence, remaining: null, until: occurrence.due_date },
+    final_occurrence: true,
+  };
+  serveTasks([occurrence, lastByCount, lastByDate]);
   await renderTaskList(occurrence.title);
-  expect(screen.getByText('Final occurrence')).toBeVisible();
+  const row = (name: string) => within(screen.getByRole('button', { name }).closest('li')!);
+  for (const final of [lastByCount, lastByDate]) {
+    const item = row(final.title);
+    expect(item.getByText('Final occurrence')).toBeVisible();
+    expect(item.queryByText(/1 left|^Ends /)).toBeNull();
+  }
+  expect(row(occurrence.title).getByText('3 left')).toBeVisible();
+  expect(row(occurrence.title).queryByText('Final occurrence')).toBeNull();
+});
+
+it('keeps the series editor open after a failed skip and links undo to the successful retry', async () => {
+  const user = userEvent.setup();
+  freezeDate('2026-11-01T12:00:00Z');
+  serveTasks([lastByCount]);
+  vi.mocked(api.skip)
+    .mockRejectedValueOnce(new Error('Could not skip this occurrence.'))
+    .mockImplementationOnce(async () => {
+      serveTasks([]);
+    });
+  vi.mocked(api.undo).mockImplementationOnce(async () => {
+    serveTasks([lastByCount]);
+  });
+  await renderTaskList(lastByCount.title);
+  await user.click(screen.getByRole('button', { name: 'Edit ' + lastByCount.title }));
+  const skip = screen.getByRole('button', { name: 'Skip occurrence' });
+  await user.click(skip);
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not skip this occurrence.');
+  expect(skip).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+  await user.click(skip);
+  expect(api.skip).toHaveBeenCalledTimes(2);
+  expect(api.skip).toHaveBeenLastCalledWith(lastByCount, expect.any(String));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText('Occurrence skipped.')).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole('button', { name: lastByCount.title })).toBeNull());
+  const undoId = vi.mocked(api.skip).mock.lastCall![1];
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(api.undo).toHaveBeenCalledExactlyOnceWith(undoId);
+  expect(await screen.findByRole('button', { name: lastByCount.title })).toBeVisible();
 });
 
 it('shows the count after automatic skips in a draft preview', async () => {

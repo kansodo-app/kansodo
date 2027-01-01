@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../../src/shared/api';
 import type { TaskPage, TaskSummary } from '../../src/shared/contracts';
 import { useTaskPage } from '../../src/features/tasks/useTaskPage';
@@ -38,7 +38,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(api.list).mockResolvedValue(emptyPage);
 });
-afterEach(() => vi.useRealTimers());
 
 it('aborts immediately and ignores old responses during the debounce and after new results', async () => {
   const old = deferred<TaskPage>();
@@ -262,4 +261,12 @@ it('ignores a late refresh from another workspace, including its counts and dead
   expect(result.current.counts).toEqual(counts);
   expect(onCountsLoaded).toHaveBeenCalledTimes(2);
   expect(api.list).toHaveBeenCalledTimes(3);
+});
+
+it('does not immediately reload a deadline beyond the browser timer range', async () => {
+  vi.mocked(api.list).mockResolvedValue({ ...emptyPage, refresh_after: 30 * 86400 });
+  mount();
+  await act(async () => {});
+  await advance(1000);
+  expect(api.list).toHaveBeenCalledOnce();
 });

@@ -256,7 +256,7 @@ def create_tag(client, headers):
 
 
 @pytest.fixture
-def deletion_transport(app, monkeypatch):
+def deletion_transport(app, monkeypatch, capture_requests):
     """Exercise the real HTTP contract and queue, with a controllable Keycloak peer."""
     import json
 
@@ -283,9 +283,8 @@ def deletion_transport(app, monkeypatch):
             )
 
         service = app.state.account_service
-        upstream = Mock(side_effect=respond)
-        service.client.close()
-        service.client = httpx2.Client(transport=httpx2.MockTransport(upstream))
+        upstream = capture_requests(service)
+        upstream.side_effect = respond
         monkeypatch.setattr(deletions, "WAIT_SECONDS", 0)
         if run_worker:
             wait = deletions.await_cleanup

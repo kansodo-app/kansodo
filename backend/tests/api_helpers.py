@@ -10,3 +10,12 @@ def create_token(client, headers, permission="read", **kwargs):
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     return {"Authorization": "Bearer " + body["secret"]}, body["token"]
+
+
+def request_deletion(client, headers, *, password="private"):
+    return client.request(
+        "DELETE",
+        "/api/account",
+        headers=headers,
+        json={"current_password": password, "confirmation": "DELETE"},
+    )

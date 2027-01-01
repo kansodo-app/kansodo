@@ -1,5 +1,5 @@
 import { done, renderTaskList } from './fixtures';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../../src/app/App';
@@ -178,9 +178,6 @@ it('loads analytics only after opening the report and validates its filters', as
 it('refreshes all-time workload when the account date changes', async () => {
   window.history.replaceState(null, '', '/analytics');
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
   vi.setSystemTime(new Date('2026-12-31T23:59:50Z'));
   vi.mocked(api.analytics).mockResolvedValue({ days: [], tasks: [], timezone: 'UTC' });
   await act(async () => {

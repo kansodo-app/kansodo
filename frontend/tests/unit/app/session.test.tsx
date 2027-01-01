@@ -77,64 +77,56 @@ it('shows only the inline error in Preferences and keeps the defaults read-only'
 
 it('keeps a failed preferences refresh in a banner independently of task toasts', async () => {
   vi.useFakeTimers();
-  try {
-    await renderLoadedApp();
-    vi.mocked(api.preferences).mockRejectedValueOnce(new Error(connectionError));
-    await act(async () => {
-      fireEvent.focus(window);
-    });
-    const banner = screen.getByRole('alert');
-    expect(banner).toHaveTextContent(
-      "We couldn't refresh your preferences. Your previous settings are still in use.",
-    );
-    expect(banner).toAppearBefore(screen.getByRole('heading', { level: 1 }));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    vi.mocked(api.create).mockResolvedValueOnce({ ...task, id: 'copy' });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: `Duplicate ${task.title}` }));
-    });
-    act(() => {
-      vi.advanceTimersByTime(4999);
-    });
-    expect(screen.getByRole('status')).toHaveTextContent('Task duplicated.');
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(banner).toBeVisible();
-    fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss warning' }));
-    expect(banner).not.toBeInTheDocument();
-  } finally {
-    vi.useRealTimers();
-  }
+  await renderLoadedApp();
+  vi.mocked(api.preferences).mockRejectedValueOnce(new Error(connectionError));
+  await act(async () => {
+    fireEvent.focus(window);
+  });
+  const banner = screen.getByRole('alert');
+  expect(banner).toHaveTextContent(
+    "We couldn't refresh your preferences. Your previous settings are still in use.",
+  );
+  expect(banner).toAppearBefore(screen.getByRole('heading', { level: 1 }));
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  vi.mocked(api.create).mockResolvedValueOnce({ ...task, id: 'copy' });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: `Duplicate ${task.title}` }));
+  });
+  act(() => {
+    vi.advanceTimersByTime(4999);
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('Task duplicated.');
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(banner).toBeVisible();
+  fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss warning' }));
+  expect(banner).not.toBeInTheDocument();
 });
 
 it('gives each account save a full five-second toast, even when the text repeats', async () => {
   window.history.replaceState(null, '', '/account');
   vi.mocked(api.updateAccount).mockResolvedValue(profile);
   vi.useFakeTimers();
-  try {
-    await renderLoadedApp();
-    const save = screen.getByRole('button', { name: 'Save changes' });
-    for (let i = 0; i < 2; i++) {
-      expect(save).toBeDisabled();
-      fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Draft ' + i } });
-      await act(async () => {
-        fireEvent.click(save);
-      });
-      act(() => {
-        vi.advanceTimersByTime(4999);
-      });
-      expect(screen.getByRole('status')).toHaveClass('toast');
-      expect(screen.getByRole('status')).toHaveTextContent('Profile updated.');
-    }
-    act(() => {
-      vi.advanceTimersByTime(1);
+  await renderLoadedApp();
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  for (let i = 0; i < 2; i++) {
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Draft ' + i } });
+    await act(async () => {
+      fireEvent.click(save);
     });
-    expect(screen.queryByRole('status')).toBeNull();
-  } finally {
-    vi.useRealTimers();
+    act(() => {
+      vi.advanceTimersByTime(4999);
+    });
+    expect(screen.getByRole('status')).toHaveClass('toast');
+    expect(screen.getByRole('status')).toHaveTextContent('Profile updated.');
   }
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 it('retries a password change from the leave dialog and signs out instead of navigating', async () => {

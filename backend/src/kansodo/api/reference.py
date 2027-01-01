@@ -322,6 +322,13 @@ def _errors(op):
         503: [UNAVAILABLE],
     }
     if "requestBody" in op:
+        errors[408] = [
+            (
+                "The request body took too long to arrive.",
+                "Send the complete body within 15 seconds. Check the outcome of any write "
+                "before retrying after a timeout.",
+            )
+        ]
         errors[413] = [
             (
                 "Your request is too large. Reduce it to 64 KiB or less.",
@@ -674,7 +681,8 @@ def _describe_responses(op, examples):
             response["headers"] = {
                 "WWW-Authenticate": {"schema": {"type": "string"}, "example": "Bearer"}
             }
-        elif level != "public":
+        elif level != "public" and status not in {"408", "413"}:
+            # Body checks run before authentication and rate limiting.
             response["headers"] = {
                 name: {"schema": {"type": "integer"}, "description": description}
                 for name, description in {

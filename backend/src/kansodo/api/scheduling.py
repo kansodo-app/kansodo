@@ -1,7 +1,8 @@
 from datetime import date
+from itertools import batched
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
 from kansodo.db.models import Task
@@ -42,22 +43,47 @@ def following_values(task: Task, today: date, *, skip=False) -> dict | None:
 def skip_current(session: Session, task: Task, today: date, *, until: date | None = None) -> None:
     # The final skip removes the row, other skips reuse it. Neither is a manual edit.
     session.execute(text("SELECT set_config('kansodo.skip_id', :id, true)"), {"id": str(task.id)})
-    # Reuse the transaction-local marker across a backlog for this row. Flush
-    # each transition so the trigger still records every skipped occurrence.
-    while True:
-        values = following_values(task, today, skip=True)
-        if not values:
-            session.delete(task)
-            session.flush()
-            break
+    values = following_values(task, today, skip=True)
+    if not values:
+        session.delete(task)
+        session.flush()
+    else:
         for key, value in values.items():
-            # A skip reuses this task. Replacing unchanged links would issue
-            # an UPDATE for every tag on every date in a backlog.
             if key == "tag_ids" and value == task.tag_ids:
                 continue
             setattr(task, key, value)
         task.future_values = None
         session.flush()
-        if until is None or task.due_date >= until:
-            break
+        if until is not None and task.due_date < until:
+            _advance_backlog(session, task, until)
     session.execute(text("SELECT set_config('kansodo.skip_id', '', true)"))
+
+
+def _advance_backlog(session: Session, task: Task, until: date) -> None:
+    # The first skip already applied one-off overrides. Only dates and the
+    # remaining count change now. Keep one trigger execution per occurrence,
+    # but let psycopg pipeline the updates instead of flushing one at a time.
+    def transitions():
+        rule = Recurrence.model_validate(task.recurrence)
+        due = task.scheduled_date
+        while due < until:
+            due = next_date(rule, due, task.anchor_day, due)
+            if due is None:
+                return
+            values = {"due_date": due, "scheduled_date": due}
+            if rule.remaining is not None:
+                rule = advance(rule)
+                values["recurrence"] = rule.model_dump(mode="json")
+            yield values
+
+    statement = update(Task.__table__).where(Task.id == task.id)
+    last = task.due_date
+    for batch in batched(transitions(), 250, strict=False):
+        session.connection().execute(statement, list(batch))
+        last = batch[-1]["due_date"]
+    if last < until:
+        # The series ended before today. Record the final skip via DELETE.
+        session.delete(task)
+        session.flush()
+    else:
+        session.expire(task)

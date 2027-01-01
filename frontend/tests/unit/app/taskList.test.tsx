@@ -30,13 +30,14 @@ it('requests each deadline view for the displayed day and renders its results', 
     { ...task, id: '4', title: 'No deadline', due_date: null },
     { ...done, due_date: '2026-11-01' },
   ]);
-  render(<App />);
+  await renderLoadedApp();
+  const navigation = within(screen.getByRole('navigation', { name: 'Task views' }));
   for (const [view, title] of [
     ['Today', 'Now'],
     ['Overdue', 'Past'],
     ['Upcoming', 'Later'],
   ]) {
-    await user.click(await screen.findByRole('button', { name: view + ' 1' }));
+    await user.click(navigation.getByRole('button', { name: view + ' 1' }));
     await screen.findByRole('button', { name: title });
     expect(api.list).toHaveBeenLastCalledWith(
       expect.any(AbortSignal),
@@ -82,29 +83,12 @@ it('limits tags to two per task and expands only the selected row', async () => 
   }
 });
 
-it('jumps between the first and last task pages with 25 tasks per full page', async () => {
+it('moves numbered page buttons and jumps between the first and last task pages', async () => {
   const user = userEvent.setup();
   serveTasks(pagedTasks(153));
   await renderLoadedApp();
   expect(taskPages().getByText('Page 1 of 7')).toBeVisible();
   expect(pageButton('First page')).toBeDisabled();
-  await user.click(pageButton('Last page'));
-  expect(taskPages().getByText('Page 7 of 7')).toBeVisible();
-  expect(pageButton('Last page')).toBeDisabled();
-  expect(taskCheckboxes()).toHaveLength(3);
-  await user.click(pageButton('First page'));
-  expect(taskPages().getByText('Page 1 of 7')).toBeVisible();
-  expect(pageButton('First page')).toBeDisabled();
-  expect(taskPages().queryByRole('combobox')).toBeNull();
-  expect(taskCheckboxes()).toHaveLength(25);
-  expect(screen.queryByLabelText('Rows per page')).not.toBeInTheDocument();
-  expect(screen.queryByText(/^Showing /)).not.toBeInTheDocument();
-});
-
-it('moves the numbered page buttons as the selected task page changes', async () => {
-  const user = userEvent.setup();
-  serveTasks(pagedTasks(153));
-  await renderLoadedApp();
   for (const [page, firstTask] of [
     [4, 75],
     [6, 125],
@@ -122,6 +106,17 @@ it('moves the numbered page buttons as the selected task page changes', async ()
     expect(title).toHaveAccessibleName(`Paged task ${firstTask}`);
     expect(title).toBeVisible();
   }
+  expect(taskCheckboxes()).toHaveLength(3);
+  await user.click(pageButton('First page'));
+  expect(taskPages().getByText('Page 1 of 7')).toBeVisible();
+  expect(pageButton('First page')).toBeDisabled();
+  expect(taskPages().queryByRole('combobox')).toBeNull();
+  expect(taskCheckboxes()).toHaveLength(25);
+  expect(screen.queryByLabelText('Rows per page')).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Showing /)).not.toBeInTheDocument();
+  await user.click(pageButton('Last page'));
+  expect(taskPages().getByText('Page 7 of 7')).toBeVisible();
+  expect(pageButton('Last page')).toBeDisabled();
   expect(taskCheckboxes()).toHaveLength(3);
 });
 
@@ -279,29 +274,25 @@ it('shows open tasks by default, searches descriptions, and filters by priority'
 it('keeps search input responsive and sends one request after continuous typing', async () => {
   await renderTaskList();
   vi.useFakeTimers();
-  try {
-    vi.mocked(api.list).mockClear();
-    const input = screen.getByRole('textbox', { name: 'Search tasks' });
-    for (let length = 1; length <= 'quiet morning'.length; length += 1) {
-      const value = 'quiet morning'.slice(0, length);
-      fireEvent.change(input, { target: { value } });
-      expect(input).toHaveValue(value);
-      await act(async () => {
-        vi.advanceTimersByTime(50);
-      });
-      expect(api.list).not.toHaveBeenCalled();
-    }
-    expect(screen.getByRole('button', { name: task.title })).toBeVisible();
+  vi.mocked(api.list).mockClear();
+  const input = screen.getByRole('textbox', { name: 'Search tasks' });
+  for (let length = 1; length <= 'quiet morning'.length; length += 1) {
+    const value = 'quiet morning'.slice(0, length);
+    fireEvent.change(input, { target: { value } });
+    expect(input).toHaveValue(value);
     await act(async () => {
-      vi.advanceTimersByTime(200);
+      vi.advanceTimersByTime(50);
     });
-    expect(api.list).toHaveBeenCalledExactlyOnceWith(
-      expect.any(AbortSignal),
-      expect.objectContaining({ query: 'quiet morning', page: 1 }),
-    );
-  } finally {
-    vi.useRealTimers();
+    expect(api.list).not.toHaveBeenCalled();
   }
+  expect(screen.getByRole('button', { name: task.title })).toBeVisible();
+  await act(async () => {
+    vi.advanceTimersByTime(200);
+  });
+  expect(api.list).toHaveBeenCalledExactlyOnceWith(
+    expect.any(AbortSignal),
+    expect.objectContaining({ query: 'quiet morning', page: 1 }),
+  );
 });
 
 it.each(['Retry', 'Upcoming'])(

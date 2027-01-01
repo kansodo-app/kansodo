@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from api_helpers import MANAGE, TASKS, create_token, request_deletion
 from fastapi import HTTPException
 from kansodo.api.auth import CurrentUser
 from kansodo.api.dependencies import lock_account
@@ -304,17 +305,31 @@ REMINDER_AT = "2099-01-01T09:45:00Z"
 
 
 def use_personal_token(client, headers):
-    issued = client.post("/api/account/tokens", headers=headers, json={"name": "Planner"})
-    assert issued.status_code == 201
-    auth = {"Authorization": "Bearer " + issued.json()["secret"]}
-    assert client.get("/api/v1/tasks", headers=auth).status_code == 200
-    assert client.get("/api/account/tokens/activity", headers=headers).json()
-    assert client.get("/api/account/tokens/usage/history", headers=headers).json()["series"]
+    auth, issued = create_token(client, headers)
+    assert client.get(TASKS, headers=auth).status_code == 200
+    assert client.get(MANAGE + "/activity", headers=headers).json()[0]["token_id"] == issued["id"]
+    assert client.get(MANAGE + "/usage/history", headers=headers).json()["series"]
     return auth
 
 
-def test_rejected_account_deletion_restores_access(
-    client, headers, app, deletion_transport, create_tag, caplog, owner_id
+@pytest.mark.parametrize(
+    "decision, status, message",
+    [
+        ("rejected", 400, "Your current password is incorrect."),
+        ("limited", 429, "Too many attempts. Please wait before trying again."),
+    ],
+)
+def test_refused_account_deletion_restores_access(
+    client,
+    headers,
+    app,
+    deletion_transport,
+    create_tag,
+    caplog,
+    owner_id,
+    decision,
+    status,
+    message,
 ):
     personal = use_personal_token(client, headers)
     tag = create_tag("Keep")
@@ -328,15 +343,10 @@ def test_rejected_account_deletion_restores_access(
     ).raise_for_status()
     before = client.get("/api/analytics", headers=headers).json()
     assert before["days"][0]["created"] == 1
-    upstream = deletion_transport("rejected", "closed")
-    response = client.request(
-        "DELETE",
-        "/api/account",
-        headers=headers,
-        json={"current_password": "wrong", "confirmation": "DELETE"},
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Your current password is incorrect."
+    upstream = deletion_transport(decision, "closed")
+    response = request_deletion(client, headers, password="wrong")
+    assert response.status_code == status
+    assert response.json()["detail"] == message
     assert "wrong" not in caplog.text
     assert upstream.call_count == 2
     assert client.get("/api/analytics", headers=headers).json() == before
@@ -363,12 +373,7 @@ def test_unconfirmed_authorization_preserves_data_but_denies_access(
     upstream = capture_requests(
         app.state.account_service, httpx2.Response(status, json={"detail": "private"})
     )
-    response = client.request(
-        "DELETE",
-        "/api/account",
-        headers=headers,
-        json={"current_password": "private", "confirmation": "DELETE"},
-    )
+    response = request_deletion(client, headers)
     assert response.status_code == 503
     assert "private" not in response.text + caplog.text
     with app.state.session_factory() as session:
@@ -384,15 +389,7 @@ def test_unconfirmed_authorization_preserves_data_but_denies_access(
     assert (
         client.post("/api/account/tokens", headers=headers, json={"name": "No"}).status_code == 401
     )
-    assert (
-        client.request(
-            "DELETE",
-            "/api/account",
-            headers=headers,
-            json={"current_password": "private", "confirmation": "DELETE"},
-        ).status_code
-        == 401
-    )
+    assert request_deletion(client, headers).status_code == 401
     upstream.assert_called_once()
 
 
@@ -539,6 +536,21 @@ def test_revoked_or_unconfirmed_session_cannot_read_export_or_modify_tasks(
     assert client.get(path, headers=headers).json() == task
 
 
+def test_unconfigured_deletion_neither_sends_credentials_nor_locks_the_account(
+    client, headers, app, settings, capture_requests, seed_tasks
+):
+    [task] = seed_tasks(1)
+    settings.deletion_api_secret = None
+    upstream = capture_requests(app.state.account_service)
+    response = request_deletion(client, headers)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Account deletion is temporarily unavailable."}
+    upstream.assert_not_called()
+    assert client.get("/api/tasks/" + task, headers=headers).json()["id"] == task
+    with app.state.session_factory() as session:
+        assert session.scalar(select(AccountDeletion)) is None
+
+
 def test_deletion_does_not_contact_provider_without_durable_block(
     client, app, headers, capture_requests, monkeypatch, caplog
 ):
@@ -548,12 +560,7 @@ def test_deletion_does_not_contact_provider_without_durable_block(
         raise OperationalError("private SQL", {}, OSError("private details"))
 
     monkeypatch.setattr(app.state.session_factory.class_, "commit", fail_commit)
-    response = client.request(
-        "DELETE",
-        "/api/account",
-        headers=headers,
-        json={"current_password": "private password", "confirmation": "DELETE"},
-    )
+    response = request_deletion(client, headers, password="private password")
     assert response.status_code == 503
     upstream.assert_not_called()
     assert "private" not in caplog.text

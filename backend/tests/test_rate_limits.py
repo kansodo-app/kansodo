@@ -4,7 +4,9 @@ from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import httpx2
 import pytest
+from api_helpers import request_deletion
 from fastapi import HTTPException, Request, Response
 from fastapi.testclient import TestClient
 from kansodo.api.rate_limits import RATE_LIMITS
@@ -77,15 +79,7 @@ def test_sensitive_actions_share_a_separate_quota(client, app, headers):
     )
     assert client.delete("/api/account/sessions/other", headers=headers).status_code == 429
     assert client.delete("/api/account/sessions", headers=headers).status_code == 429
-    assert (
-        client.request(
-            "DELETE",
-            "/api/account",
-            headers=headers,
-            json={"current_password": "current", "confirmation": "DELETE"},
-        ).status_code
-        == 429
-    )
+    assert request_deletion(client, headers, password="current").status_code == 429
     assert service.change_password.call_count == 5
     service.change_email.assert_not_called()
     service.sign_out_sessions.assert_not_called()
@@ -214,20 +208,41 @@ def test_signed_tokens_with_rejected_accounts_use_the_ip_quota(
         assert client.get("/api/me", headers=headers).status_code == 401
     assert client.get("/api/me", headers=headers).status_code == 429
 
-
-def test_rejected_session_refunds_the_user_quota(client, app, headers):
-    check = app.state.account_service.check_session
-    check.side_effect = HTTPException(401, "Revoked")
-    assert client.get("/api/me", headers=headers).status_code == 401
-    check.side_effect = None
-    for _ in range(READ_LIMIT):
-        assert client.get("/api/me", headers=headers).status_code == 200
-    assert client.get("/api/me", headers=headers).status_code == 429
+    if rejection == "revoked":
+        # Even exhausting the IP quota with an old session must leave the
+        # account's full read allowance available to a valid session.
+        app.state.account_service.check_session.side_effect = None
+        for _ in range(READ_LIMIT):
+            assert client.get("/api/me", headers=headers).status_code == 200
+        assert client.get("/api/me", headers=headers).status_code == 429
 
 
-def test_profile_write_quota_is_reserved_before_concurrent_identity_mutations(client, app, headers):
+def test_profile_identity_failures_charge_the_ip_and_refund_writes(
+    client, app, headers, capture_requests
+):
+    failures = [401, 403, 503]
+    upstream = capture_requests(
+        app.state.account_service, *(httpx2.Response(status) for status in failures)
+    )
+    for status in failures:
+        result = client.patch("/api/account", headers=headers, json={"first_name": "Alex"})
+        assert result.status_code == status
+    assert upstream.call_count == len(failures)
+    assert client.get("/api/me").status_code == 429
+    for _ in range(WRITE_LIMIT):
+        assert (
+            client.post("/api/tasks", headers=headers, json={"title": "Valid"}).status_code == 201
+        )
+    assert client.post("/api/tasks", headers=headers, json={"title": "Excess"}).status_code == 429
+
+
+def test_profile_write_quota_is_reserved_before_concurrent_identity_mutations(
+    client, app, headers, capture_requests
+):
     profile = {"first_name": "Alex", "last_name": "Green", "email": "alex@example.com"}
-    app.state.account_service = Mock(update=Mock(return_value=profile))
+    upstream = capture_requests(
+        app.state.account_service, *(httpx2.Response(200, json=profile) for _ in range(WRITE_LIMIT))
+    )
     with ThreadPoolExecutor(max_workers=8) as executor:
         statuses = list(
             executor.map(
@@ -243,12 +258,18 @@ def test_profile_write_quota_is_reserved_before_concurrent_identity_mutations(cl
         )
     assert statuses.count(200) == WRITE_LIMIT
     assert statuses.count(429) == 8 - WRITE_LIMIT
-    assert app.state.account_service.update.call_count == WRITE_LIMIT
+    assert upstream.call_count == WRITE_LIMIT
+    for call in upstream.call_args_list:
+        request = call.args[0]
+        assert request.method == "PATCH" and request.url.path.endswith("/profile")
+        assert request.headers["Authorization"] == headers["Authorization"]
     app.state.account_service.check_session.assert_not_called()
 
 
-def test_invalid_profile_bodies_still_consume_the_write_quota(client, app, headers):
-    app.state.account_service = Mock()
+def test_invalid_profile_bodies_still_consume_the_write_quota(
+    client, app, headers, capture_requests
+):
+    upstream = capture_requests(app.state.account_service)
     for _ in range(WRITE_LIMIT):
         assert (
             client.patch("/api/account", headers=headers, json={"first_name": None}).status_code
@@ -257,7 +278,7 @@ def test_invalid_profile_bodies_still_consume_the_write_quota(client, app, heade
     assert (
         client.patch("/api/account", headers=headers, json={"first_name": None}).status_code == 429
     )
-    app.state.account_service.update.assert_not_called()
+    upstream.assert_not_called()
 
 
 def test_old_identity_failure_cannot_refund_a_later_rate_limit_window(app, rate_clock):

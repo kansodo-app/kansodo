@@ -1,10 +1,11 @@
-import { connectionError, NotFoundError } from '../../../src/shared/errors';
+import { ConflictError, connectionError, NotFoundError } from '../../../src/shared/errors';
 import { reminderTime } from '../../../src/features/tasks/ReminderFields';
 import { openAccount, renderTaskList, serveTasks, task } from './fixtures';
 import { expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { api } from '../../../src/shared/api';
+import { deferred } from '../setup';
 import { defaultPreferences } from '../../../src/shared/contracts';
 
 async function openReminders(user: ReturnType<typeof userEvent.setup>) {
@@ -113,6 +114,22 @@ it('quick edits an all-day reminder without changing the deadline and allows ret
   expect(await screen.findByText('Reminder updated.')).toBeVisible();
 });
 
+it('keeps a new task draft separate from a slow email link', async () => {
+  const user = userEvent.setup();
+  history.replaceState(null, '', '/?task=one');
+  const link = deferred<typeof task>();
+  vi.mocked(api.task).mockReturnValueOnce(link.promise).mockResolvedValue(task);
+  await renderTaskList();
+  await user.click(screen.getByRole('button', { name: 'New task' }));
+  await user.type(screen.getByLabelText('Task name'), 'Write minutes');
+  await act(async () => link.resolve(task));
+  expect(screen.getByRole('dialog', { name: 'Create task' })).toBeVisible();
+  expect(screen.getByLabelText('Task name')).toHaveValue('Write minutes');
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByLabelText('Task name')).toHaveValue(task.title);
+  expect(api.update).not.toHaveBeenCalled();
+});
+
 it('opens the task from an expired snooze link without submitting another snooze', async () => {
   const user = userEvent.setup();
   history.replaceState(null, '', '/?task=one&snooze=receipt');
@@ -206,15 +223,35 @@ it('consumes a completion link without changing the task on open or cancel', asy
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it.each([
-  ['2027-03-14', '03:30', 60, '06:30'],
-  ['2027-03-14', '02:30', 0, '07:00'],
-  ['2027-11-07', '01:30', 0, '05:30'],
-  ['2027-11-07', '02:30', 60, '06:30'],
-])('resolves %s %s with %i minutes lead across clock changes', (day, clock, lead, utc) => {
-  expect(reminderTime(day, clock, lead, 'America/New_York')).toBe(
-    Date.parse(day + 'T' + utc + 'Z'),
+it('keeps a stale completion link open with the conflict and offers no undo', async () => {
+  const user = userEvent.setup();
+  history.replaceState(null, '', '/?task=one&complete=delivery');
+  vi.mocked(api.task).mockResolvedValue(task);
+  vi.mocked(api.completeReminder).mockRejectedValueOnce(
+    new ConflictError('The occurrence changed.'),
   );
+  await renderTaskList();
+  const modal = within(screen.getByRole('dialog', { name: 'Complete task' }));
+  await user.click(modal.getByRole('button', { name: 'Complete task' }));
+  expect(api.completeReminder).toHaveBeenCalledExactlyOnceWith(
+    task,
+    'delivery',
+    expect.any(String),
+  );
+  expect(modal.getByRole('alert')).toHaveTextContent('The occurrence changed.');
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  expect(screen.queryByText('Task completed.')).toBeNull();
+  expect(api.update).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['America/New_York', '2027-03-14', '03:30', 60, '2027-03-14T06:30Z'],
+  ['America/New_York', '2027-03-14', '02:30', 0, '2027-03-14T07:00Z'],
+  ['America/New_York', '2027-11-07', '01:30', 0, '2027-11-07T05:30Z'],
+  ['America/New_York', '2027-11-07', '02:30', 60, '2027-11-07T06:30Z'],
+  ['Australia/Lord_Howe', '2027-10-03', '02:10', 0, '2027-10-02T15:30Z'],
+])('resolves %s %s %s with %i minutes lead across clock changes', (zone, day, clock, lead, utc) => {
+  expect(reminderTime(day, clock, lead, zone)).toBe(Date.parse(utc));
 });
 
 it('skips the preview for out-of-range custom offsets', () => {
@@ -553,12 +590,6 @@ it('keeps an empty custom lead invalid when retyping a timed task date', async (
   expect(save).toBeDisabled();
   await user.selectOptions(screen.getByLabelText('Email reminder'), '0');
   expect(save).toBeEnabled();
-});
-
-it('moves a skipped Lord Howe deadline to the end of the half-hour gap', () => {
-  expect(reminderTime('2027-10-03', '02:10', 0, 'Australia/Lord_Howe')).toBe(
-    Date.parse('2027-10-02T15:30Z'),
-  );
 });
 
 it('requires reopening a completed task before adding a reminder', async () => {

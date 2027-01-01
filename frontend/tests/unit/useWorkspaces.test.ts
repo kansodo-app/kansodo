@@ -117,3 +117,21 @@ it('applies task counts to their original workspace after switching views', asyn
   });
   expect(result.current.workspaces).toEqual([{ ...personal, open_count: 2 }, work]);
 });
+
+it('keeps newer task counts when a workspace refresh arrives after a mutation', async () => {
+  const refresh = deferred<Workspace[]>();
+  vi.mocked(api.workspaces)
+    .mockResolvedValueOnce([personal, work])
+    .mockReturnValueOnce(refresh.promise);
+  const { result, rerender } = renderHook(
+    (version) => useWorkspaces(true, 'workspace', null, false, version),
+    { initialProps: 0 },
+  );
+  await waitFor(() => expect(result.current.workspaceId).toBe(personal.id));
+  rerender(1);
+  act(() => result.current.adjustOpenCount(personal.id, 1));
+  const renamed = { ...personal, name: 'Home' };
+  const updated = { ...work, open_count: 4 };
+  await act(async () => refresh.resolve([renamed, updated]));
+  expect(result.current.workspaces).toEqual([{ ...renamed, open_count: 1 }, updated]);
+});

@@ -20,7 +20,7 @@ from kansodo.api.dependencies import (
     find_task,
     find_workspace,
     lock_account,
-    owned_count,
+    owned_count_query,
     sync_schedules,
 )
 from kansodo.api.routes.tasks import TASK_QUOTA, save_task_update, validate_deadline
@@ -114,11 +114,20 @@ def account_limits(session: SessionDep, user: UserDep) -> AccountLimits:
     sync_schedules(session, user)
     # Count the primary workspace even on the first request for a new account.
     find_workspace(session, user)
+    # Read all four counters from one snapshot without multiplying rows across tables.
+    counts = session.execute(
+        select(
+            owned_count_query(user, Workspace).label("workspaces"),
+            owned_count_query(user, Task).label("tasks"),
+            owned_count_query(user, Tag).label("tags"),
+            owned_count_query(user, PersonalToken).label("tokens"),
+        )
+    ).one()
     limits = AccountLimits(
-        workspaces=ResourceUsage(used=owned_count(session, user, Workspace), limit=WORKSPACE_QUOTA),
-        tasks=ResourceUsage(used=owned_count(session, user, Task), limit=TASK_QUOTA),
-        tags=ResourceUsage(used=owned_count(session, user, Tag), limit=TAG_QUOTA),
-        tokens=ResourceUsage(used=owned_count(session, user, PersonalToken), limit=TOKEN_QUOTA),
+        workspaces=ResourceUsage(used=counts.workspaces, limit=WORKSPACE_QUOTA),
+        tasks=ResourceUsage(used=counts.tasks, limit=TASK_QUOTA),
+        tags=ResourceUsage(used=counts.tags, limit=TAG_QUOTA),
+        tokens=ResourceUsage(used=counts.tokens, limit=TOKEN_QUOTA),
     )
     session.commit()
     return limits

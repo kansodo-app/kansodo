@@ -278,6 +278,9 @@ def test_auto_skip_sets_trigger_once_per_series(
     assert row["id"] == task["series_id"]
     assert row["skipped"] == row["generated"] == 10
     assert sum("kansodo.skip_id" in sql for sql in statements) == 2
+    updates = [sql for sql in statements if sql.startswith("update tasks")]
+    assert len(updates) == 2
+    assert all("recurrence" not in sql for sql in updates)
     assert not any(
         "task_tags" in sql and sql.startswith(("update", "delete", "insert")) for sql in statements
     )
@@ -375,5 +378,41 @@ def test_backdating_new_series_on_old_task_does_not_invent_prior_activity(
     [series] = report(client, headers)["recurring"]["series"]
     assert (series["skipped"], series["generated"]) == (1, 1)
     current = client.get(url, headers=headers).json()
+    assert current["due_date"] == str(today)
+    assert current["recurrence"]["remaining"] == 2
+
+
+def test_auto_skip_batches_roll_back_and_preserve_final_skip(app, client, headers, today):
+    start = today - timedelta(days=260)
+    ongoing = create(client, headers, start, overdue="auto_skip", remaining=262)
+    ended = create(client, headers, start, overdue="auto_skip", remaining=260)
+    with app.state.session_factory.begin() as session:
+        engine = session.get_bind()
+        session.execute(update(Task).values(created_at=datetime.now(UTC) - timedelta(days=261)))
+
+    batches = 0
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def interrupt(_conn, _cursor, statement, _params, _context, many):
+        nonlocal batches
+        if many and statement.startswith("UPDATE tasks"):
+            batches += 1
+            if batches == 2:
+                raise RuntimeError("interrupted auto skip")
+
+    try:
+        with pytest.raises(RuntimeError, match="interrupted auto skip"):
+            report(client, headers)
+    finally:
+        event.remove(engine, "before_cursor_execute", interrupt)
+    with app.state.session_factory() as session:
+        assert session.scalars(select(Task.due_date)).all() == [start, start]
+    data = report(client, headers)
+    rows = {row["id"]: row for row in data["recurring"]["series"]}
+    assert rows[ongoing["series_id"]]["generated"] == 260
+    assert rows[ended["series_id"]]["generated"] == 259
+    assert all(row["skipped"] == 260 for row in rows.values())
+    assert client.get(path(ended), headers=headers).status_code == 404
+    current = client.get(path(ongoing), headers=headers).json()
     assert current["due_date"] == str(today)
     assert current["recurrence"]["remaining"] == 2

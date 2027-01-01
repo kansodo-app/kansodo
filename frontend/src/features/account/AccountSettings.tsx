@@ -245,7 +245,7 @@ export default function AccountSettings({
 
   return (
     <div>
-      {tab !== 'preferences' && preferencesBanner}
+      {(!preferencesError || (tab !== 'preferences' && tab !== 'reminders')) && preferencesBanner}
       {bannerError && (
         <Banner message={bannerError} onDismiss={error ? resetFeedback : undefined} />
       )}

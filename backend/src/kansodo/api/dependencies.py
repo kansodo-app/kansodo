@@ -85,11 +85,15 @@ def lock_account(session: Session, user: CurrentUser) -> None:
         raise HTTPException(401, "This account is unavailable.")
 
 
+def owned_count_query(user: CurrentUser, model: type[Tag | Workspace | Task | PersonalToken]):
+    # Account quotas include resources outside a personal token's workspace scope.
+    return select(func.count()).select_from(model).where(model.owner_id == user.id)
+
+
 def owned_count(
     session: Session, user: CurrentUser, model: type[Tag | Workspace | Task | PersonalToken]
 ) -> int:
-    # Account quotas include resources outside a personal token's workspace scope.
-    return session.scalar(select(func.count()).select_from(model).where(model.owner_id == user.id))
+    return session.scalar(owned_count_query(user, model))
 
 
 def ensure_unique_name(
@@ -196,8 +200,10 @@ AccountServiceDep = Annotated[AccountService, Depends(get_account_service)]
 
 
 def account_timezone(session: Session, owner_id: str) -> str:
-    preferences = session.get(AccountPreferences, owner_id)
-    return preferences.timezone if preferences else "UTC"
+    zone = session.scalar(
+        select(AccountPreferences.timezone).where(AccountPreferences.owner_id == owner_id)
+    )
+    return zone or "UTC"
 
 
 def local_today(session: Session, user: CurrentUser, zone: ZoneInfo | None = None) -> date:
